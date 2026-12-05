@@ -93,6 +93,9 @@ small { font-size: .82em; color: var(--ink-3); }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; gap: .5rem; padding: .6rem .7rem; color: var(--ink-3); font-size: .8rem; }
 .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--offline); }
 .conn.ok { background: var(--done); box-shadow: 0 0 0 3px var(--done-bg); }
+.lang-btn { border: 1px solid var(--line); background: transparent; color: var(--ink-3); font: inherit; font-size: .75rem; padding: .15rem .5rem; border-radius: 999px; cursor: pointer; }
+.lang-btn:hover { color: var(--ink); border-color: var(--line-2); }
+.wz-lang { display: flex; justify-content: center; margin-bottom: 1.4rem; }
 main { padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 5rem; min-width: 0; outline: none; max-width: 1480px; width: 100%; }
 body.bare .layout { grid-template-columns: minmax(0, 1fr); }
 main:focus, main:focus-visible { outline: none; }

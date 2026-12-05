@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Callable
 
-from ..models import PrinterState
+from ..models import AdapterError, PrinterState
 
 UpdateCallback = Callable[[PrinterState], None]
 
@@ -57,6 +57,11 @@ class PrinterAdapter(ABC):
 
     @abstractmethod
     async def start_print(self, path: Path, filename: str, options: dict) -> None: ...
+
+    async def send_gcode(self, script: str) -> None:
+        """Optional: run G-code or a printer macro (adapters that can add "gcode" to ``capabilities``).
+        Used by e.g. automatic plate changers that are driven by a macro after a print."""
+        raise AdapterError("This printer can not receive G-code from PrintFarm")
 
     async def describe(self) -> dict:
         """Optional: name/model the printer reports about itself, used to pre-fill the add-printer form."""

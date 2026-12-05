@@ -1,6 +1,6 @@
 // Shared UI helpers for every page. Import what you need:
 //   import { api, esc, icon, toast, confirmModal, act, fmtDur, fmtClock, emptyState, pageHead } from "../ui.js";
-import { lang, t } from "./i18n.js";
+import { lang, t, LOCALE } from "./i18n.js";
 
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -69,6 +69,8 @@ const P = {
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   rotate: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   box: '<path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="m3.5 7.5 8.5 4.5 8.5-4.5"/><path d="M12 12v9"/>',
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.2-.4-.4-2.2z"/>',
+  swap: '<rect x="4" y="13" width="16" height="3" rx="1"/><rect x="4" y="18" width="16" height="2.5" rx="1"/><path d="M7 9.5h10"/><path d="m14 6.5 3 3-3 3"/><path d="M12 3.5H7"/>',
 };
 export function icon(name, cls = "") {
   return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
@@ -91,7 +93,7 @@ export function confirmModal(title, text, okLabel, danger = false) {
     const m = $("#modal");
     m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
       <h2 id="mt">${esc(title)}</h2><p>${esc(text)}</p>
-      <div class="btn-row end"><button class="btn ghost" data-r="0">${t("Annuller")}</button>
+      <div class="btn-row end"><button class="btn ghost" data-r="0">${t("Cancel")}</button>
       <button class="btn ${danger ? "danger" : "primary"}" data-r="1">${esc(okLabel)}</button></div></div>`;
     m.hidden = false;
     const done = (v) => { m.hidden = true; m.innerHTML = ""; document.removeEventListener("keydown", key); resolve(v); };
@@ -108,20 +110,20 @@ export function fmtDur(s) {
   if (s == null) return "";
   s = Math.max(0, Math.round(s));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}t`;
-  if (h) return `${h}t ${String(m).padStart(2, "0")}m`;
-  return m ? `${m} min` : `${s} sek`;
+  if (h >= 24) return `${Math.floor(h / 24)}${t("d")} ${h % 24}${t("h")}`;
+  if (h) return `${h}${t("h")} ${String(m).padStart(2, "0")}m`;
+  return m ? `${m} min` : `${s} ${t("sec")}`;
 }
-export const fmtClock = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+export const fmtClock = (d) => d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
 export const fmtTemp = (a, b) => a == null ? "–" : `${Math.round(a)}°` + (b ? `<small> / ${Math.round(b)}°</small>` : "");
-/** "kl. 14:30", "i morgen kl. 07:10" or "fre. kl. 09:00" */
+/** "at 14:30", "tomorrow at 07:10" or "Fri at 09:00" (Danish: "kl. 14:30", "i morgen kl. 07:10", "fre. kl. 09:00") */
 export function fmtWhen(secondsFromNow) {
   const d = new Date(Date.now() + secondsFromNow * 1000), now = new Date();
   const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 864e5);
-  const time = `${t("kl.")} ${fmtClock(d)}`;
+  const time = `${t("at")} ${fmtClock(d)}`;
   if (days === 0) return time;
-  if (days === 1) return `${t("i morgen")} ${time}`;
-  return `${d.toLocaleDateString("da-DK", { weekday: "short" })} ${time}`;
+  if (days === 1) return `${t("tomorrow")} ${time}`;
+  return `${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${time}`;
 }
 
 // ---------------------------------------------------------------- building blocks

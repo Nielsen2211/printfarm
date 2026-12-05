@@ -1,23 +1,24 @@
 // Statistics page: how many prints succeed, what they cost, and why they fail.
+import "../lang/da/stats.js";
 import { registerPage } from "../router.js";
-import { t } from "../i18n.js";
+import { t, LOCALE } from "../i18n.js";
 import { $, esc, api, act, fmtDur, pageHead, emptyState } from "../ui.js";
 import { onMessage } from "../store.js";
 import { openModal, closeModal, fmtG, fmtMoney, fmtNum, statTile } from "../modal.js";
 
 export const REASON_LABEL = {
-  adhesion: t("Løsnet fra pladen"), spaghetti: t("Spaghetti / gik i stykker"), clog: t("Tilstoppet dyse"),
-  filament: t("Filament løb tør / sad fast"), layer_shift: t("Lagforskydning"), warping: t("Warping / bøjede op"),
-  stopped: t("Stoppet af mig"), power: t("Strøm eller netværk"), other: t("Andet"), unknown: t("Ikke angivet"),
+  adhesion: t("Came loose from the plate"), spaghetti: t("Spaghetti / broke"), clog: t("Clogged nozzle"),
+  filament: t("Filament ran out / got stuck"), layer_shift: t("Layer shift"), warping: t("Warping / lifted"),
+  stopped: t("Stopped by me"), power: t("Power or network"), other: t("Other"), unknown: t("Not given"),
 };
-const PERIODS = [[7, t("7 dage")], [30, t("30 dage")], [90, t("90 dage")], [365, t("1 år")]];
-const OUTCOME = { success: ["success", t("Færdig")], failed: ["failed", t("Fejlede")], cancelled: ["offline", t("Stoppet")] };
+const PERIODS = [[7, t("7 days")], [30, t("30 days")], [90, t("90 days")], [365, t("1 year")]];
+const OUTCOME = { success: ["success", t("Finished")], failed: ["failed", t("Failed")], cancelled: ["offline", t("Stopped")] };
 
 let days = 30, sum = null, jobs = [], jobFilter = "all";
 const cur = () => sum?.currency || "kr";
 
 registerPage({
-  id: "stats", title: "Statistik", icon: "chart", order: 85,
+  id: "stats", title: "Statistics", icon: "chart", order: 85,
   match: /^stats$/,
   render(main) {
     render(main);
@@ -29,8 +30,8 @@ registerPage({
 });
 
 async function render(main) {
-  main.innerHTML = pageHead(t("Statistik"), t("Hvor mange print der lykkes, hvad de koster, og hvorfor de fejler."),
-    `<div class="segmented" role="group" aria-label="${t("Periode")}">${PERIODS.map(([d, l]) => `<button data-d="${d}" aria-pressed="${d === days}">${l}</button>`).join("")}</div>`)
+  main.innerHTML = pageHead(t("Statistics"), t("How many prints succeed, what they cost, and why they fail."),
+    `<div class="segmented" role="group" aria-label="${t("Period")}">${PERIODS.map(([d, l]) => `<button data-d="${d}" aria-pressed="${d === days}">${l}</button>`).join("")}</div>`)
     + `<div id="sbody"><div class="empty"><span class="spinner"></span></div></div>`;
   main.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => { days = +b.dataset.d; render(main); });
   await load();
@@ -47,33 +48,33 @@ async function load() {
 function draw() {
   const T = sum.totals, body = $("#sbody");
   if (!T.jobs) {
-    body.innerHTML = `<div class="panel">${emptyState({ art: "chart", title: t("Ingen print i perioden"),
-      text: t("Statistikken fyldes op af sig selv, når dine printere printer: hvor mange der lykkes, hvad de koster, og hvorfor de fejler."),
-      actions: `<a class="btn primary" href="#/">${t("Til oversigten")}</a>` })}</div>`;
+    body.innerHTML = `<div class="panel">${emptyState({ art: "chart", title: t("No prints in this period"),
+      text: t("The statistics fill up by themselves as your printers print: how many succeed, what they cost and why they fail."),
+      actions: `<a class="btn primary" href="#/">${t("To the overview")}</a>` })}</div>`;
     return;
   }
   const rate = T.success_rate;
   body.innerHTML = `
     <section class="stats auto">
-      ${statTile("printing", "printer", fmtNum(T.jobs), t("print"), `${T.success} ${t("færdige")} · ${T.failed} ${t("fejlede")}${T.cancelled ? ` · ${T.cancelled} ${t("stoppet")}` : ""}`)}
-      ${statTile(rate == null ? "ready" : rate >= 90 ? "success" : rate >= 75 ? "paused" : "failed", "check", rate == null ? "–" : `${fmtNum(rate, 1)}<small>%</small>`, t("lykkes"), t("af færdige og fejlede print"))}
-      ${statTile("ready", "clock", `${fmtNum(T.hours, 0)}<small> t</small>`, t("printtid"), `${fmtNum(T.kwh, 0)} kWh ${t("strøm")}`)}
-      ${statTile("ready", "spool", fmtG(T.grams), t("filament brugt"), T.waste_grams ? `${fmtG(T.waste_grams)} ${t("spildt på fejl")}` : t("intet spild"))}
-      ${statTile("ready", "box", fmtMoney(T.cost, cur()), t("omkostning"), `${fmtMoney(T.filament_cost, cur())} ${t("filament")} · ${fmtMoney(T.energy_cost, cur())} ${t("strøm")}`)}
-      ${statTile("success", "sparkles", T.avg_cost_success == null ? "–" : fmtMoney(T.avg_cost_success, cur()), t("pr. færdigt print"), t("i gennemsnit"))}
+      ${statTile("printing", "printer", fmtNum(T.jobs), t("prints"), `${T.success} ${t("done")} · ${T.failed} ${t("failed")}${T.cancelled ? ` · ${T.cancelled} ${t("stopped")}` : ""}`)}
+      ${statTile(rate == null ? "ready" : rate >= 90 ? "success" : rate >= 75 ? "paused" : "failed", "check", rate == null ? "–" : `${fmtNum(rate, 1)}<small>%</small>`, t("succeed"), t("of finished and failed prints"))}
+      ${statTile("ready", "clock", `${fmtNum(T.hours, 0)}<small> t</small>`, t("print time"), `${fmtNum(T.kwh, 0)} kWh ${t("power")}`)}
+      ${statTile("ready", "spool", fmtG(T.grams), t("filament used"), T.waste_grams ? `${fmtG(T.waste_grams)} ${t("wasted on failures")}` : t("no waste"))}
+      ${statTile("ready", "box", fmtMoney(T.cost, cur()), t("cost"), `${fmtMoney(T.filament_cost, cur())} ${t("filament")} · ${fmtMoney(T.energy_cost, cur())} ${t("power")}`)}
+      ${statTile("success", "sparkles", T.avg_cost_success == null ? "–" : fmtMoney(T.avg_cost_success, cur()), t("per finished print"), t("on average"))}
     </section>
-    <section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Print pr. dag")}</h2></div>
+    <section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Prints per day")}</h2></div>
       ${dayChart(sum.per_day)}
-      <div class="legend"><span><i style="background:var(--done)"></i>${t("Færdige")}</span><span><i style="background:var(--failed)"></i>${t("Fejlede")}</span><span><i style="background:var(--offline)"></i>${t("Stoppet")}</span></div></section>
+      <div class="legend"><span><i style="background:var(--done)"></i>${t("Done")}</span><span><i style="background:var(--failed)"></i>${t("Failed")}</span><span><i style="background:var(--offline)"></i>${t("Stopped")}</span></div></section>
     <div class="cols">
-      <section class="card"><div class="card-head"><h2>${t("Hvorfor fejler print?")}</h2></div>${reasons()}</section>
-      <section class="panel table-wrap"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Printere")}</h2></div>${printers()}</section>
+      <section class="card"><div class="card-head"><h2>${t("Why do prints fail?")}</h2></div>${reasons()}</section>
+      <section class="panel table-wrap"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Printers")}</h2></div>${printers()}</section>
     </div>
-    <section class="panel table-wrap" style="margin-bottom:1.2rem"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Hvad koster det at printe?")}</h2>
-      <span class="spacer"></span><span class="hint">${t("Gennemsnit for færdige print")}</span></div>${items()}</section>
-    ${sum.materials.length ? `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Filament brugt pr. farve")}</h2></div>${materials()}</section>` : ""}
-    <section class="panel table-wrap"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Seneste print")}</h2><span class="spacer"></span>
-      <div class="segmented" id="jf">${[["all", t("Alle")], ["failed", t("Fejlede")], ["success", t("Færdige")]].map(([k, l]) => `<button data-k="${k}" aria-pressed="${jobFilter === k}">${l}</button>`).join("")}</div></div>
+    <section class="panel table-wrap" style="margin-bottom:1.2rem"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("What does printing cost?")}</h2>
+      <span class="spacer"></span><span class="hint">${t("Average for finished prints")}</span></div>${items()}</section>
+    ${sum.materials.length ? `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Filament used per colour")}</h2></div>${materials()}</section>` : ""}
+    <section class="panel table-wrap"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Recent prints")}</h2><span class="spacer"></span>
+      <div class="segmented" id="jf">${[["all", t("All")], ["failed", t("Failed")], ["success", t("Done")]].map(([k, l]) => `<button data-k="${k}" aria-pressed="${jobFilter === k}">${l}</button>`).join("")}</div></div>
       <div id="jobs">${jobTable()}</div></section>`;
   wireChart(body);
   body.querySelectorAll("#jf [data-k]").forEach((b) => b.onclick = () => { jobFilter = b.dataset.k; draw(); });
@@ -102,14 +103,14 @@ function dayChart(perDay) {
     const label = i % every === 0 ? `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${fmtDay(d.date, perDay.length)}</text>` : "";
     return `<g class="day" data-i="${i}">${segs}<rect x="${pad.l + i * bw}" y="${pad.t}" width="${bw}" height="${ih}" fill="transparent"/>${label}</g>`;
   }).join("");
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t("Print pr. dag")}"><g class="grid">${grid}</g>${bars}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t("Prints per day")}"><g class="grid">${grid}</g>${bars}</svg>`;
 }
 
 function niceStep(max) {
   const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw)), n = raw / mag;
   return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag);
 }
-const fmtDay = (iso, n) => new Date(iso + "T12:00").toLocaleDateString("da-DK", n > 60 ? { month: "short" } : { day: "numeric", month: "numeric" });
+const fmtDay = (iso, n) => new Date(iso + "T12:00").toLocaleDateString(LOCALE, n > 60 ? { month: "short" } : { day: "numeric", month: "numeric" });
 
 function wireChart(body) {
   let tip = document.querySelector(".tip");
@@ -117,8 +118,8 @@ function wireChart(body) {
   body.querySelectorAll(".chart .day").forEach((g) => {
     g.onmousemove = (e) => {
       const d = sum.per_day[+g.dataset.i];
-      tip.innerHTML = `<strong>${new Date(d.date + "T12:00").toLocaleDateString("da-DK", { weekday: "short", day: "numeric", month: "long" })}</strong><br>
-        ${d.success} ${t("færdige")} · ${d.failed} ${t("fejlede")}${d.cancelled ? ` · ${d.cancelled} ${t("stoppet")}` : ""} · ${fmtNum(d.hours, 1)} t`;
+      tip.innerHTML = `<strong>${new Date(d.date + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "long" })}</strong><br>
+        ${d.success} ${t("done")} · ${d.failed} ${t("failed")}${d.cancelled ? ` · ${d.cancelled} ${t("stopped")}` : ""} · ${fmtNum(d.hours, 1)} t`;
       tip.hidden = false;
       tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
       tip.style.top = e.clientY + 14 + "px";
@@ -129,25 +130,25 @@ function wireChart(body) {
 
 function reasons() {
   const r = sum.fail_reasons;
-  if (!r.length) return `<div class="all-good">${t("Ingen fejlede print i perioden.")}</div>`;
+  if (!r.length) return `<div class="all-good">${t("No failed prints in this period.")}</div>`;
   const max = Math.max(...r.map((x) => x.count));
   const unknown = r.find((x) => x.reason === "unknown");
   return r.map((x) => `<div class="hbar"><span>${REASON_LABEL[x.reason] || esc(x.reason)}</span><span class="track"><i style="width:${100 * x.count / max}%;${x.reason === "unknown" ? "background:var(--offline)" : ""}"></i></span><span class="n">${x.count}</span></div>`).join("")
-    + (unknown ? `<p class="hint" style="margin:.6rem 0 0">${t("Angiv årsagen under Seneste print → Fejlede, så kan du se, hvad der oftest går galt.")}</p>` : "");
+    + (unknown ? `<p class="hint" style="margin:.6rem 0 0">${t("Give the reason under Recent prints → Failed, and you'll see what goes wrong most often.")}</p>` : "");
 }
 
 function printers() {
   const rows = sum.per_printer.filter((p) => p.jobs);
   if (!rows.length) return `<p class="hint">–</p>`;
-  return `<table><thead><tr><th>${t("Printer")}</th><th>${t("Print")}</th><th>${t("Lykkes")}</th><th>${t("Timer")}</th><th>${t("Udnyttelse")}</th></tr></thead><tbody>
-    ${rows.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td class="num">${p.jobs}${p.failed ? ` <span class="badge st-failed">${p.failed} ${t("fejl")}</span>` : ""}</td>
+  return `<table><thead><tr><th>${t("Printer")}</th><th>${t("Print")}</th><th>${t("Success")}</th><th>${t("Hours")}</th><th>${t("Utilisation")}</th></tr></thead><tbody>
+    ${rows.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td class="num">${p.jobs}${p.failed ? ` <span class="badge st-failed">${p.failed} ${t("failures")}</span>` : ""}</td>
       <td class="num">${p.success_rate == null ? "–" : fmtNum(p.success_rate, 0) + "%"}</td><td class="num">${fmtNum(p.hours, 0)}</td>
       <td style="min-width:90px"><div class="bar"><i style="width:${p.utilization}%"></i></div><span class="hint">${fmtNum(p.utilization, 0)}%</span></td></tr>`).join("")}</tbody></table>`;
 }
 
 function items() {
   const rows = sum.items;
-  return `<table><thead><tr><th>${t("Print")}</th><th>${t("Antal")}</th><th>${t("Lykkes")}</th><th>${t("Tid")}</th><th>${t("Filament")}</th><th>${t("Pris")}</th></tr></thead><tbody>
+  return `<table><thead><tr><th>${t("Print")}</th><th>${t("Quantity")}</th><th>${t("Success")}</th><th>${t("Time")}</th><th>${t("Filament")}</th><th>${t("Price")}</th></tr></thead><tbody>
     ${rows.map((x) => `<tr><td><strong>${esc(x.name)}</strong></td><td class="num">${x.jobs}</td><td class="num">${x.success_rate == null ? "–" : fmtNum(x.success_rate, 0) + "%"}</td>
       <td class="num">${x.avg_hours == null ? "–" : fmtDur(x.avg_hours * 3600)}</td><td class="num">${x.avg_grams ? fmtG(x.avg_grams) : "–"}</td>
       <td class="num"><strong>${x.avg_cost == null ? "–" : fmtMoney(x.avg_cost, cur())}</strong></td></tr>`).join("")}</tbody></table>`;
@@ -155,22 +156,22 @@ function items() {
 
 function materials() {
   const max = Math.max(...sum.materials.map((m) => m.grams));
-  return sum.materials.map((m) => `<div class="hbar"><span style="display:flex;gap:.5rem;align-items:center"><span class="sw sm" style="--c:${esc(m.color_hex || "#888")}"></span>${esc(m.color_name || "")} ${esc(m.material || t("Ukendt"))}</span>
+  return sum.materials.map((m) => `<div class="hbar"><span style="display:flex;gap:.5rem;align-items:center"><span class="sw sm" style="--c:${esc(m.color_hex || "#888")}"></span>${esc(m.color_name || "")} ${esc(m.material || t("Unknown"))}</span>
     <span class="track"><i style="width:${100 * m.grams / max}%;background:var(--accent)"></i></span><span class="n">${fmtG(m.grams)}</span></div>`).join("");
 }
 
 function jobTable() {
   const list = jobs.filter((j) => j.outcome && (jobFilter === "all" || j.outcome === jobFilter)).slice(0, 100);
-  if (!list.length) return `<div class="empty"><p>${t("Ingen print.")}</p></div>`;
-  return `<table><thead><tr><th>${t("Print")}</th><th>${t("Printer")}</th><th>${t("Startet")}</th><th>${t("Tid")}</th><th>${t("Filament")}</th><th>${t("Pris")}</th><th>${t("Resultat")}</th></tr></thead><tbody>
+  if (!list.length) return `<div class="empty"><p>${t("No prints.")}</p></div>`;
+  return `<table><thead><tr><th>${t("Print")}</th><th>${t("Printer")}</th><th>${t("Started")}</th><th>${t("Time")}</th><th>${t("Filament")}</th><th>${t("Price")}</th><th>${t("Result")}</th></tr></thead><tbody>
     ${list.map((j) => {
       const o = OUTCOME[j.outcome];
       return `<tr class="link" data-job="${j.id}"><td><strong>${esc(j.name || "–")}</strong>${j.note ? `<div class="hint">${esc(j.note)}</div>` : ""}</td><td>${esc(j.printer_name)}</td>
-        <td class="num">${new Date(j.started_at * 1000).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })}</td>
-        <td class="num">${fmtDur(j.hours * 3600)}</td><td class="num">${j.usage_known ? fmtG(j.grams) : `<span class="hint">${t("ukendt")}</span>`}</td>
+        <td class="num">${new Date(j.started_at * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}</td>
+        <td class="num">${fmtDur(j.hours * 3600)}</td><td class="num">${j.usage_known ? fmtG(j.grams) : `<span class="hint">${t("unknown")}</span>`}</td>
         <td class="num">${fmtMoney(j.cost, cur())}</td>
-        <td><span class="badge st-${o[0]}">${o[1]}${j.outcome === "failed" && j.progress ? ` ${t("ved")} ${Math.round(j.progress)}%` : ""}</span>
-          ${j.outcome === "failed" ? `<select data-reason="${j.id}" aria-label="${t("Årsag")}"><option value="">${t("Årsag?")}</option>${Object.entries(REASON_LABEL).filter(([k]) => k !== "unknown").map(([k, l]) => `<option value="${k}" ${j.reason === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
+        <td><span class="badge st-${o[0]}">${o[1]}${j.outcome === "failed" && j.progress ? ` ${t("at {p}%", { p: Math.round(j.progress) })}` : ""}</span>
+          ${j.outcome === "failed" ? `<select data-reason="${j.id}" aria-label="${t("Reason")}"><option value="">${t("Reason?")}</option>${Object.entries(REASON_LABEL).filter(([k]) => k !== "unknown").map(([k, l]) => `<option value="${k}" ${j.reason === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
     }).join("")}</tbody></table>`;
 }
 
@@ -179,7 +180,7 @@ function wireJobs(body) {
     s.onclick = (e) => e.stopPropagation();
     s.onchange = async () => {
       const j = jobs.find((x) => x.id === +s.dataset.reason);
-      if (await act(() => api(`/api/stats/jobs/${j.id}/note`, { method: "PUT", body: { reason: s.value || null, note: j.note } }), t("Årsag gemt"))) {
+      if (await act(() => api(`/api/stats/jobs/${j.id}/note`, { method: "PUT", body: { reason: s.value || null, note: j.note } }), t("Reason saved"))) {
         j.reason = s.value || null;
         await load();
       }
@@ -193,22 +194,22 @@ async function jobModal(j) {
   if (!u) return;
   const items = u.usage.length ? u.usage : [{ spool_id: null, grams: u.meta?.est_grams?.reduce((a, b) => a + b, 0) || 0 }];
   const o = OUTCOME[j.outcome] || ["", ""];
-  const spoolOpts = (sel) => `<option value="">${t("Ingen bestemt rulle (standardpris)")}</option>` + (spools || []).map((s) =>
+  const spoolOpts = (sel) => `<option value="">${t("No specific spool (default price)")}</option>` + (spools || []).map((s) =>
     `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>#${s.id} ${esc([s.color_name, s.material].filter(Boolean).join(" "))}${s.brand ? ` (${esc(s.brand)})` : ""}</option>`).join("");
   const m = openModal(`<h2>${esc(j.name || t("Print"))}</h2>
-    <p><span class="badge st-${o[0]}">${o[1]}</span> ${esc(j.printer_name)} · ${new Date(j.started_at * 1000).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })} · ${fmtDur(j.hours * 3600)}</p>
-    ${j.error ? `<div class="alert">${esc(j.error)}</div>` : ""}
-    <dl class="kv"><dt>${t("Filament")}</dt><dd>${fmtMoney(j.filament_cost, cur())}</dd><dt>${t("Strøm")} (${fmtNum(j.kwh, 2)} kWh)</dt><dd>${fmtMoney(j.energy_cost, cur())}</dd>
-      <dt><strong>${t("I alt")}</strong></dt><dd><strong>${fmtMoney(j.cost, cur())}</strong></dd>
-      ${u.meta?.est_time_s ? `<dt>${t("Slicerens tidsestimat")}</dt><dd>${fmtDur(u.meta.est_time_s)}</dd>` : ""}</dl>
-    <form class="form" id="uf" style="margin-top:1rem"><h3 style="margin:0;font-size:.95rem">${t("Filamentforbrug")}</h3>
-      <p class="hint" style="margin:0">${u.usage.length ? (u.usage[0].source === "manual" ? t("Rettet af dig.") : u.usage[0].source === "ams" ? t("Målt af printerens AMS.") : t("Læst fra den slicede fil.")) : t("Ukendt: filen havde ingen oplysninger. Skriv forbruget, hvis du kender det (det står i sliceren).")} ${t("Retter du tallet, rettes rullen også.")}</p>
+    <p><span class="badge st-${o[0]}">${o[1]}</span> ${esc(j.printer_name)} · ${new Date(j.started_at * 1000).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })} · ${fmtDur(j.hours * 3600)}</p>
+    ${j.error ? `<div class="alert">${esc(t(j.error))}</div>` : ""}
+    <dl class="kv"><dt>${t("Filament")}</dt><dd>${fmtMoney(j.filament_cost, cur())}</dd><dt>${t("Power")} (${fmtNum(j.kwh, 2)} kWh)</dt><dd>${fmtMoney(j.energy_cost, cur())}</dd>
+      <dt><strong>${t("Total")}</strong></dt><dd><strong>${fmtMoney(j.cost, cur())}</strong></dd>
+      ${u.meta?.est_time_s ? `<dt>${t("Slicer's time estimate")}</dt><dd>${fmtDur(u.meta.est_time_s)}</dd>` : ""}</dl>
+    <form class="form" id="uf" style="margin-top:1rem"><h3 style="margin:0;font-size:.95rem">${t("Filament use")}</h3>
+      <p class="hint" style="margin:0">${u.usage.length ? (u.usage[0].source === "manual" ? t("Corrected by you.") : u.usage[0].source === "ams" ? t("Measured by the printer's AMS.") : t("Read from the sliced file.")) : t("Unknown: the file had no details. Enter the usage if you know it (the slicer shows it).")} ${t("If you correct the number, the spool is corrected too.")}</p>
       <div id="rows">${items.map((it, i) => `<div class="two" data-row="${i}"><div class="field"><select data-s>${spoolOpts(it.spool_id)}</select></div>
         <div class="field"><div class="row"><input data-g type="number" min="0" step="0.1" value="${Math.round((it.grams || 0) * 10) / 10}"> <span class="hint">g</span></div></div></div>`).join("")}</div>
-      ${j.outcome === "failed" ? `<div class="field"><label for="reason">${t("Hvorfor fejlede det?")}</label><select id="reason"><option value="">${t("Ved ikke")}</option>
+      ${j.outcome === "failed" ? `<div class="field"><label for="reason">${t("Why did it fail?")}</label><select id="reason"><option value="">${t("Don't know")}</option>
         ${Object.entries(REASON_LABEL).filter(([k]) => k !== "unknown").map(([k, l]) => `<option value="${k}" ${j.reason === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
       <div class="field"><label for="note">${t("Note")}</label><input id="note" value="${esc(j.note || "")}" maxlength="1000"></div>
-      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Luk")}</button><button class="btn primary">${t("Gem")}</button></div></form>`, { wide: true });
+      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Close")}</button><button class="btn primary">${t("Save")}</button></div></form>`, { wide: true });
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelector("#uf").onsubmit = async (e) => {
     e.preventDefault();
@@ -216,7 +217,7 @@ async function jobModal(j) {
     const changed = JSON.stringify(rows) !== JSON.stringify(items.map((it) => ({ spool_id: it.spool_id ?? null, grams: Math.round((it.grams || 0) * 10) / 10 })));
     if (changed && !(await act(() => api(`/api/filament/jobs/${j.id}/usage`, { method: "PUT", body: { items: rows } })))) return;
     const reason = m.querySelector("#reason")?.value ?? j.reason;
-    if (!(await act(() => api(`/api/stats/jobs/${j.id}/note`, { method: "PUT", body: { reason: reason || null, note: m.querySelector("#note").value } }), t("Gemt")))) return;
+    if (!(await act(() => api(`/api/stats/jobs/${j.id}/note`, { method: "PUT", body: { reason: reason || null, note: m.querySelector("#note").value } }), t("Saved")))) return;
     closeModal();
     load();
   };

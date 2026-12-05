@@ -277,6 +277,65 @@ MIGRATIONS: list[str] = [
         auto INTEGER NOT NULL DEFAULT 1
     );
     """,
+    # maintenance (app/maintenance): reminders by print hours / jobs / days, maintenance mode, log
+    """
+    CREATE TABLE IF NOT EXISTS maint_printers (
+        printer_id INTEGER PRIMARY KEY REFERENCES printers(id) ON DELETE CASCADE,
+        mode INTEGER NOT NULL DEFAULT 0,        -- 1: in maintenance, takes no new prints
+        mode_since REAL,
+        mode_note TEXT NOT NULL DEFAULT '',
+        hours_offset REAL NOT NULL DEFAULT 0,   -- print hours before PrintFarm knew the printer
+        seeded INTEGER NOT NULL DEFAULT 0       -- recommended tasks were added once
+    );
+    CREATE TABLE IF NOT EXISTS maint_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
+        preset TEXT,                            -- key of the recommended task it came from
+        name TEXT NOT NULL,
+        how TEXT NOT NULL DEFAULT '',
+        every_hours REAL,                       -- print hours; NULL = not used
+        every_jobs INTEGER,
+        every_days INTEGER,
+        last_done_at REAL NOT NULL,
+        due_notified INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS maint_tasks_printer ON maint_tasks(printer_id);
+    CREATE TABLE IF NOT EXISTS maint_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
+        task_id INTEGER REFERENCES maint_tasks(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        done_at REAL NOT NULL,
+        hours_total REAL
+    );
+    CREATE INDEX IF NOT EXISTS maint_log_printer ON maint_log(printer_id, done_at);
+    """,
+    # automatic plate changers (app/plateswap): SwapMod, PlateCycler, 3D-Printomat, push-off, Klipper macros
+    """
+    CREATE TABLE IF NOT EXISTS plateswap_printers (
+        printer_id INTEGER PRIMARY KEY REFERENCES printers(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        device TEXT NOT NULL DEFAULT 'swapmod',
+        method TEXT NOT NULL DEFAULT 'in_file',   -- in_file: swap code is in the print's end G-code; command: we send it
+        command TEXT NOT NULL DEFAULT '',
+        capacity INTEGER NOT NULL DEFAULT 0,      -- empty plates the changer holds; 0 = no limit (plate is reused)
+        plates_left INTEGER NOT NULL DEFAULT 0,
+        wait_s INTEGER NOT NULL DEFAULT 30,       -- pause after the swap before the next print may start
+        swaps_total INTEGER NOT NULL DEFAULT 0,
+        last_swap_at REAL,
+        last_error TEXT,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS plateswap_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
+        at REAL NOT NULL,
+        kind TEXT NOT NULL,                       -- swap | not_swapped | error | refill | empty
+        data TEXT NOT NULL DEFAULT '{}'           -- JSON: job name, error text, plates ...
+    );
+    """,
 ]
 
 

@@ -15,3 +15,5 @@ import "./plan.js";
 import "../queue-setup.js";
 import "../queue-extras.js";
 import "./cameras.js";
+import "./maintenance.js";
+import "../plateswap.js";

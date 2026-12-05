@@ -10,10 +10,11 @@ from dataclasses import replace
 
 from ..settings import MODULES, Module, register_module
 from .service import BusinessError, BusinessService
+from ..i18n import tr
 
 # The module is pre-declared in app/settings.py; mark it as available now that it exists.
 register_module(replace(MODULES["business"], ready=True) if "business" in MODULES else Module(
-    "business", "Forretning", "Produkter, produktionsserier, lager, ordrer og forsendelse.",
+    "business", "Business", "Products, production runs, stock, orders and shipping.",
     ("business", "farm"), ready=True, order=40, icon="box"))
 
 
@@ -198,7 +199,7 @@ def register(app: FastAPI, db, manager) -> BusinessService:
     @_errors
     def adjust(pid: int, a: AdjustIn):
         if a.qty is None and a.set_to is None:
-            raise BusinessError("Angiv et antal", 400)
+            raise BusinessError(tr("Enter a quantity"), 400)
         return svc.adjust_stock(pid, a.qty, a.set_to, a.note)
 
     @r.get("/stock/moves")
