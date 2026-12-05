@@ -372,3 +372,23 @@ def test_camera_follows_printer_changes(client):
     cam = client.get(f"/api/camera/{pid}").json()
     assert cam["available"] and cam["kind"] == "bambu-jpeg"
     assert client.app.state.camera.cams[pid].source.code == "12345678"  # the masked code was kept
+
+
+def test_camera_texts_follow_each_browsers_language(client):
+    """Reasons and errors are cached per printer, but every browser gets them in its own language."""
+    pid = add_sim(client)
+    client.put(f"/api/camera/{pid}", json={"mode": "off"}, headers={"X-Lang": "da"})
+    assert "slået fra" in client.get(f"/api/camera/{pid}", headers={"X-Lang": "da"}).json()["reason"]
+    assert client.get(f"/api/camera/{pid}", headers={"X-Lang": "en"}).json()["reason"].startswith("The camera is turned off")
+
+    client.put(f"/api/camera/{pid}", json={"mode": "url", "url": "http://127.0.0.1:1/?action=stream"})
+    r = client.get(f"/api/camera/{pid}/snapshot", headers={"X-Lang": "da"})
+    assert r.status_code == 503 and "forbinde" in r.json()["detail"]
+    r = client.get(f"/api/camera/{pid}/snapshot", headers={"X-Lang": "en"})
+    assert r.status_code == 503 and "connect" in r.json()["detail"]
+    assert "connect" in client.get(f"/api/camera/{pid}", headers={"X-Lang": "en"}).json()["error"]
+
+    r = client.put(f"/api/camera/{pid}", json={"mode": "url", "url": "cam.local"}, headers={"X-Lang": "da"})
+    assert r.status_code == 400 and "Adressen skal starte" in r.json()["detail"]
+    r = client.put(f"/api/camera/{pid}", json={"mode": "url", "url": "cam.local"}, headers={"X-Lang": "en"})
+    assert "must start with" in r.json()["detail"]

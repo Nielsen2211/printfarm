@@ -2,6 +2,14 @@
 from ..i18n import add_translations
 
 add_translations("da", {
+    "Unexpected data from the printer's camera.": "Uventede data fra printerens kamera.",
+    "The connection to the printer's camera was lost.": "Forbindelsen til printerens kamera blev afbrudt.",
+    "The address must start with http://, https://, rtsp:// or rtsps://": "Adressen skal starte med http://, https://, rtsp:// eller rtsps://",
+    "The camera refused the login. Check the Access Code or password.": "Kameraet afviste login. Tjek Access Code eller kode.",
+    "Cannot open the camera stream. ({detail})": "Kan ikke åbne kamerastrømmen. ({detail})",
+    "The printer refused the camera. Check the Access Code.": "Printeren afviste kameraet. Tjek Access Code.",
+    "The camera sends no pictures.": "Kameraet sender ingen billeder.",
+    "The printer's camera sends no pictures.": "Printerens kamera sender ingen billeder.",
     "The camera answered with error {code}.": "Kameraet svarede med fejl {code}.",
     "Camera error: {e}": "Kamerafejl: {e}",
     "The printer has no IP address or Access Code.": "Printeren mangler IP-adresse eller Access Code.",
