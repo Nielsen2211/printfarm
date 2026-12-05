@@ -1,38 +1,8 @@
 // PrintFarm dashboard. Plain ES modules, no build step.
 import { t, STATUS_LABEL, NEEDS_LABEL, KIND_INFO } from "./i18n.js";
-
-const $ = (sel, el = document) => el.querySelector(sel);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+import { $, esc, api, toast, act, confirmModal, fmtDur, fmtClock } from "./ui.js";
 
 const store = { printers: new Map(), filter: "all", openId: null, connected: false };
-
-// ---------------------------------------------------------------- api
-async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {},
-    ...opts,
-    body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
-  });
-  if (!res.ok) {
-    let msg = res.statusText;
-    try { const j = await res.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
-    throw new Error(msg);
-  }
-  return res.status === 204 ? null : res.json();
-}
-
-function toast(msg, err = false) {
-  const el = document.createElement("div");
-  el.className = "toast" + (err ? " err" : "");
-  el.textContent = msg;
-  $("#toasts").append(el);
-  setTimeout(() => el.remove(), err ? 6000 : 3000);
-}
-
-async function act(fn, okMsg) {
-  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
-  catch (e) { toast(e.message, true); }
-}
 
 // ---------------------------------------------------------------- live
 function connect() {
@@ -68,15 +38,6 @@ function onData() {
 }
 
 // ---------------------------------------------------------------- helpers
-function fmtDur(s) {
-  if (s == null) return "";
-  s = Math.max(0, Math.round(s));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}t`;
-  if (h) return `${h}t ${m}m`;
-  return m ? `${m}m` : `${s}s`;
-}
-const fmtClock = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
 const fmtTemp = (a, b) => a == null ? "–" : `${Math.round(a)}°` + (b ? ` / ${Math.round(b)}°` : "");
 
 // The status we show: "needs you" reasons win over the raw printer status.
@@ -299,20 +260,6 @@ function whyNot(p) {
   if (["printing", "paused", "preparing"].includes(p.state.status)) return t("Printeren er optaget.");
   if (p.display_status === "error") return t("Printeren har en fejl.");
   return "";
-}
-
-function confirmModal(title, text, okLabel, danger = false) {
-  return new Promise((resolve) => {
-    const m = $("#modal");
-    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p>${esc(text)}</p>
-      <div class="btn-row"><button class="btn" data-r="0">${t("Annuller")}</button>
-      <button class="btn ${danger ? "danger solid" : "primary"}" data-r="1">${esc(okLabel)}</button></div></div>`;
-    m.hidden = false;
-    const done = (v) => { m.hidden = true; m.innerHTML = ""; resolve(v); };
-    m.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => done(b.dataset.r === "1"));
-    m.onclick = (e) => e.target === m && done(false);
-    m.querySelector("[data-r='1']").focus();
-  });
 }
 
 // ---------------------------------------------------------------- printers page
