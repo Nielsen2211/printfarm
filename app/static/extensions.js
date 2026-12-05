@@ -11,6 +11,7 @@
 //     id: "filament", order: 10, module: "filament",
 //     render(printer) { return "<div class='dsec'>…</div>"; },  // HTML, called on every redraw of the printer drawer: keep it fast and synchronous
 //     bind(el, printer) { ... },                                 // optional: wire up buttons after the HTML is in place
+//     top: true,                                                 // optional: near the top (right after "needs you"), e.g. the camera
 //   });
 import { moduleOn } from "./store.js";
 
@@ -33,7 +34,7 @@ export function renderDashboardSections(el) {
   return () => cleanups.forEach((c) => typeof c === "function" && c());
 }
 
-export const printerSectionsHtml = (p) => printer.filter(on).map((s) => {
+export const printerSectionsHtml = (p, top = false) => printer.filter((s) => on(s) && !!s.top === top).map((s) => {
   try { return s.render(p) || ""; } catch (e) { console.error(e); return ""; }
 }).join("");
 

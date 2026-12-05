@@ -20,6 +20,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Filament**: lager pr. farve (forseglet, åben, tørret, i printer), tørring med nedtælling, hvilke ruller du skal hente til printerne, og en indkøbsliste ud fra hvor mange ruller du altid vil have på lager.
 - **Pris pr. print**: forbruget læses fra den slicede fil (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura) eller fra Bambu AMS og trækkes fra rullen. Prisen er filament plus strøm.
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
+- **Live kamera**: se printeren arbejde i printervinduet, på oversigten og på siden Kameraer, også på telefonen og i fuld skærm. Bambu Labs indbyggede kamera, webcams fra Klipper og OctoPrint findes automatisk, og du kan tilføje ethvert MJPEG-, stillbillede- eller RTSP-kamera med dets adresse.
 - **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
 - **Virker med**: Bambu Lab (LAN), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
@@ -86,6 +87,20 @@ Guiden hjælper dig første gang. Senere: **Printere → Tilføj printer**. Appe
 | **OctoPrint** (Prusa, Ender og andre Marlin-printere via USB) | OctoPrints adresse og en API-nøgle (OctoPrint → Indstillinger → Application Keys). |
 
 Giv gerne hver printer en fast IP-adresse i din router.
+
+### Kameraer
+
+![Kameraer](docs/camera.png)
+
+| Printer | Sådan virker kameraet |
+|---|---|
+| **Bambu Lab P1 og A1** | Virker af sig selv med printerens Access Code (omkring 1 billede i sekundet). |
+| **Bambu Lab X1, H2 og P2S** | Slå **LAN Mode Liveview** til på printeren under Indstillinger → Netværk. Videoen kræver programmet `ffmpeg` på computeren: `sudo apt install ffmpeg` (Raspberry Pi/Linux) eller `brew install ffmpeg` (Mac). |
+| **Klipper** | Bruger det første webcam, du har sat op i Mainsail/Fluidd (Indstillinger → Webcams). |
+| **OctoPrint** | Bruger OctoPrints webcam (fx OctoPi's kamera). |
+| **Andre kameraer** | Åbn printeren → Kamera → Indstil → *Egen adresse*, fx `http://192.168.1.70:8080/?action=stream`, et stillbillede (`.jpg`) eller `rtsp://bruger:kode@…` (RTSP kræver `ffmpeg`). |
+
+Billedet kan drejes og spejlvendes under Indstil. PrintFarm har kun én forbindelse til hvert kamera, uanset hvor mange der kigger med, og lukker den, når ingen kigger.
 
 **Tip:** Åbn en printer direkte med `http://<server>:8080/#/p/<id>`. Det er praktisk som QR-kode på selve printeren.
 

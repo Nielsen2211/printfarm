@@ -8,3 +8,4 @@ import "../setup.js";
 import "./filament.js";
 import "./stats.js";
 import "./notify.js";
+import "./cameras.js";
