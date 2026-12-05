@@ -6,6 +6,7 @@
 // Every add tests the connection first and fills in name and model from the printer.
 //
 //   addPrinterFlow(el, { onAdded(printer), onDone(), compact })
+import { FOUND_FIELD, FOUND_HELP } from "./brands.js";
 import { $, $$, act, api, esc, icon } from "./ui.js";
 import { KIND_INFO, t } from "./i18n.js";
 import { placements, profile, store } from "./store.js";
@@ -34,10 +35,12 @@ export function uniqueName(base) {
 
 function niceName(kind, info = {}, found = {}) {
   const raw = (info.name || found.name || "").trim();
-  const generic = !raw || /^3DP-/i.test(raw) || /^(octopi|mainsail|fluidd|prusa|localhost|default)$/i.test(raw);
-  if (!generic) return uniqueName(raw);
   const model = info.model || found.model || "";
-  const brand = { bambu: "Bambu", prusalink: "Prusa", moonraker: "", octoprint: "" }[kind] ?? "";
+  // factory names: Bambu "3DP-…", Creality "K1C-2A3B" (MAC suffix), or just the model name again
+  const generic = !raw || /^3DP-/i.test(raw) || /^(octopi|mainsail|fluidd|prusa|localhost|default)$/i.test(raw)
+    || /-[0-9a-f]{4,6}$/i.test(raw) || raw.toLowerCase().replace(/^(elegoo|anycubic|creality)\s*/, "") === model.toLowerCase();
+  if (!generic) return uniqueName(raw);
+  const brand = KIND_INFO[kind]?.brand ?? { bambu: "Bambu", prusalink: "Prusa", moonraker: "", octoprint: "" }[kind] ?? "";
   const base = model && !["Klipper", "OctoPrint", "Prusa"].includes(model) ? `${brand} ${model}`.trim() : (KIND_INFO[kind]?.label || "Printer");
   return uniqueName(base);
 }
@@ -133,7 +136,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
     else if (rs.busy) right = `<span class="row muted"><span class="spinner" style="width:18px;height:18px;border-width:2px"></span>${esc(rs.busy)}</span>`;
     else if (f.kind === "octoprint") right = `<button class="btn primary sm" data-octo>${icon("check")}${t("Godkend i OctoPrint")}</button>`;
     else if (!f.needs.length) right = `<button class="btn primary sm" data-add>${icon("plus")}${t("Tilføj")}</button>`;
-    const field = !f.known && !rs.added && !rs.busy && f.needs.length && f.kind !== "octoprint" ? FIELD[f.needs[0]] : null;
+    const field = !f.known && !rs.added && !rs.busy && f.needs.length && f.kind !== "octoprint" ? (FOUND_FIELD[`${f.kind}.${f.needs[0]}`] || FIELD[f.needs[0]]) : null;
     return `<div class="found-row ${rs.added ? "done" : ""}" data-row="${esc(key(f))}">
       <div class="found-main"><span class="ti">${icon(rs.added ? "check" : info.icon || "printer")}</span>
         <div style="flex:1;min-width:0"><strong>${esc(rs.added ? rs.added : title)}</strong><div class="hint">${esc(sub)}</div></div>${right}</div>
@@ -141,7 +144,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
         <input class="input" data-k="${f.needs[0]}" type="${field.type}" ${field.maxlength ? `maxlength="${field.maxlength}"` : ""} placeholder="${esc(field.label())}${field.placeholder ? ` · ${esc(field.placeholder)}` : ""}" autocomplete="off" spellcheck="false" aria-label="${esc(field.label())}" value="${esc(rs.value || "")}">
         <button class="btn primary">${icon("plus")}${t("Tilføj")}</button>
         <button type="button" class="btn ghost sm" data-help>${t("Hvor finder jeg den?")}</button></form>` : ""}
-      ${rs.help && HELP[f.kind] ? `<div class="hint found-help">${HELP[f.kind]()}</div>` : ""}
+      ${rs.help && (FOUND_HELP[f.kind] || HELP[f.kind]) ? `<div class="hint found-help">${(FOUND_HELP[f.kind] || HELP[f.kind])()}</div>` : ""}
       ${rs.octo ? `<div class="alert info found-help">${icon("info")}<span>${t("Vi har åbnet OctoPrint i en ny fane. Tryk <b>Allow</b> dér, så tilføjes printeren af sig selv.")}
         <a href="${esc(rs.octo)}" target="_blank" rel="noopener">${t("Åbn OctoPrint igen")}</a></span></div>` : ""}
       ${rs.error ? `<div class="alert found-help">${icon("alert")}<div>${esc(rs.error)}${(KIND_INFO[f.kind]?.tips || []).length ? `<ul>${KIND_INFO[f.kind].tips.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div></div>` : ""}
