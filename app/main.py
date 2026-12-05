@@ -29,6 +29,8 @@ from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
+from .maintenance import routes as maintenance_routes
+from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
@@ -360,6 +362,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(filament_routes.create_router(app, db, manager))
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
+    app.include_router(maintenance_routes.create_router(app, db, manager))
+    app.include_router(plateswap_routes.create_router(app, db, manager))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")

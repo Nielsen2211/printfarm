@@ -1,0 +1,32 @@
+/* ---- maintenance and plate changers (pages/maintenance.js, plateswap.js) ---- */
+.m-note { color: var(--ink-2); }
+.m-note .i { color: var(--offline); }
+.m-note.due .i, .m-note.warn .i { color: var(--paused); }
+.m-note.err .i { color: var(--failed); }
+.ps-stack { display: flex; gap: 4px; align-items: flex-end; height: 26px; }
+.ps-stack i { width: 18px; height: 5px; border-radius: 2px; background: var(--accent); }
+.ps-stack i.used { background: var(--line-2); }
+.ps-devices .choice p { font-size: .85rem; }
+.ps-steps { margin: .2rem 0 0; padding-left: 1.2rem; color: var(--ink-2); }
+.ps-steps li { margin: .25rem 0; }
+.ps-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9rem; }
+.m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.m-card { display: flex; flex-direction: column; }
+.m-card .m-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .7rem; margin-bottom: .8rem; }
+.m-card .pname { font-weight: 700; font-size: 1.05rem; color: var(--ink); text-decoration: none; }
+.m-card .pname:hover { color: var(--accent); }
+.m-list { display: grid; gap: .65rem; flex: 1; }
+.m-row { cursor: pointer; }
+.m-row .m-name { font-weight: 600; font-size: .92rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-row .m-when { font-size: .8rem; white-space: nowrap; }
+.m-row .bar { margin-top: .3rem; height: 5px; }
+.m-row > .row { flex-wrap: nowrap; min-width: 0; }
+.m-row .m-name { flex: 1 1 auto; }
+.m-row .m-when { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.ps-devices { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem; }
+.ps-devices .choice { padding: .8rem .9rem; min-height: 0; }
+.ps-devices .choice .choice-icon { display: none; }
+.ps-devices .choice p { margin-top: .25rem; font-size: .82rem; line-height: 1.35; }
+.ps-steps + * { margin-top: 1rem; }
+#psfields .two { margin-top: 1rem; }
+.m-card, .m-list > * { min-width: 0; }

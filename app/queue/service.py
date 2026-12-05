@@ -421,6 +421,9 @@ class QueueService:
         if not any(self.printer_auto(v["id"]) for v in fitting):
             return tr("Auto start is off on the printers that fit")
         if not any(v["can_start"] for v in fitting):
+            holds = [v["hold_reason"] for v in fitting if v.get("hold_reason")]
+            if holds and len(holds) == len(fitting):
+                return tr(holds[0])
             if any(v["plate_clear_pending"] and v["state"]["status"] in ("finished", "failed") for v in fitting):
                 return tr("Waiting for a plate to be cleared")
             return tr("Waiting for a free printer")
@@ -640,11 +643,18 @@ class QueueService:
                 p.update(plan_state="busy", free_at=now + (v["state"].get("remaining_s") or 0))
             elif v["plate_clear_pending"]:
                 p.update(plan_state="plate")
+            elif v.get("hold_reason"):
+                p.update(plan_state="off", plan_reason=v["hold_reason"])
             elif not self.printer_auto(v["id"]) or not self.auto:
                 p.update(plan_state="off", plan_reason="Auto start turned off")
             else:
                 p.update(plan_state="free")
             if p["plan_state"] in ("busy", "plate") and (not self.printer_auto(v["id"]) or not self.auto):
+                p["no_restart"] = True
+            swap = v.get("plate_swap")
+            if swap and not (v.get("maintenance") or {}).get("mode"):
+                p["plate_swap"] = swap  # plates are changed by a machine: plan without waiting for a person
+            if v.get("hold_reason") and p["plan_state"] in ("busy", "plate"):
                 p["no_restart"] = True
             printers.append(p)
         # printers that must not get new jobs still have plates to clear: plan the clear, then stop
@@ -659,6 +669,8 @@ class QueueService:
         # Group the plate changes: in rounds mode by round, otherwise by the hour they happen.
         rounds: dict[float, dict] = {}
         for c in plan.clears:
+            if c.get("auto"):
+                continue  # a plate changer does it: nothing for a person to clear
             key = c["at"]
             if sched.mode != "rounds":
                 key = max(now, c["at"])
@@ -691,7 +703,7 @@ class QueueService:
                     out_rounds.append({"at": t, "plates": [], "starts": [], "filament": []})
             out_rounds.sort(key=lambda r: r["at"])
 
-        waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current")]
+        waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current") and not c.get("auto")]
         return {
             "now": now, "hours": hours, "mode": sched.mode,
             "next_round": sched.next_round(now) if sched.mode == "rounds" else None,
@@ -701,7 +713,7 @@ class QueueService:
                           "current": ({"name": p["job_name"], "end": p["free_at"]} if p["plan_state"] == "busy" else None),
                           "jobs": [{"item_id": a["item_id"], "name": a["name"], "start": a["start"], "end": a["end"],
                                     "estimated": a["estimated"]} for a in plan.assignments if a["printer_id"] == p["id"]],
-                          "clears": [{"at": c["at"], "finished_at": c["finished_at"]} for c in plan.clears if c["printer_id"] == p["id"]]}
+                          "clears": [{"at": c["at"], "finished_at": c["finished_at"], "auto": bool(c.get("auto"))} for c in plan.clears if c["printer_id"] == p["id"]]}
                          for p in printers],
             "eta": plan.eta,
             "avg_wait_s": (sum(waits) / len(waits)) if waits else 0,
