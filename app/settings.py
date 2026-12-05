@@ -35,11 +35,11 @@ def register_module(m: Module) -> Module:
 
 # Pre-declared so the setup wizard can offer them already. Feature threads flip ready=True.
 register_module(Module("queue", "Printkø", "Læg print i kø, og send dem automatisk til næste ledige printer.",
-                       ("hobby", "business", "farm"), order=10, icon="layers"))
+                       ("hobby", "business", "farm"), order=10, icon="layers", ready=True))
 register_module(Module("filament", "Filament", "Hold styr på dine ruller, farver, tørring og hvad hvert print koster.",
                        ("hobby", "business", "farm"), ready=True, order=20, icon="spool"))
 register_module(Module("rounds", "Runder og pladeskift", "Planlæg faste runder, hvor du tømmer plader, så printerne aldrig står stille.",
-                       ("farm",), order=30, icon="clock"))
+                       ("farm",), order=30, icon="clock", ready=True))
 register_module(Module("business", "Forretning", "Produkter, produktionsserier, lager, ordrer og forsendelse.",
                        ("business", "farm"), order=40, icon="box"))
 

@@ -410,8 +410,11 @@ class BusinessService:
         plates = r["plates_left"] - already
         if plates <= 0:
             raise BusinessError("Alle plader i serien er allerede i køen")
-        q.add_item(file_id=p["file_id"], copies=plates, priority=priority, tag=f"business_run:{rid}",
-                   note=f"{p['name']}: {r['target']} stk.")
+        try:
+            q.add_item(file_id=p["file_id"], copies=plates, priority=priority, tag=f"business_run:{rid}",
+                       note=f"{p['name']}: {r['target']} stk.")
+        except ValueError as e:  # e.g. the product's file was deleted from the library
+            raise BusinessError(str(e)) from e
         self.db.execute("UPDATE business_runs SET queued = 1, status = 'active', started_at = COALESCE(started_at, ?) "
                         "WHERE id = ?", (_now(), rid))
         self.changed()

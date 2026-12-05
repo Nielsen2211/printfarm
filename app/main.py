@@ -27,6 +27,7 @@ from .notify import routes as notify_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
+from .queue import create_router as create_queue_router
 
 STATIC = Path(__file__).parent / "static"
 
@@ -83,6 +84,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.state.manager = manager
     app.state.settings = settings
     register_business(app, db, manager)
+    app.include_router(create_queue_router(app, data_dir))
 
     def fail(e: Exception, code=409):
         raise HTTPException(code, str(e))

@@ -89,14 +89,14 @@ function page(main) {
 }
 
 registerPage({
-  id: "cameras", title: "Kameraer", icon: "camera", order: 10, module: "camera",
+  id: "cameras", title: "Kameraer", icon: "camera", order: 30, module: "camera",
   match: /^cameras$/,
   render: page,
 });
 
 // ---------------------------------------------------------------- dashboard strip
 registerDashboardSection({
-  id: "cameras", order: 5, module: "camera",
+  id: "cameras", order: 25, module: "camera",
   render(el) {
     const views = new Map();
     let layout = "";
