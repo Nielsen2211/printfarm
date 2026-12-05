@@ -88,6 +88,14 @@ Module id `business` (`ready=True` set in `business/routes.py`); on by default f
 - **UI**: `static/pages/business.js` (one sidebar entry with tabs: overview, products, runs, stock, orders, shipping; a setup-wizard step for the sender address) + `static/business.css`. Labels (100×150 mm, Code 128 barcode) and packing slips are a bare page under `#/business/print/...`. Live redraws on `business.update`.
 - Uses the queue only through `app.state.queue` (`add_item`, `cancel_by_tag`, `items(tag=)`) and `app.state.library` (`get`), and works without them.
 
+## Print queue and file library
+
+`app/queue/` (see `docs/queue-api.md`): file library with slicer metadata, print queue with automatic start on free printers,
+and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixed plate-change rounds). Modules `queue`
+(pages Printkø, Bibliotek, Plan) and `rounds` (offers fixed rounds in "Din dag"). Front end: `pages/queue.js`, `pages/library.js`,
+`pages/plan.js`, shared bits in `queue-common.js`, wizard step in `queue-setup.js`, styles in `queue.css`. Other modules use
+`app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add it to `discovery.py`.

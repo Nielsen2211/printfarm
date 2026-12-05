@@ -8,3 +8,7 @@ import "../setup.js";
 import "./filament.js";
 import "./stats.js";
 import "./notify.js";
+import "./queue.js";
+import "./library.js";
+import "./plan.js";
+import "../queue-setup.js";

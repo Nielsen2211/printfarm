@@ -1,0 +1,248 @@
+"""REST API for the file library (/api/library) and the print queue (/api/queue)."""
+from __future__ import annotations
+
+import asyncio
+import shutil
+import tempfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from ..models import AdapterError
+from .library import Library
+from .service import PRIORITIES, QueueService
+
+
+class ItemIn(BaseModel):
+    file_id: int
+    plate: int = Field(1, ge=0)          # 0 = one item per plate of the file
+    copies: int = Field(1, ge=1, le=10000)
+    priority: int = 0
+    printer_id: int | None = None
+    group: str | None = None
+    tag: str | None = None
+    note: str = ""
+    options: dict = {}
+    held: bool = False
+    top: bool = False
+
+
+class ItemPatch(BaseModel):
+    copies: int | None = Field(None, ge=1, le=10000)
+    priority: int | None = None
+    printer_id: int | None = None
+    group: str | None = None
+    note: str | None = None
+    held: bool | None = None
+    options: dict | None = None
+
+
+class OrderIn(BaseModel):
+    ids: list[int]
+
+
+class StartIn(BaseModel):
+    printer_id: int
+
+
+class SettingsIn(BaseModel):
+    auto: bool | None = None
+    schedule: dict | None = None
+    max_failures: int | None = Field(None, ge=1, le=20)
+
+
+class PrinterPrefIn(BaseModel):
+    auto: bool
+
+
+class FilePatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    folder: str | None = Field(None, max_length=60)
+    notes: str | None = Field(None, max_length=2000)
+
+
+def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
+    db, manager = app.state.db, app.state.manager
+    library = Library(db, Path(data_dir) / "library")
+    queue = QueueService(db, manager, library)
+    app.state.library = library
+    app.state.queue = queue
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        await queue.start()
+        yield
+        await queue.stop()
+
+    r = APIRouter(lifespan=lifespan)
+
+    def nf(what="Findes ikke"):
+        raise HTTPException(404, what)
+
+    # ---------------------------------------------------------------- library
+    @r.get("/api/library/files")
+    def list_files(q: str = "", folder: str | None = None):
+        return library.list(q.strip(), folder)
+
+    @r.get("/api/library/folders")
+    def folders():
+        return library.folders()
+
+    @r.post("/api/library/files", status_code=201)
+    async def upload(files: list[UploadFile] = File(...), folder: str = Form("")):
+        out = []
+        tmpdir = Path(tempfile.mkdtemp(dir=library.root))
+        try:
+            for up in files:
+                tmp = tmpdir / "upload"
+                with open(tmp, "wb") as fh:
+                    await asyncio.to_thread(shutil.copyfileobj, up.file, fh)
+                try:
+                    out.append(await asyncio.to_thread(library.add, tmp, up.filename or "print.gcode", folder))
+                except ValueError as e:
+                    raise HTTPException(400, f"{up.filename}: {e}")
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        return out
+
+    @r.get("/api/library/files/{fid}")
+    def get_file(fid: int):
+        f = library.get(fid) or nf("Filen findes ikke")
+        f["queued"] = [i for i in queue.items("active") if i["file_id"] == fid]
+        return f
+
+    @r.patch("/api/library/files/{fid}")
+    def patch_file(fid: int, p: FilePatch):
+        library.get(fid) or nf("Filen findes ikke")
+        library.update(fid, name=p.name.strip() if p.name else None, folder=p.folder.strip() if p.folder is not None else None,
+                       notes=p.notes)
+        queue.changed()
+        return library.get(fid)
+
+    @r.delete("/api/library/files/{fid}", status_code=204)
+    def delete_file(fid: int, force: bool = False):
+        library.get(fid) or nf("Filen findes ikke")
+        busy = [i for i in queue.items("active") if i["file_id"] == fid]
+        if any(i["printing"] for i in busy):
+            raise HTTPException(409, "Filen er ved at blive printet lige nu")
+        if busy and not force:
+            raise HTTPException(409, "Filen ligger i køen. Fjern den fra køen først.")
+        library.delete(fid)
+        queue.changed()
+
+    @r.get("/api/library/files/{fid}/thumbnail")
+    def thumbnail(fid: int, plate: int = 0):
+        p = library.thumb_path(fid, plate)
+        if plate and not p.exists():
+            p = library.thumb_path(fid)
+        if not p.exists():
+            nf("Intet billede")
+        return FileResponse(p, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+    @r.get("/api/library/files/{fid}/download")
+    def download(fid: int):
+        f = library.get(fid) or nf("Filen findes ikke")
+        return FileResponse(library.path(f), filename=f["filename"])
+
+    # ---------------------------------------------------------------- queue
+    @r.get("/api/queue/items")
+    def list_items(status: str = "active", tag: str | None = None, eta: bool = True):
+        items = queue.items(status, tag, with_eta=eta)
+        views = manager.all_views()
+        for it in items:
+            it["waiting"] = queue.why_waiting(it, views) if it["status"] == "queued" else None
+        return items
+
+    @r.post("/api/queue/items", status_code=201)
+    def add_item(i: ItemIn):
+        f = library.get(i.file_id) or nf("Filen findes ikke i biblioteket")
+        plates = [p["index"] for p in f["plates"]] if i.plate == 0 and f["plates"] else [i.plate or 1]
+        try:
+            ids = [queue.add_item(i.file_id, i.copies, i.priority, i.tag, i.printer_id, i.group, i.note, plate,
+                                  i.options, i.held, i.top) for plate in plates]
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return [queue.item(x) for x in ids]
+
+    @r.get("/api/queue/items/{iid}")
+    def get_item(iid: int):
+        it = queue.item(iid) or nf()
+        it["waiting"] = queue.why_waiting(it) if it["status"] == "queued" else None
+        it["fits"] = [{"printer_id": v["id"], "printer": v["name"], "ok": ok, "reason": why}
+                      for v in manager.all_views() for ok, why in [queue.fits(v, {**it, "held": False})]]
+        return it
+
+    @r.patch("/api/queue/items/{iid}")
+    def patch_item(iid: int, p: ItemPatch):
+        if p.priority is not None and p.priority not in PRIORITIES:
+            raise HTTPException(400, "Ukendt prioritet")
+        try:
+            queue.update_item(iid, **p.model_dump(exclude_unset=True))
+        except KeyError:
+            nf()
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return queue.item(iid)
+
+    @r.delete("/api/queue/items/{iid}", status_code=204)
+    def delete_item(iid: int):
+        queue.remove_item(iid) or nf()
+
+    @r.post("/api/queue/items/{iid}/start")
+    async def start_item(iid: int, s: StartIn):
+        try:
+            await queue.start_now(iid, s.printer_id)
+        except ValueError as e:
+            raise HTTPException(404, str(e))
+        except AdapterError as e:
+            raise HTTPException(409, str(e))
+        return queue.item(iid)
+
+    @r.post("/api/queue/order")
+    def order(o: OrderIn):
+        queue.reorder(o.ids)
+        return {"ok": True}
+
+    @r.post("/api/queue/clear-done")
+    def clear_done():
+        return {"removed": queue.clear_done()}
+
+    @r.get("/api/queue/plan")
+    def plan(hours: int = 48):
+        return queue.plan(max(1, min(hours, 24 * 7)))
+
+    @r.get("/api/queue/status")
+    def status():
+        items = queue.items("active")
+        return {**queue.settings(), "log": list(queue.log)[:40],
+                "counts": {"items": sum(1 for i in items if i["status"] == "queued"),
+                           "copies_left": sum(i["remaining"] for i in items),
+                           "printing": sum(i["printing"] for i in items),
+                           "held": sum(1 for i in items if i["held"])}}
+
+    @r.put("/api/queue/settings")
+    def settings(s: SettingsIn):
+        try:
+            queue.update_settings(s.auto, s.schedule, s.max_failures)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return queue.settings()
+
+    @r.put("/api/queue/printers/{pid}")
+    def printer_pref(pid: int, p: PrinterPrefIn):
+        db.get_printer(pid) or nf("Printeren findes ikke")
+        queue.set_printer_auto(pid, p.auto)
+        return queue.settings()
+
+    @r.post("/api/queue/dispatch")
+    async def dispatch():
+        return {"started": await queue.dispatch()}
+
+    @r.get("/api/queue/runs")
+    def runs(limit: int = 100):
+        return queue.runs(min(limit, 1000))
+
+    return r
