@@ -12,7 +12,7 @@ from ..i18n import tr
 from ..settings import Module, register_module
 from . import da  # noqa: F401  (Danish texts)
 from .service import CameraService, source_for_url
-from .sources import CameraError
+from .sources import CameraError, local
 from .hub import CameraHub
 
 register_module(Module("camera", "Cameras", "See live pictures from the printers' cameras, also on your phone.",
@@ -53,7 +53,7 @@ def create_router(app, db, manager) -> APIRouter:
     def public(pid, cam):
         out = cam.public(pid, svc.printer_settings(pid))
         hub = svc.hubs.get(pid)
-        out["error"] = hub.error if hub else None
+        out["error"] = local(hub.error) if hub and hub.error else None
         out["viewers"] = len(hub.viewers) if hub else 0
         return out
 
@@ -79,12 +79,12 @@ def create_router(app, db, manager) -> APIRouter:
         try:
             src, kind = source_for_url(url)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, local(e.args[0] if e.args else ""))
         hub = CameraHub(lambda: src, idle_grace=15)
         try:
             frame = await hub.snapshot(timeout=12)
         except CameraError as e:
-            return {"ok": False, "message": str(e)}
+            return {"ok": False, "message": local(e)}
         finally:
             await hub.close()
         return {"ok": True, "kind": kind, "bytes": len(frame.data), "message": tr("The camera works.")}
@@ -106,7 +106,7 @@ def create_router(app, db, manager) -> APIRouter:
                 try:
                     source_for_url(url.replace("••••••", "x"))
                 except ValueError as e:
-                    raise HTTPException(400, str(e))
+                    raise HTTPException(400, local(e.args[0] if e.args else ""))
         svc.set_printer_settings(pid, values)
         manager.broadcast({"type": "camera.update", "printer_id": pid})
         return public(pid, await cam_or_404(pid, True))
@@ -115,11 +115,11 @@ def create_router(app, db, manager) -> APIRouter:
     async def snapshot(pid: int):
         cam = await cam_or_404(pid)
         if not cam.available:
-            raise HTTPException(409, cam.reason)
+            raise HTTPException(409, local(cam.reason))
         try:
             frame = await svc.hub(pid, cam).snapshot()
         except CameraError as e:
-            raise HTTPException(503, str(e))
+            raise HTTPException(503, local(e.args[0] if e.args else ""))
         return Response(frame.data, media_type=frame.mime, headers=NO_CACHE)
 
     @r.get("/{pid}/stream")
@@ -127,12 +127,12 @@ def create_router(app, db, manager) -> APIRouter:
         """Live picture as multipart/x-mixed-replace (works in a plain <img>). frames=N stops after N frames."""
         cam = await cam_or_404(pid)
         if not cam.available:
-            raise HTTPException(409, cam.reason)
+            raise HTTPException(409, local(cam.reason))
         hub = svc.hub(pid, cam)
         try:  # fail with a readable error (the <img> gets onerror) instead of an empty stream
             await hub.snapshot(max_age=10, timeout=15)
         except CameraError as e:
-            raise HTTPException(503, str(e))
+            raise HTTPException(503, local(e.args[0] if e.args else ""))
 
         async def body():
             sent = 0

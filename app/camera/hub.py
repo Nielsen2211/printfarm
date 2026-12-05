@@ -8,8 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import AsyncIterator, Callable
 
-from ..i18n import tr
-from .sources import CameraError
+from .sources import CameraError, Msg
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ class CameraHub:
         self.make_source = make_source
         self.idle_grace = idle_grace
         self.latest: Frame | None = None
-        self.error: str | None = None
+        self.error: Msg | str | None = None  # English; translate with sources.local()
         self.viewers: set[asyncio.Queue] = set()
         self._task: asyncio.Task | None = None
         self._last_wanted = time.monotonic()
@@ -71,10 +70,10 @@ class CameraHub:
             except asyncio.CancelledError:
                 raise
             except CameraError as e:
-                self.error = str(e)
+                self.error = e.args[0] if e.args else Msg("The camera does not answer.")
             except Exception as e:  # noqa: BLE001
                 log.exception("camera failed")
-                self.error = tr("Camera error: {e}", e=e)
+                self.error = Msg("Camera error: {e}", e=e)
             finally:
                 with contextlib.suppress(Exception):
                     await gen.aclose()
@@ -100,7 +99,7 @@ class CameraHub:
             while True:
                 frame = await q.get()
                 if frame is None:
-                    raise CameraError(self.error or tr("The camera does not answer."))
+                    raise CameraError(self.error or Msg("The camera does not answer."))
                 yield frame
         finally:
             self.viewers.discard(q)
@@ -122,10 +121,10 @@ class CameraHub:
                 return self.latest
             if self.error:
                 raise CameraError(self.error)
-        raise CameraError(self.error or tr("The camera did not send a picture in time."))
+        raise CameraError(self.error or Msg("The camera did not send a picture in time."))
 
     async def close(self):
-        self.error = self.error or tr("The camera was restarted.")
+        self.error = self.error or Msg("The camera was restarted.")
         for q in list(self.viewers):  # wake viewers so their streams end
             with contextlib.suppress(asyncio.QueueEmpty):
                 q.get_nowait()
