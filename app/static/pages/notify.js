@@ -1,7 +1,8 @@
 // Notifications page: get a message on your phone when a print is done or fails.
-import { t } from "./i18n.js";
-import { $, esc, api, act, confirmModal } from "./ui.js";
-import { openModal, closeModal } from "./modal.js";
+import { registerPage } from "../router.js";
+import { t } from "../i18n.js";
+import { $, esc, api, act, confirmModal, icon, pageHead } from "../ui.js";
+import { openModal, closeModal } from "../modal.js";
 
 export const EVENT_LABEL = {
   print_done: [t("Print færdigt"), t("Så du kan tage det af pladen og starte det næste.")],
@@ -54,12 +55,17 @@ const SERVICES = {
 
 let info = null, chans = [], log = [];
 
-export async function render(main) {
-  main.innerHTML = `<div class="page-head"><h1>${t("Beskeder")}</h1></div>
-    <p class="lead">${t("Få besked på telefonen, når et print er færdigt eller fejler, så du ikke skal gå og kigge til printerne.")}</p>
-    <div id="nbody"><div class="panel empty"><p>${t("Henter…")}</p></div></div>`;
-  await load();
-}
+const SERVICE_ICON = { ntfy: "bell", telegram: "upload", pushover: "alert", discord: "hand", webhook: "settings" };
+
+registerPage({
+  id: "notify", title: "Beskeder", icon: "bell", order: 88,
+  match: /^notify$/,
+  render(main) {
+    main.innerHTML = pageHead(t("Beskeder"), t("Få besked på telefonen, når et print er færdigt eller fejler, så du ikke skal gå og kigge til printerne."))
+      + `<div id="nbody"><div class="empty"><span class="spinner"></span></div></div>`;
+    load();
+  },
+});
 
 async function load() {
   const [i, c, l] = await Promise.all([act(() => api("/api/notify/info")), act(() => api("/api/notify/channels")), act(() => api("/api/notify/log?limit=20"))]);
@@ -69,34 +75,35 @@ async function load() {
 }
 
 function serviceCards() {
-  return `<div class="service-grid">${Object.entries(SERVICES).map(([k, s]) => `<button class="service" data-new="${k}">
-    ${s.badge ? `<span class="pill good">${s.badge}</span>` : ""}<strong>${esc(s.name)}</strong><span>${s.blurb}</span></button>`).join("")}</div>`;
+  return `<div class="choices">${Object.entries(SERVICES).map(([k, s]) => `<button class="choice" data-new="${k}">
+    <span class="choice-icon">${icon(SERVICE_ICON[k])}</span><strong>${esc(s.name)} ${s.badge ? `<span class="badge st-success">${s.badge}</span>` : ""}</strong><p>${s.blurb}</p></button>`).join("")}</div>`;
 }
 
 function draw() {
   const body = $("#nbody"), st = info.settings;
   body.innerHTML = `
-    ${chans.length ? `<section class="panel pad" style="margin-bottom:1.2rem"><div class="panel-head"><h2>${t("Dine modtagere")}</h2><span class="spacer"></span>
-      <button class="btn small" id="add">+ ${t("Tilføj")}</button></div>
-      ${chans.map((c) => `<div class="todo"><div class="main"><div class="title">${esc(c.name)} <span class="pill">${esc(SERVICES[c.kind]?.name || c.kind)}</span>
-        ${c.enabled ? "" : `<span class="pill warn">${t("slået fra")}</span>`}</div>
+    ${chans.length ? `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Dine modtagere")}</h2><span class="spacer"></span>
+      <button class="btn sm" id="add">${icon("plus")}${t("Tilføj")}</button></div>
+      ${chans.map((c) => `<div class="frow"><div class="main"><div class="title">${esc(c.name)} <span class="badge">${esc(SERVICES[c.kind]?.name || c.kind)}</span>
+        ${c.enabled ? "" : `<span class="badge st-paused">${t("slået fra")}</span>`}</div>
         <div class="meta">${c.events.map((e) => EVENT_LABEL[e]?.[0] || e).join(" · ") || t("ingen hændelser valgt")}</div></div>
-        <button class="btn small" data-test="${c.id}">${t("Send test")}</button><button class="btn small" data-edit="${c.id}">${t("Rediger")}</button></div>`).join("")}</section>`
-    : `<section class="panel pad" style="margin-bottom:1.2rem"><div class="panel-head"><h2>${t("Hvor vil du have beskederne?")}</h2></div>
+        <button class="btn sm" data-test="${c.id}">${t("Send test")}</button><button class="btn sm" data-edit="${c.id}">${t("Rediger")}</button></div>`).join("")}</section>`
+    : `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Hvor vil du have beskederne?")}</h2></div>
       <p class="hint" style="margin-top:0">${t("Vælg en tjeneste. Er du i tvivl, så tag ntfy: den er gratis og kræver ingen konto.")}</p>${serviceCards()}</section>`}
     <div class="cols">
-      <form class="panel pad form" id="ns"><div class="panel-head"><h2>${t("Stille timer")}</h2></div>
-        <label class="check"><input type="checkbox" id="qe" ${st.quiet_enabled ? "checked" : ""}><span>${t("Kun fejl om natten")}<small>${t("I det tidsrum sendes kun beskeder om fejlede print og printerfejl.")}</small></span></label>
+      <form class="card form" id="ns"><div class="card-head"><h2>${t("Stille timer")}</h2></div>
+        <label class="toggle-row" style="padding:0 0 .4rem;border:0"><div><strong>${t("Kun fejl om natten")}</strong><p>${t("I det tidsrum sendes kun beskeder om fejlede print og printerfejl.")}</p></div>
+          <span class="switch"><input type="checkbox" id="qe" ${st.quiet_enabled ? "checked" : ""}><span></span></span></label>
         <div class="two"><div class="field"><label for="qs">${t("Fra")}</label><input id="qs" type="time" value="${esc(st.quiet_start)}"></div>
           <div class="field"><label for="qend">${t("Til")}</label><input id="qend" type="time" value="${esc(st.quiet_end)}"></div></div>
         <div class="field"><label for="url">${t("PrintFarms adresse")} <span class="hint">(${t("valgfri")})</span></label>
           <input id="url" value="${esc(st.app_url)}" placeholder="${esc(location.origin)}">
           <span class="hint">${t("Så kan du trykke på beskeden og komme direkte til printeren.")} <a href="javascript:void 0" id="use-here">${t("Brug denne adresse")}</a></span></div>
         <div class="btn-row"><span class="spacer"></span><button class="btn primary">${t("Gem")}</button></div></form>
-      <section class="panel pad"><div class="panel-head"><h2>${t("Seneste beskeder")}</h2></div>
-        ${log.length ? log.map((l) => `<div class="todo"><div class="main"><div class="title">${esc(l.title)}</div>
+      <section class="card"><div class="card-head"><h2>${t("Seneste beskeder")}</h2></div>
+        ${log.length ? log.map((l) => `<div class="frow"><div class="main"><div class="title">${esc(l.title)}</div>
           <div class="meta">${new Date(l.at * 1000).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })} · ${esc(l.channel_name || "")}
-          ${l.ok ? `<span class="pill good">${t("sendt")}</span>` : `<span class="pill bad" title="${esc(l.error || "")}">${t("fejl")}</span> ${esc(l.error || "")}`}</div></div></div>`).join("")
+          ${l.ok ? `<span class="badge st-success">${t("sendt")}</span>` : `<span class="badge st-failed" title="${esc(l.error || "")}">${t("fejl")}</span> ${esc(l.error || "")}`}</div></div></div>`).join("")
         : `<p class="hint">${t("Ingen beskeder sendt endnu.")}</p>`}</section>
     </div>`;
   body.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => channelForm(b.dataset.new));
@@ -144,9 +151,10 @@ function channelForm(kind, ch = null) {
         <input id="f-${f.key}" data-key="${f.key}" autocomplete="off" type="${f.secret ? "password" : "text"}" value="${esc(cfg[f.key] || "")}" placeholder="${esc(f.placeholder || "")}"><span class="hint">${f.hint}</span></div>`).join("")}</div></details>` : ""}
       <div class="field"><label for="cname">${t("Navn")}</label><input id="cname" maxlength="60" value="${esc(ch?.name || (kind === "ntfy" ? t("Min telefon") : s.name))}"></div>
       <div class="field"><label>${t("Send besked når…")}</label>
-        ${info.events.map((e) => `<label class="check"><input type="checkbox" data-ev="${e.key}" ${events.has(e.key) ? "checked" : ""}><span>${EVENT_LABEL[e.key]?.[0] || e.key}<small>${EVENT_LABEL[e.key]?.[1] || ""}</small></span></label>`).join("")}</div>
-      ${ch ? `<label class="check"><input type="checkbox" id="en" ${ch.enabled ? "checked" : ""}><span>${t("Slået til")}</span></label>` : ""}
-      <div class="btn-row">${ch ? `<button type="button" class="btn danger" id="del">${t("Slet")}</button>` : ""}<span class="spacer"></span>
+        <div class="panel toggle-list">${info.events.map((e) => `<label class="toggle-row"><div><strong>${EVENT_LABEL[e.key]?.[0] || e.key}</strong><p>${EVENT_LABEL[e.key]?.[1] || ""}</p></div>
+          <span class="switch"><input type="checkbox" data-ev="${e.key}" ${events.has(e.key) ? "checked" : ""}><span></span></span></label>`).join("")}</div></div>
+      ${ch ? `<label class="toggle-row" style="padding:0"><div><strong>${t("Slået til")}</strong></div><span class="switch"><input type="checkbox" id="en" ${ch.enabled ? "checked" : ""}><span></span></span></label>` : ""}
+      <div class="btn-row">${ch ? `<button type="button" class="btn danger-ghost" id="del">${t("Slet")}</button>` : ""}<span class="spacer"></span>
         <button type="button" class="btn" data-close>${t("Annuller")}</button><button class="btn primary">${t("Gem og send test")}</button></div>
     </form>`, { wide: true });
   m.querySelector("[data-close]").onclick = closeModal;

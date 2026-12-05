@@ -6,12 +6,16 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 
 ![Oversigt](docs/dashboard.png)
 
-## Hvad den kan (version 0.1)
+## Hvad den kan (version 0.2)
 
-- **Oversigt over alle printere** i et gitter, grupperet efter reol eller gruppe, med live-status, tid tilbage og fremskridt.
-- **"Har brug for dig"**: viser hvilke printere der skal have pladen ryddet, er fejlet, på pause eller har en fejl.
+- **Opsætningsguide** første gang du åbner appen: vælg hobby, lille forretning eller print farm, hvor mange printere du har og hvilke funktioner du vil bruge. Appen tilpasser sig derefter.
+- **Find printere automatisk** på netværket og **test forbindelsen**, før de gemmes, med konkrete tips hvis noget driller.
+- **Frie navne og placeringer**: kald printeren "Bambu i stuen" og placér den i "Værksted". Ingen R1-01-koder.
+
+- **Oversigt** med store kort (få printere) eller kompakt gitter (mange printere), live-status, tid tilbage og hvornår printet er færdigt.
+- **"Venter på dig"**: en to-do-liste over printere, der skal have pladen tømt, er fejlet eller på pause, med knappen lige ved siden af.
 - **Styring**: pause, fortsæt og stop print, og start et nyt print ved at uploade en fil.
-- **Ryd plade**: når et print er færdigt, står printeren som "Ryd plade", indtil du trykker "Ryddet". Så kan der ikke blive startet et nyt print oven i et gammelt.
+- **Tøm pladen**: når et print er færdigt, står printeren som "Tøm pladen", indtil du trykker "Tømt". Så kan der ikke blive startet et nyt print oven i et gammelt.
 - **Historik** over alle print med varighed og resultat.
 - **Filament**: lager pr. farve (forseglet, åben, tørret, i printer), tørring med nedtælling, hvilke ruller du skal hente til printerne, og en indkøbsliste ud fra hvor mange ruller du altid vil have på lager.
 - **Pris pr. print**: forbruget læses fra den slicede fil (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura) eller fra Bambu AMS og trækkes fra rullen. Prisen er filament plus strøm.
@@ -63,7 +67,7 @@ sudo systemctl enable --now printfarm
 
 ## Tilføj dine printere
 
-Gå til **Printere → Tilføj printer** og vælg typen.
+Guiden hjælper dig første gang. Senere: **Printere → Tilføj printer**. Appen leder selv efter printere på netværket; ellers vælger du typen og følger vejledningen.
 
 | Printer | Det skal du bruge |
 |---|---|
@@ -82,4 +86,4 @@ pip install pytest
 python -m pytest -q
 ```
 
-Se [ARCHITECTURE.md](ARCHITECTURE.md) for hvordan koden er bygget op, og hvordan nye funktioner skal kobles på.
+Se [ARCHITECTURE.md](ARCHITECTURE.md) for hvordan koden er bygget op, og [DESIGN.md](DESIGN.md) for designsystemet.

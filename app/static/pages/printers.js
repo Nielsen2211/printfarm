@@ -1,0 +1,47 @@
+import { registerPage, go } from "../router.js";
+import { $, $$, deferWhileTouching, emptyState, esc, icon, pageHead } from "../ui.js";
+import { KIND_INFO, t } from "../i18n.js";
+import { printersList, store, subscribe } from "../store.js";
+import { addPrinterFlow, editPrinterForm, openPrinter, statusBadge } from "../printer-ui.js";
+
+function list(main) {
+  const draw = () => {
+    const ps = printersList();
+    main.innerHTML = pageHead(t("Printere"), ps.length ? t("{n} printere i alt", { n: ps.length }) : "",
+      `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>`) +
+      `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Navn")}</th><th>${t("Placering")}</th><th>${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
+      ${ps.map((p) => `<tr class="link" data-id="${p.id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="tag">${esc(p.model)}</span>` : ""}</td>
+        <td>${p.group ? `${icon("pin")} ${esc(p.group)}` : `<span class="faint">–</span>`}</td>
+        <td>${esc(KIND_INFO[p.kind]?.label || p.kind)}</td><td>${statusBadge(p)}</td>
+        <td style="text-align:right"><a class="btn sm ghost" href="#/printers/${p.id}" aria-label="${t("Rediger")}">${icon("edit")}</a></td></tr>`).join("")}
+      </tbody></table></div>` : emptyState({ title: t("Ingen printere endnu"), text: t("Tilføj din første printer. Vi kan finde den automatisk på netværket."),
+        actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>` })}</div>`;
+    $$("tr.link", main).forEach((r) => r.onclick = (e) => { if (!e.target.closest("a")) openPrinter(+r.dataset.id); });
+  };
+  draw();
+  return subscribe(deferWhileTouching(draw));
+}
+
+function add(main) {
+  main.innerHTML = pageHead(t("Tilføj printer"), t("Find den på netværket, eller vælg din printertype.")) + `<div id="flow"></div>`;
+  addPrinterFlow($("#flow", main), { onAdded: () => go("printers"), onCancel: () => go("printers") });
+}
+
+function edit(main, id) {
+  const p = store.printers.get(+id);
+  if (!p) { main.innerHTML = emptyState({ art: "search", title: t("Printeren findes ikke"), actions: `<a class="btn" href="#/printers">${t("Tilbage")}</a>` }); return; }
+  main.innerHTML = `<a class="btn ghost sm" href="#/printers" style="margin-bottom:.6rem">${icon("back")}${t("Printere")}</a>` +
+    pageHead(p.name, esc(KIND_INFO[p.kind]?.label || p.kind)) + `<div id="form"></div>`;
+  editPrinterForm($("#form", main), p, { onDone: () => go("printers") });
+}
+
+registerPage({
+  id: "printers", title: "Printere", icon: "printer", order: 50,
+  match: /^printers(?:\/(new|\d+))?$/,
+  render(main, [sub]) {
+    if (sub === "new") return add(main);
+    if (sub) return edit(main, sub);
+    return list(main);
+  },
+});
+

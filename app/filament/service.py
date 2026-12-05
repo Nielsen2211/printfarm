@@ -12,6 +12,7 @@ import time
 
 from ..db import Database
 from ..prefs import Prefs
+from ..settings import is_enabled
 from . import filemeta, materials
 
 log = logging.getLogger(__name__)
@@ -229,6 +230,8 @@ class FilamentService:
 
     def tick(self):
         """Called every half minute: ends drying runs whose time is up."""
+        if not self.enabled():
+            return
         for r in self.db.query("SELECT * FROM filament_spools WHERE state = 'drying' AND dry_until <= ?", (time.time(),)):
             self.finish_drying(r["id"], notify=True)
 
@@ -357,6 +360,8 @@ class FilamentService:
     # ---- matcher for the print queue ---------------------------------
     def match(self, printer: dict, file: dict) -> tuple[bool, str | None]:
         """Can this printer print this file with the filament it has loaded? Used by the queue."""
+        if not self.enabled():
+            return True, None
         pid = printer.get("id")
         loaded = [s for s in self.list_spools() if s["state"] == "loaded" and s["printer_id"] == pid]
         avail = [{"material": s["material"], "color_hex": s["color_hex"], "remaining_g": s["remaining_g"],
@@ -403,7 +408,12 @@ class FilamentService:
              meta.get("material"), json.dumps(meta.get("colors")) if meta.get("colors") else None,
              json.dumps(meta.get("slots")) if meta.get("slots") is not None else None))
 
+    def enabled(self) -> bool:
+        return is_enabled(self.db, "filament")
+
     def on_event(self, event: str, pid: int, data: dict):
+        if not self.enabled():
+            return
         if event == "print_sent":
             self._on_print_sent(pid, data)
         elif event == "job_started":

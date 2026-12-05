@@ -1,12 +1,14 @@
 // Filament page: what to bring to the printers, drying, shopping list, stock per colour and every spool.
-import { t } from "./i18n.js";
-import { $, esc, api, act, confirmModal, fmtDur } from "./ui.js";
-import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "./modal.js";
+import { registerPage } from "../router.js";
+import { t } from "../i18n.js";
+import { $, esc, api, act, confirmModal, fmtDur, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
+import { onMessage } from "../store.js";
+import { openModal, closeModal, modalOpen, fmtG, fmtMoney, statTile } from "../modal.js";
 
 export const STATE_LABEL = {
   sealed: t("Forseglet"), opened: t("Åben"), drying: t("Tørrer"), dried: t("Tørret"), loaded: t("I printer"), empty: t("Tom"),
 };
-const STATE_PILL = { sealed: "", opened: "", drying: "info", dried: "good", loaded: "info", empty: "" };
+const STATE_PILL = { sealed: "idle", opened: "idle", drying: "printing", dried: "success", loaded: "printing", empty: "offline" };
 
 const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PLA-CF", "PETG-CF", "PA", "PC"];
 const COLORS = [
@@ -32,25 +34,30 @@ const cur = () => data?.settings?.currency || "kr";
 const isHere = () => location.hash.startsWith("#/filament");
 
 // ---------------------------------------------------------------- entry
-export async function render(main, sub = "") {
+registerPage({
+  id: "filament", title: "Filament", icon: "spool", order: 40, module: "filament",
+  match: /^filament(?:\/(.*))?$/,
+  render(main, [sub = ""]) {
+    render(main, sub);
+    const redraw = deferWhileTouching(() => { if (!modalOpen()) load(); });
+    const off = onMessage("filament.update", () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(redraw, 400); });
+    return () => { off(); clearInterval(tickTimer); clearTimeout(refreshTimer); };
+  },
+});
+
+async function render(main, sub = "") {
   const parts = sub.split("/");
   tab = TABS.some(([k]) => k === parts[0]) ? parts[0] : "";
-  main.innerHTML = `<div class="page-head"><h1>${t("Filament")}</h1><span class="spacer"></span>
-      <button class="btn primary" id="add-spool">+ ${t("Tilføj ruller")}</button></div>
+  main.innerHTML = pageHead(t("Filament"), t("Dine ruller, hvad der skal hentes, tørres og købes."),
+      `<button class="btn primary" id="add-spool">${icon("plus")}${t("Tilføj ruller")}</button>`) + `
     <div class="tabs" id="ftabs">${TABS.map(([k, l]) => `<a class="chip" href="#/filament${k ? "/" + k : ""}" aria-pressed="${k === tab}">${l}</a>`).join("")}</div>
-    <div id="fbody"><div class="panel empty"><p>${t("Henter…")}</p></div></div>`;
+    <div id="fbody"><div class="empty"><span class="spinner"></span></div></div>`;
   $("#add-spool").onclick = () => spoolForm();
   await load();
   if (parts[0] === "spool" && parts[1]) spoolDetail(+parts[1]);
   clearInterval(tickTimer);
   tickTimer = setInterval(() => { if (!isHere()) return clearInterval(tickTimer); if (!modalOpen()) draw(); }, 30000);
 }
-
-window.addEventListener("pf:ws", (e) => {
-  if (e.detail?.type !== "filament.update" || !isHere()) return;
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => load(), 400);
-});
 
 async function load() {
   const [ov, list] = await Promise.all([act(() => api("/api/filament/overview")), act(() => api("/api/filament/spools"))]);
@@ -72,41 +79,37 @@ function draw() {
 function drawOverview(body) {
   const s = data.summary;
   if (!spools.length && !data.stock.length) {
-    body.innerHTML = `<div class="panel empty">
-      <div style="display:flex;justify-content:center;gap:.4rem;margin-bottom:.6rem">${COLORS.slice(4, 9).map(([, h]) => sw(h)).join("")}</div>
-      <h2>${t("Hold styr på dit filament")}</h2>
-      <p>${t("Skriv dine filamentruller ind, så holder PrintFarm øje med, hvor meget der er tilbage, hvad der skal tørres, hvilke ruller du skal hente til printerne, og hvad hvert print koster.")}</p>
-      <div class="btn-row" style="justify-content:center"><button class="btn primary" id="first">+ ${t("Tilføj din første rulle")}</button>
-      <a class="btn" href="#/filament/settings">${t("Sæt filamentpris")}</a></div>
-      <p class="hint" style="margin-top:1rem">${t("Du behøver ikke skrive rullerne ind for at få pris pr. print: uden ruller bruges din standardpris pr. kg.")}</p></div>`;
+    body.innerHTML = `<div class="panel">${emptyState({ art: "spool", title: t("Hold styr på dit filament"),
+      text: t("Skriv dine filamentruller ind, så holder PrintFarm øje med, hvor meget der er tilbage, hvad der skal tørres, hvilke ruller du skal hente til printerne, og hvad hvert print koster.")
+        + `<br><span class="hint">${t("Du behøver ikke skrive rullerne ind for at få pris pr. print: uden ruller bruges din standardpris pr. kg.")}</span>`,
+      actions: `<button class="btn primary lg" id="first">${icon("plus")}${t("Tilføj din første rulle")}</button><a class="btn lg" href="#/filament/settings">${t("Sæt filamentpris")}</a>` })}</div>`;
     $("#first").onclick = () => spoolForm();
     return;
   }
   const fetch = data.to_fetch, drying = spools.filter((x) => x.state === "drying"),
     needDry = spools.filter((x) => x.needs_drying), buy = data.stock.filter((g) => g.to_buy > 0);
   body.innerHTML = `
-    <section class="kpis">
-      <button class="kpi" data-go="spools"><span class="label">${t("På lager")}</span><span class="value">${fmtG(s.grams)}</span>
-        <span class="sub">${s.spools} ${s.spools === 1 ? t("rulle") : t("ruller")}${s.value ? ` · ${t("værdi")} ${fmtMoney(s.value, cur())}` : ""}</span></button>
-      <div class="kpi ${s.to_fetch ? "warn" : ""}"><span class="label">${t("Skal hentes")}</span><span class="value">${s.to_fetch}</span><span class="sub">${t("ruller til printerne")}</span></div>
-      <div class="kpi ${s.needs_drying ? "warn" : ""}"><span class="label">${t("Skal tørres")}</span><span class="value">${s.needs_drying}</span><span class="sub">${s.drying ? `${s.drying} ${t("tørrer nu")}` : t("ingen tørrer nu")}</span></div>
-      <div class="kpi ${s.to_buy ? "warn" : ""}"><span class="label">${t("Skal købes")}</span><span class="value">${s.to_buy}</span><span class="sub">${t("ruller under dit minimum")}</span></div>
-      <button class="kpi" data-go="printers"><span class="label">${t("I printerne")}</span><span class="value">${s.loaded}</span><span class="sub">${t("ruller sidder i en printer")}</span></button>
+    <section class="stats auto">
+      ${statTile("ready", "spool", fmtG(s.grams), t("på lager"), `${s.spools} ${s.spools === 1 ? t("rulle") : t("ruller")}${s.value ? ` · ${t("værdi")} ${fmtMoney(s.value, cur())}` : ""}`, 'data-go="spools"')}
+      ${statTile(s.to_fetch ? "paused" : "success", "hand", s.to_fetch, t("skal hentes til printerne"))}
+      ${statTile(s.needs_drying ? "paused" : s.drying ? "printing" : "success", "thermo", s.needs_drying, t("skal tørres"), s.drying ? `${s.drying} ${t("tørrer nu")}` : "")}
+      ${statTile(s.to_buy ? "paused" : "success", "box", s.to_buy, t("skal købes"))}
+      ${statTile("printing", "printer", s.loaded, t("ruller i printerne"), "", 'data-go="printers"')}
     </section>
     <div class="cols">
-      <section class="panel pad"><div class="panel-head"><h2>${t("Hent til printerne")}</h2>${fetch.length ? `<span class="count">${fetch.length}</span>` : ""}</div>
+      <section class="card"><div class="card-head"><h2>${t("Hent til printerne")}</h2>${fetch.length ? `<span class="count">${fetch.length}</span>` : ""}</div>
         ${fetch.length ? fetch.map(fetchRow).join("") : `<div class="all-good">${t("Alle printere har filament nok.")}</div>`}</section>
-      <section class="panel pad"><div class="panel-head"><h2>${t("Tørring")}</h2>${drying.length + needDry.length ? `<span class="count">${drying.length + needDry.length}</span>` : ""}</div>
+      <section class="card"><div class="card-head"><h2>${t("Tørring")}</h2>${drying.length + needDry.length ? `<span class="count">${drying.length + needDry.length}</span>` : ""}</div>
         ${drying.map(dryingRow).join("")}${needDry.map(needDryRow).join("")}
         ${drying.length + needDry.length ? "" : `<div class="all-good">${t("Ingen ruller skal tørres lige nu.")}</div>`}</section>
-      <section class="panel pad"><div class="panel-head"><h2>${t("Indkøbsliste")}</h2>${buy.length ? `<span class="count">${buy.length}</span>` : ""}</div>
-        ${buy.map((g) => `<div class="todo">${sw(g.color_hex)}<div class="main"><div class="title">${esc(g.color_name || "")} ${esc(g.material)}</div>
+      <section class="card"><div class="card-head"><h2>${t("Indkøbsliste")}</h2>${buy.length ? `<span class="count">${buy.length}</span>` : ""}</div>
+        ${buy.map((g) => `<div class="frow">${sw(g.color_hex)}<div class="main"><div class="title">${esc(g.color_name || "")} ${esc(g.material)}</div>
           <div class="meta">${t("{n} på lager, du vil have mindst {m}", { n: g.spare, m: g.min_spools })}</div></div>
-          <span class="pill warn">${t("Køb {n}", { n: g.to_buy })}</span></div>`).join("")}
+          <span class="badge st-paused">${t("Køb {n}", { n: g.to_buy })}</span></div>`).join("")}
         ${buy.length ? "" : `<div class="all-good">${t("Intet mangler.")}</div>`}
         <p class="hint" style="margin:.6rem 0 0">${t("Klik på en farve nedenfor for at sætte, hvor mange ruller du altid vil have på lager.")}</p></section>
     </div>
-    <section class="panel pad"><div class="panel-head"><h2>${t("Lager pr. farve")}</h2><span class="spacer"></span>
+    <section class="card"><div class="card-head"><h2>${t("Lager pr. farve")}</h2><span class="spacer"></span>
       <span class="hint">${t("Klik for at se rullerne")}</span></div>
       <div class="stock-grid">${data.stock.map(stockCard).join("")}</div></section>`;
 
@@ -131,36 +134,36 @@ function fetchRow(f) {
     : f.reason === "empty" ? t("tom") : t("{left} tilbage", { left: fmtG(s.remaining_g) });
   const where = r ? (r.location ? t("tag #{id} fra {loc}", { id: r.id, loc: r.location }) : t("tag rulle #{id}", { id: r.id }))
     + (r.state === "sealed" ? ` (${t("ny rulle")})` : "") : t("ingen på lager, køb en ny");
-  return `<div class="todo">${sw(s.color_hex)}<div class="main">
+  return `<div class="frow">${sw(s.color_hex)}<div class="main">
       <div class="title">${esc(f.printer_name)}${f.slot_label ? ` · ${esc(f.slot_label)}` : ""}: ${esc(spoolName(s))}</div>
-      <div class="meta"><span class="pill ${f.reason === "low" ? "warn" : "bad"}">${esc(why)}</span> → ${esc(where)}</div></div>
-    ${r ? `<button class="btn small" data-swap="${r.id}:${f.printer_id}:${f.slot}" title="${t("Registrér at den nye rulle sidder i printeren")}">${t("Skiftet")}</button>` : ""}</div>`;
+      <div class="meta"><span class="badge st-${f.reason === "low" ? "warn" : "bad"}">${esc(why)}</span> → ${esc(where)}</div></div>
+    ${r ? `<button class="btn sm" data-swap="${r.id}:${f.printer_id}:${f.slot}" title="${t("Registrér at den nye rulle sidder i printeren")}">${t("Skiftet")}</button>` : ""}</div>`;
 }
 
 function dryingRow(s) {
   const done = s.drying_left_s === 0;
-  return `<div class="todo">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
+  return `<div class="frow">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
     <div class="meta">${done ? t("færdig") : t("{left} tilbage", { left: fmtDur(s.drying_left_s) })} · ${s.dry_temp}°C${s.location ? ` · ${esc(s.location)}` : ""}</div></div>
-    <button class="btn small ${done ? "green" : ""}" data-drydone="${s.id}">${t("Tørret")}</button></div>`;
+    <button class="btn sm ${done ? "green" : ""}" data-drydone="${s.id}">${t("Tørret")}</button></div>`;
 }
 
 function needDryRow(s) {
-  return `<div class="todo">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
+  return `<div class="frow">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
     <div class="meta">${t("åben i {d} dage ({m} tåler ca. {max})", { d: Math.floor(s.days_open), m: s.material, max: s.dry_days })}${s.printer_name ? ` · ${t("sidder i")} ${esc(s.printer_name)}` : ""}</div></div>
-    <button class="btn small" data-dry="${s.id}">${t("Tør")}</button></div>`;
+    <button class="btn sm" data-dry="${s.id}">${t("Tør")}</button></div>`;
 }
 
 function stockCard(g, i) {
   const c = g.counts;
   const pills = [["sealed", ""], ["opened", ""], ["dried", "good"], ["drying", "info"], ["loaded", "info"]]
-    .filter(([k]) => c[k]).map(([k, cls]) => `<span class="pill ${cls}">${c[k]} ${STATE_LABEL[k].toLowerCase()}</span>`);
-  if (g.to_buy) pills.push(`<span class="pill warn">${t("køb {n}", { n: g.to_buy })}</span>`);
-  if (g.needs_drying) pills.push(`<span class="pill warn">${g.needs_drying} ${t("skal tørres")}</span>`);
-  if (!g.spools) pills.push(`<span class="pill bad">${t("ingen på lager")}</span>`);
+    .filter(([k]) => c[k]).map(([k, cls]) => `<span class="badge st-${cls}">${c[k]} ${STATE_LABEL[k].toLowerCase()}</span>`);
+  if (g.to_buy) pills.push(`<span class="badge st-paused">${t("køb {n}", { n: g.to_buy })}</span>`);
+  if (g.needs_drying) pills.push(`<span class="badge st-paused">${g.needs_drying} ${t("skal tørres")}</span>`);
+  if (!g.spools) pills.push(`<span class="badge st-failed">${t("ingen på lager")}</span>`);
   return `<button class="stock-card" data-group="${i}"><div class="head">${sw(g.color_hex)}<div><div class="name">${esc(g.color_name || t("Uden farve"))}</div>
     <div class="mat">${esc(g.material)}</div></div></div>
     <div class="big">${fmtG(g.grams)} <small>${g.spools} ${g.spools === 1 ? t("rulle") : t("ruller")}${g.min_spools ? ` · ${t("min.")} ${g.min_spools}` : ""}</small></div>
-    <div class="pills">${pills.join("")}</div></button>`;
+    <div class="badges">${pills.join("")}</div></button>`;
 }
 
 function groupModal(g) {
@@ -170,8 +173,8 @@ function groupModal(g) {
     <div class="form"><div class="field"><label for="min">${t("Hvor mange ruller vil du altid have på lager?")}</label>
       <div class="row"><input id="min" type="number" min="0" max="1000" value="${g.min_spools}" style="width:100px">
       <span class="hint">${t("Ruller i printerne tæller ikke med. Kommer du under, havner farven på indkøbslisten. 0 = ingen grænse.")}</span></div></div></div>
-    ${list.length ? `<div class="section"><h3>${t("Ruller")}</h3>${list.map((s) => `<div class="todo">${sw(s.color_hex, "sm")}<div class="main">
-      <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="pill ${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
+    ${list.length ? `<div class="section"><h3>${t("Ruller")}</h3>${list.map((s) => `<div class="frow">${sw(s.color_hex, "sm")}<div class="main">
+      <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
       <div class="meta">${fmtG(s.remaining_g)} ${t("tilbage")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div>`).join("")}</div>` : ""}
     <div class="btn-row"><button class="btn" data-close>${t("Luk")}</button><span class="spacer"></span>
       <button class="btn" id="more">+ ${t("Tilføj rulle i denne farve")}</button><button class="btn primary" id="save">${t("Gem")}</button></div>`);
@@ -201,9 +204,9 @@ function drawSpools(body) {
     <div class="panel table-wrap">${list.length ? `<table><thead><tr><th>${t("Rulle")}</th><th>${t("Status")}</th><th>${t("Tilbage")}</th><th>${t("Hvor")}</th><th>${t("Pris/kg")}</th></tr></thead><tbody>
       ${list.map((s) => `<tr class="click" data-id="${s.id}"><td><div style="display:flex;gap:.6rem;align-items:center">${sw(s.color_hex, "sm")}<div><strong>${esc(spoolName(s))}</strong>
         <div class="hint">#${s.id}${s.brand ? ` · ${esc(s.brand)}` : ""}</div></div></div></td>
-        <td><span class="pill ${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>${s.needs_drying ? ` <span class="pill warn">${t("skal tørres")}</span>` : ""}</td>
+        <td><span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>${s.needs_drying ? ` <span class="badge st-paused">${t("skal tørres")}</span>` : ""}</td>
         <td style="min-width:130px"><div class="num"><strong>${fmtG(s.remaining_g)}</strong> <span class="hint">${s.percent ?? ""}%</span></div>
-          <div class="meter" style="--c:${s.low ? "var(--paused)" : "var(--clear)"}"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></td>
+          <div class="bar st-${s.low ? "paused" : "success"}"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></td>
         <td>${s.printer_name ? `${esc(s.printer_name)} <span class="hint">${esc(s.slot_label)}</span>` : esc(s.location) || `<span class="hint">–</span>`}</td>
         <td class="num">${s.price_per_g ? fmtMoney(s.price_per_g * 1000, cur()) : `<span class="hint">–</span>`}</td></tr>`).join("")}
       </tbody></table>` : `<div class="empty"><p>${spools.length ? t("Ingen ruller matcher.") : t("Ingen ruller endnu.")}</p></div>`}</div>`;
@@ -225,11 +228,11 @@ function slotOptions(kind) {
 
 function drawPrinters(body) {
   if (!data.printers.length) {
-    body.innerHTML = `<div class="panel empty"><p>${t("Du har ingen printere endnu.")}</p><a class="btn primary" href="#/printers/new">${t("Tilføj printer")}</a></div>`;
+    body.innerHTML = `<div class="panel">${emptyState({ art: "printer", title: t("Du har ingen printere endnu"), actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>` })}</div>`;
     return;
   }
   body.innerHTML = `<p class="lead">${t("Fortæl PrintFarm hvilken rulle der sidder hvor. Så trækkes forbruget automatisk fra rullen efter hvert print, og du får besked, før den løber tør.")}</p>
-    <div class="panel pad">${data.printers.map((p) => {
+    <div class="card">${data.printers.map((p) => {
       const used = new Set(p.spools.map((s) => s.slot));
       const amsOnly = p.ams.filter((a) => !used.has(a.global_slot));
       return `<div class="printer-row"><div class="pname">${esc(p.name)}<small>${esc(p.group || "")}</small></div><div class="slots">
@@ -247,7 +250,7 @@ function drawPrinters(body) {
 // ---------------------------------------------------------------- settings tab
 function drawSettings(body) {
   const s = data.settings;
-  body.innerHTML = `<form class="panel pad form" id="fs" style="max-width:640px">
+  body.innerHTML = `<form class="card form" id="fs" style="max-width:640px">
     <p class="lead" style="margin:0">${t("Bruges til at regne prisen på hvert print ud. Prisen på den enkelte rulle bruges, når den er skrevet ind; ellers bruges standardprisen.")}</p>
     <div class="two">
       <div class="field"><label for="dp">${t("Standardpris pr. kg filament")}</label><input id="dp" type="number" step="0.01" min="0" value="${s.default_price_per_kg}"><span class="hint">${t("Til print hvor rullen ikke er kendt.")}</span></div>
@@ -282,20 +285,20 @@ async function spoolDetail(id) {
     s.note ? [t("Note"), esc(s.note)] : null,
   ].filter(Boolean);
   const m = openModal(`<div class="spool-hero">${sw(s.color_hex)}<div><h2>${esc(spoolName(s))}</h2>
-      <div class="sub">#${s.id} · <span class="pill ${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>
-      ${s.state === "drying" ? ` ${t("færdig om")} ${fmtDur(s.drying_left_s)}` : ""}${s.needs_drying ? ` <span class="pill warn">${t("skal tørres")}</span>` : ""}</div></div></div>
-    <div class="meter" style="--c:${s.low ? "var(--paused)" : "var(--clear)"};margin-bottom:1rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div>
+      <div class="sub">#${s.id} · <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>
+      ${s.state === "drying" ? ` ${t("færdig om")} ${fmtDur(s.drying_left_s)}` : ""}${s.needs_drying ? ` <span class="badge st-paused">${t("skal tørres")}</span>` : ""}</div></div></div>
+    <div class="bar st-${s.low ? "paused" : "success"}" style="margin-bottom:1rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div>
     <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     <div class="action-grid">
       ${s.state !== "loaded" && s.state !== "empty" ? `<button class="btn primary" data-a="load">${t("Sæt i printer")}</button>` : ""}
       ${s.state === "loaded" ? `<button class="btn" data-a="unload">${t("Tag ud af printer")}</button>` : ""}
-      ${s.state === "drying" ? `<button class="btn green" data-a="drydone">${t("Færdig med tørring")}</button>` : s.state !== "empty" ? `<button class="btn" data-a="dry">${t("Tør rullen")}</button>` : ""}
+      ${s.state === "drying" ? `<button class="btn success" data-a="drydone">${t("Færdig med tørring")}</button>` : s.state !== "empty" ? `<button class="btn" data-a="dry">${t("Tør rullen")}</button>` : ""}
       ${s.state === "sealed" ? `<button class="btn" data-a="open">${t("Åbn rullen")}</button>` : ""}
       ${s.state !== "empty" ? `<button class="btn" data-a="weigh">${t("Vej rullen")}</button>` : ""}
       <button class="btn" data-a="edit">${t("Rediger")}</button>
       <button class="btn" data-a="copy">${t("Tilføj magen til")}</button>
-      ${s.state !== "empty" ? `<button class="btn danger" data-a="empty">${t("Rullen er tom")}</button>` : ""}
-      <button class="btn danger" data-a="delete">${t("Slet")}</button>
+      ${s.state !== "empty" ? `<button class="btn danger-ghost" data-a="empty">${t("Rullen er tom")}</button>` : ""}
+      <button class="btn danger-ghost" data-a="delete">${t("Slet")}</button>
     </div>
     <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("Luk")}</button></div>`);
   m.querySelector("[data-close]").onclick = closeModal;
@@ -416,7 +419,7 @@ function spoolForm(spool = null, preset = {}) {
   const isEdit = !!spool;
   const m = openModal(`<h2>${isEdit ? t("Rediger rulle #{id}", { id: spool.id }) : t("Tilføj ruller")}</h2>
     <form class="form" id="sf">
-      <div class="field"><label>${t("Materiale")}</label><div class="choice" id="mats">${MATERIALS.map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.material}">${x}</button>`).join("")}</div>
+      <div class="field"><label>${t("Materiale")}</label><div class="picks" id="mats">${MATERIALS.map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.material}">${x}</button>`).join("")}</div>
         <input id="material" value="${esc(v.material)}" maxlength="30" required placeholder="${t("eller skriv selv, fx PLA Matte")}"></div>
       <div class="field"><label>${t("Farve")}</label><div class="swatches" id="cols">${COLORS.map(([n, h]) => `<button type="button" title="${n}" aria-label="${n}" data-n="${n}" data-h="${h}" style="background:${h}" aria-pressed="${n === v.color_name}"></button>`).join("")}</div>
         <div class="row"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Farvenavn, fx Jade White")}" style="flex:1"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Vælg præcis farve")}"></div></div>
@@ -424,10 +427,10 @@ function spoolForm(spool = null, preset = {}) {
         <div class="field"><label for="brand">${t("Mærke")} <span class="hint">(${t("valgfri")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="Bambu, Prusament, eSun …" list="brands"></div>
         <div class="field"><label for="price">${t("Pris pr. rulle")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0"></div>
       </div>
-      <div class="field"><label>${t("Filament på rullen (netto)")}</label><div class="choice" id="wts">${WEIGHTS.map((w) => `<button type="button" data-v="${w}" aria-pressed="${w === v.net_weight_g}">${fmtG(w)}</button>`).join("")}
+      <div class="field"><label>${t("Filament på rullen (netto)")}</label><div class="picks" id="wts">${WEIGHTS.map((w) => `<button type="button" data-v="${w}" aria-pressed="${w === v.net_weight_g}">${fmtG(w)}</button>`).join("")}
         <input id="net" type="number" min="1" value="${v.net_weight_g}" style="width:110px;padding:.35rem .6rem;border:1px solid var(--line);border-radius:9px;background:var(--bg)"> <span class="hint" style="align-self:center">g</span></div></div>
       ${isEdit ? `<div class="field"><label for="remaining">${t("Tilbage (gram)")}</label><input id="remaining" type="number" min="0" value="${Math.round(v.remaining_g)}" style="max-width:180px"></div>` :
-      `<div class="two"><div class="field"><label>${t("Tilstand")}</label><div class="choice" id="sts">${["sealed", "opened", "dried"].map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.state}">${STATE_LABEL[x]}</button>`).join("")}</div></div>
+      `<div class="two"><div class="field"><label>${t("Tilstand")}</label><div class="picks" id="sts">${["sealed", "opened", "dried"].map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.state}">${STATE_LABEL[x]}</button>`).join("")}</div></div>
         <div class="field"><label for="count">${t("Antal ruller")}</label><input id="count" type="number" min="1" max="100" value="1" style="max-width:110px"></div></div>`}
       <div class="field"><label for="location">${t("Placering")} <span class="hint">(${t("valgfri")})</span></label><input id="location" value="${esc(v.location)}" maxlength="60" placeholder="${t("fx Hylde A, Tørreboks 1")}"></div>
       <details class="more"><summary>${t("Flere indstillinger")}</summary><div class="form" style="margin-top:.6rem">

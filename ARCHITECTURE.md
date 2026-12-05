@@ -15,7 +15,18 @@ app/
   manager.py         PrinterManager: runs adapters, farm logic (plate clearing, job history), EventBus, live push
   db.py              SQLite + append-only MIGRATIONS list
   main.py            REST API, WebSocket /ws, static files
-  static/            index.html, app.js (router + views), i18n.js (all texts), style.css
+  settings.py        Settings (key/value), profiles hobby/business/farm, MODULES registry
+  discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, OctoPrint)
+  static/
+    app.js           boot: load data, start live updates, first-run → setup wizard
+    router.js        registerPage(): pages, sidebar and routes
+    store.js         live printers/settings/modules + subscribe()/onMessage()
+    ui.js            shared helpers (api, toast, icons, modal, formatting) — see DESIGN.md
+    printer-ui.js    printer card/tile/drawer and the add-printer flow
+    setup.js         first-run wizard + registerSetupStep()
+    pages/           one file per page; pages/index.js imports them
+    i18n.js          all texts (Danish), statuses, profiles, printer types
+    style.css        design system — see DESIGN.md
 tests/               pytest; API tests drive simulated printers end to end
 ```
 
@@ -24,6 +35,7 @@ tests/               pytest; API tests drive simulated printers end to end
 - **Status** (`models.Status`): offline, idle, preparing, printing, paused, finished, failed, error. Adapters only map brand-specific data into this; farm logic never looks at brand data.
 - **Plate clearing**: when a job ends (finished or failed) the manager sets `printers.plate_clear_pending`. A printer with a pending plate cannot start a new job (`PrinterManager.can_start`). The user clears it from the UI (`POST /api/printers/{id}/clear-plate`).
 - **needs** (in the printer view): why a printer needs a human: `error`, `failed`, `paused`, `clear_plate`, or null.
+- **Naming**: printers have a free name ("Bambu i stuen") and an optional **placement** (`group` in the API/DB, "Placering" in the UI, e.g. "Værksted", "Hylde A"). The dashboard groups by placement only when there is more than one. Never invent rack codes like R1-01 in the UI.
 - **display_status**: the status shown in the UI; `finished`/`failed` with the plate cleared shows as `ready`.
 - **Job history**: `print_jobs` rows are opened when a printer becomes active and closed with `success`/`failed`/`cancelled`.
 
@@ -39,10 +51,12 @@ tests/               pytest; API tests drive simulated printers end to end
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
 4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with a Danish `detail` message (shown to the user as-is). Raise `AdapterError` for printer problems.
-5. **UI**: add a page in `app/static/` as its own module (`queue.js`) exporting a `render(main)` function, add a route in `app.js` `render()` and a link in the sidebar in `index.html`. Use the existing CSS classes (`panel`, `card`, `btn`, `chip`, `status-pill`, `field`, `kv`, `tile`). All user-facing text goes through `t()` from `i18n.js` and is written in Danish.
+5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t()` in Danish. Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
-8. **Optional features**: business features (orders, shipping, ...) must be switchable off in settings so a hobbyist sees a simple app. Use the `settings` table (key/value).
+8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
+9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
+10. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
 
 ## Feature modules
 
@@ -54,7 +68,7 @@ tests/               pytest; API tests drive simulated printers end to end
 
 ## Adding a printer brand
 
-Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields to `KIND_INFO` in `static/i18n.js`.
+Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add it to `discovery.py`.
 
 ## Conventions
 
