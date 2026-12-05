@@ -1,11 +1,38 @@
-// All user-facing text goes through t(). The UI is written in Danish; add other languages to LANG.
-const LANG = {};  // e.g. { en: { "Klar": "Ready", ... } }
-const lang = (navigator.language || "da").slice(0, 2);
+// Translations. English is the source language: write every user-facing text in English inside t(),
+// and put the Danish version in a dictionary under static/lang/da/ (see ARCHITECTURE.md, "Language").
+//   t("Clear the plate")                 -> "Tøm pladen" when the user picked Danish
+//   t("{n} printers", { n: 3 })          -> placeholders in {curly} braces, same names in every language
+// A text with no translation is shown in English, so a missing entry never breaks the page.
+import DA_CORE from "./lang/da/core.js";
+
+export const LANGUAGES = { en: "English", da: "Dansk" };
+export const DEFAULT_LANG = "en";
+const KEY = "printfarm.lang";
+const DICT = { en: {}, da: { ...DA_CORE } };
+
+function stored() { try { return localStorage.getItem(KEY); } catch { return null; } }
+/** The language this browser shows: the user's choice, or English. */
+export const lang = LANGUAGES[stored()] ? stored() : DEFAULT_LANG;
+/** True when this browser has never picked a language (then the server's setting is adopted once). */
+export const langChosen = () => !!LANGUAGES[stored()];
+
+/** Add translations for one language: addTranslations("da", { "English text": "Dansk tekst" }). */
+export function addTranslations(code, dict) { Object.assign((DICT[code] ||= {}), dict); }
+
+/** Switch language for this browser. The page must reload, because labels are built at load time. */
+export function setLang(code, { reload = true } = {}) {
+  if (!LANGUAGES[code]) return;
+  try { localStorage.setItem(KEY, code); } catch {}
+  if (reload) location.reload();
+}
 
 export function t(s, vars = {}) {
-  const out = (LANG[lang] && LANG[lang][s]) || s;
+  const out = (lang !== "en" && DICT[lang][s]) || s;
   return out.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
 }
+
+/** Locale for numbers and dates: use toLocaleString(LOCALE, ...) and localeCompare(x, LOCALE), never a fixed "da-DK". */
+export const LOCALE = lang === "da" ? "da-DK" : "en-GB";
 
 // Short labels for a printer's status (display_status from the server).
 export const STATUS_LABEL = {
