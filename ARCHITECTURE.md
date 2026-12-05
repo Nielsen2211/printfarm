@@ -8,6 +8,7 @@ app/
   adapters/          one file per printer brand
     base.py          PrinterAdapter: start/stop/pause/resume/cancel/start_print, emit(state)
     bambu.py         Bambu Lab LAN: MQTT (8883, TLS) for status/commands, implicit FTPS (990) for files
+    bambu_errors.py  Bambu HMS and print-error codes explained in plain English/Danish, with what to do
     moonraker.py     Klipper via Moonraker HTTP (polling)
     octoprint.py     OctoPrint HTTP (polling) + OctoPrintAuthorizer (one-click Application Keys)
     prusalink.py     Prusa PrusaLink /api/v1 (polling, digest auth)
@@ -44,6 +45,7 @@ tests/               pytest; API tests drive simulated printers end to end
 - **Plate clearing**: when a job ends (finished or failed) the manager sets `printers.plate_clear_pending`. A printer with a pending plate cannot start a new job (`PrinterManager.can_start`). The user clears it from the UI (`POST /api/printers/{id}/clear-plate`).
 - **needs** (in the printer view): why a printer needs a human: `error`, `failed`, `paused`, `clear_plate`, or null.
 - **Naming**: printers have a free name ("Bambu i stuen") and an optional **placement** (`group` in the API/DB, "Placering" in the UI, e.g. "Værksted", "Hylde A"). The dashboard groups by placement only when there is more than one. Never invent rack codes like R1-01 in the UI.
+- **Alerts**: `PrinterState.alerts` is a list of explained printer codes, worst first: `{code, kind, severity, harmless, link, official, en: {title, text, steps}, da: {...}}`. Bambu fills it from `print_error` and `hms` via `bambu_errors.explain_report()`; `error` is then the worst non-harmless title. Harmless notices (print cancelled, no cloud in LAN mode) never put a printer in `error`. The printer window shows them (`printer-ui.js` `printerAlerts()`/`errorText()`), notifications add the first step. Another brand can fill `alerts` with the same shape. `GET /api/bambu/explain/{code}` explains any code; Bambu's own English sentence is downloaded weekly (only with Bambu printers, best effort) into `data/bambu_codes_en.json` and shown as `official`.
 - **display_status**: the status shown in the UI; `finished`/`failed` with the plate cleared shows as `ready`.
 - **Job history**: `print_jobs` rows are opened when a printer becomes active and closed with `success`/`failed`/`cancelled`.
 

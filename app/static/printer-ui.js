@@ -1,6 +1,6 @@
 // Printer building blocks used by several pages: status text, card, tile, details drawer, add-printer flow.
 import { $, $$, act, api, confirmModal, deferWhileTouching, esc, fmtDur, fmtTemp, fmtWhen, icon, ring, toast } from "./ui.js";
-import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t } from "./i18n.js";
+import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t, lang } from "./i18n.js";
 import { placements, profile, store, subscribe } from "./store.js";
 import { bindPrinterSections, printerCardNote, printerSectionsHtml } from "./extensions.js";
 
@@ -22,13 +22,34 @@ export function bigText(p) {
   return statusLabel(p);
 }
 
+/** The printer's explained codes (Bambu HMS/errors) in this browser's language, worst first. */
+export function printerAlerts(st) {
+  return (st.alerts || []).map((a) => ({ ...a, ...(a[lang] || a.en) }));
+}
+/** Short text for the printer's problem: the explained title if there is one, else the printer's own message. */
+export function errorText(st) {
+  const real = printerAlerts(st).find((a) => !a.harmless);
+  return real ? real.title : t(st.error || "");
+}
+function alertsHtml(st, s) {
+  const list = printerAlerts(st);
+  if (!list.length) return st.error ? `<div class="dsec"><div class="alert ${s === "offline" ? "warn" : ""}">${icon("alert")}<span>${esc(t(st.error))}</span></div></div>` : "";
+  return `<div class="dsec pf-alerts">${list.map((a, i) => `<details class="pf-alert sev-${esc(a.severity)}${a.harmless ? " harmless" : ""}" ${i === 0 && !a.harmless ? "open" : ""}>
+    <summary>${icon(a.harmless ? "info" : "alert")}<span><strong>${esc(a.title)}</strong><small>${esc(a.code)}</small></span></summary>
+    <p>${esc(a.text)}</p>
+    ${a.steps?.length ? `<p class="pf-alert-h">${t("What to do")}</p><ol>${a.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
+    ${a.official ? `<p class="hint">${t("Bambu's own text")}: <span lang="en">${esc(a.official)}</span></p>` : ""}
+    <a class="hint" href="${esc(a.link)}" target="_blank" rel="noopener">${t("Read more at Bambu Lab")} ↗</a>
+  </details>`).join("")}</div>`;
+}
+
 function subline(p) {
   const st = p.state, s = shown(p);
   if (s === "printing" && st.remaining_s != null) return `${t("Finished")} ${fmtWhen(st.remaining_s)}`;
-  if (s === "offline") return st.error ? t(st.error) : t("No connection");
-  if (p.needs) return NEEDS[p.needs].help;
+  if (s === "offline") return st.error ? errorText(st) : t("No connection");
+  if (p.needs) return (p.needs === "paused" || p.needs === "error") && st.error ? errorText(st) : NEEDS[p.needs].help;
   if (s === "ready" || s === "idle") return t("Ready for the next print");
-  return st.error ? t(st.error) : "";
+  return st.error ? errorText(st) : "";
 }
 
 /** Clear-plate quick button, used on cards, tiles and the to-do list. */
@@ -73,7 +94,7 @@ export function printerCard(p) {
 export function printerTile(p) {
   const st = p.state, s = shown(p);
   const showBar = ["printing", "paused"].includes(st.status) && st.progress != null;
-  const sub = st.job_name && !["ready", "idle"].includes(s) ? st.job_name : (s === "offline" && st.error ? t(st.error) : "");
+  const sub = st.job_name && !["ready", "idle"].includes(s) ? st.job_name : (s === "offline" && st.error ? errorText(st) : "");
   return `<div class="tile st-${s}" data-open="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)}: ${esc(bigText(p))}">
     <div class="r1"><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="m">${esc(p.model)}</span></div>
     <div class="big">${esc(bigText(p))}</div>
@@ -134,7 +155,7 @@ function renderDrawer() {
         ${st.layer != null && st.total_layers ? `<div class="faint">${t("Layer")} ${st.layer} ${t("of")} ${st.total_layers}</div>` : ""}</div></div>` : ""}
     </div>
     <div class="drawer-body">
-      ${st.error ? `<div class="dsec"><div class="alert ${s === "offline" ? "warn" : ""}">${icon("alert")}<span>${esc(t(st.error))}</span></div></div>` : ""}
+      ${alertsHtml(st, s)}
       ${p.needs ? `<div class="dsec"><p style="margin:0 0 .8rem">${esc(NEEDS[p.needs].help)}</p><div class="btn-row">
         ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("The plate is cleared")}</button>` : ""}
         ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Resume print")}</button>` : ""}

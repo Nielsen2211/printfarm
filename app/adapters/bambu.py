@@ -20,7 +20,8 @@ import paho.mqtt.client as mqtt
 
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
-from ..i18n import tr
+from ..i18n import default_language, tr
+from .bambu_errors import explain_report
 
 log = logging.getLogger(__name__)
 
@@ -54,22 +55,20 @@ def _num(v):
         return None
 
 
-def parse_report(p: dict) -> PrinterState:
-    """Turn the merged ``print`` object of a Bambu report into a PrinterState."""
+def parse_report(p: dict, model: str | None = None) -> PrinterState:
+    """Turn the merged ``print`` object of a Bambu report into a PrinterState.
+
+    Error and HMS codes are explained in plain words (``alerts``); ``error`` is the worst one's title.
+    A notice such as "print cancelled" or "can't reach Bambu's cloud" doesn't put the printer in error.
+    """
     status = GCODE_STATES.get(str(p.get("gcode_state", "")).upper(), Status.IDLE)
+    alerts = explain_report(p, model)
     error = None
-    code = p.get("print_error") or 0
-    try:
-        code = int(code)
-    except (TypeError, ValueError):
-        code = 0
-    if code:
-        error = f"Fejlkode {code:08X}"
-        if status not in (Status.FAILED, Status.PAUSED):
+    real = [a for a in alerts if not a["harmless"]]
+    if real:
+        error = real[0].get(default_language(), real[0]["en"])["title"]
+        if any(a["kind"] == "error" for a in real) and status not in (Status.FAILED, Status.PAUSED):
             status = Status.ERROR
-    hms = p.get("hms") or []
-    if hms and not error:
-        error = f"{len(hms)} advarsel(er) fra printeren"
 
     progress = _num(p.get("mc_percent"))
     remaining = _num(p.get("mc_remaining_time"))
@@ -103,6 +102,7 @@ def parse_report(p: dict) -> PrinterState:
         bed_target=_num(p.get("bed_target_temper")),
         chamber_temp=_num(p.get("chamber_temper")),
         error=error,
+        alerts=alerts,
         extra=extra,
     )
 
@@ -226,7 +226,7 @@ class BambuAdapter(PrinterAdapter):
         if "print" not in data:
             return
         _deep_merge(self._raw, data["print"])
-        self.emit_threadsafe(parse_report(self._raw))
+        self.emit_threadsafe(parse_report(self._raw, model_from_serial(self.serial)))
 
     async def describe(self):
         return {"model": model_from_serial(self.serial)}

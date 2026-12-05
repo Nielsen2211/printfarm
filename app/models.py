@@ -34,6 +34,9 @@ class PrinterState:
     bed_target: float | None = None
     chamber_temp: float | None = None
     error: str | None = None             # human-readable error/warning
+    # Explained printer codes, worst first: {code, severity, harmless, link, official, en: {title, text, steps}, da: {...}}
+    # (see adapters/bambu_errors.py). The UI shows them in the printer window; other brands may fill it too.
+    alerts: list = field(default_factory=list)
     extra: dict = field(default_factory=dict)  # brand-specific details (e.g. AMS)
     updated_at: float = field(default_factory=time.time)
 

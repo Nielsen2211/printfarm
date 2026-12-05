@@ -15,8 +15,11 @@ def test_bambu_printing():
 def test_bambu_finish_and_error():
     assert parse_report({"gcode_state": "FINISH"}).status == Status.FINISHED
     assert parse_report({"gcode_state": "FINISH"}).remaining_s is None
-    st = parse_report({"gcode_state": "IDLE", "print_error": 50348044})
-    assert st.status == Status.ERROR and "0300400C" in st.error
+    st = parse_report({"gcode_state": "IDLE", "print_error": 0x03004006})  # nozzle clogged
+    assert st.status == Status.ERROR and st.error == "Nozzle clogged or filament stuck"
+    assert st.alerts[0]["code"] == "0300_4006" and st.alerts[0]["da"]["title"].startswith("Dysen")
+    st = parse_report({"gcode_state": "IDLE", "print_error": 50348044})  # 0300_400C: the last print was cancelled
+    assert st.status == Status.IDLE and st.error is None and st.alerts[0]["harmless"]
     assert parse_report({"gcode_state": "PAUSE", "print_error": 1}).status == Status.PAUSED
 
 
