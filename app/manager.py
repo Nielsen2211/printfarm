@@ -258,6 +258,33 @@ class PrinterManager:
             return False, "Pladen skal ryddes først"
         return True, None
 
+    async def test_connection(self, kind: str, config: dict, timeout: float = 10.0) -> dict:
+        """Connect once with the given settings and report what we got (used by the setup wizard)."""
+        cls = ADAPTERS.get(kind)
+        if not cls:
+            raise AdapterError(f"Ukendt printertype: {kind}")
+        got: asyncio.Future = asyncio.get_running_loop().create_future()
+        last: list[PrinterState] = []
+
+        def on_update(st: PrinterState):
+            last.append(st)
+            if st.status != Status.OFFLINE and not got.done():
+                got.set_result(st)
+
+        adapter = cls(config, on_update)
+        try:
+            await adapter.start()
+            try:
+                st = await asyncio.wait_for(asyncio.shield(got), timeout)
+                return {"ok": True, "state": st.to_dict()}
+            except asyncio.TimeoutError:
+                err = next((s.error for s in reversed(last) if s.error), None)
+                return {"ok": False, "error": err or "Printeren svarede ikke"}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}
+        finally:
+            await adapter.stop()
+
     async def start_print(self, pid: int, path: Path, filename: str, options: dict | None = None):
         ok, why = self.can_start(pid)
         if not ok:

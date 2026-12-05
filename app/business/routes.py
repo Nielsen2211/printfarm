@@ -6,7 +6,15 @@ from functools import wraps
 from fastapi import APIRouter, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from dataclasses import replace
+
+from ..settings import MODULES, Module, register_module
 from .service import BusinessError, BusinessService
+
+# The module is pre-declared in app/settings.py; mark it as available now that it exists.
+register_module(replace(MODULES["business"], ready=True) if "business" in MODULES else Module(
+    "business", "Forretning", "Produkter, produktionsserier, lager, ordrer og forsendelse.",
+    ("business", "farm"), ready=True, order=40, icon="box"))
 
 
 class SettingsIn(BaseModel):

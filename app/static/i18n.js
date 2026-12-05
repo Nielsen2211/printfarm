@@ -1,5 +1,5 @@
-// Texts. The UI is written in Danish; t() is the single place to add other languages later.
-const LANG = {};  // e.g. { en: { "Har brug for dig": "Needs you", ... } }
+// All user-facing text goes through t(). The UI is written in Danish; add other languages to LANG.
+const LANG = {};  // e.g. { en: { "Klar": "Ready", ... } }
 const lang = (navigator.language || "da").slice(0, 2);
 
 export function t(s, vars = {}) {
@@ -7,64 +7,105 @@ export function t(s, vars = {}) {
   return out.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
 }
 
+// Short labels for a printer's status (display_status from the server).
 export const STATUS_LABEL = {
   offline: t("Offline"),
   idle: t("Klar"),
   ready: t("Klar"),
-  preparing: t("Forbereder"),
+  preparing: t("Gør klar"),
   printing: t("Printer"),
-  paused: t("Pause"),
+  paused: t("På pause"),
   finished: t("Færdig"),
   failed: t("Fejlede"),
   error: t("Fejl"),
 };
 
-export const NEEDS_LABEL = {
-  clear_plate: t("Ryd plade"),
-  failed: t("Fejlet print"),
-  paused: t("På pause"),
-  error: t("Fejl"),
+// Why a printer needs you ("needs" from the server): label, explanation and icon.
+export const NEEDS = {
+  clear_plate: { label: t("Tøm pladen"), help: t("Printet er færdigt. Tag det af pladen og tryk Tømt."), icon: "hand" },
+  failed: { label: t("Print fejlede"), help: t("Fjern resterne fra pladen og tryk Tømt."), icon: "alert" },
+  paused: { label: t("På pause"), help: t("Printet venter. Tjek printeren og tryk Fortsæt."), icon: "pause" },
+  error: { label: t("Fejl"), help: t("Printeren melder en fejl. Tjek den."), icon: "alert" },
+};
+export const NEEDS_LABEL = Object.fromEntries(Object.entries(NEEDS).map(([k, v]) => [k, v.label]));
+
+export const STATUS_ICON = {
+  offline: "offline", idle: "check", ready: "check", preparing: "thermo", printing: "printer",
+  paused: "pause", finished: "check", failed: "alert", error: "alert", clear_plate: "hand",
+};
+
+export const PROFILES = {
+  hobby: { label: t("Hobby"), icon: "home", count: 1,
+    text: t("1–3 printere derhjemme. Enkelt og overskueligt.") },
+  business: { label: t("Lille forretning"), icon: "box", count: 4,
+    text: t("Du sælger print og har et par printere kørende.") },
+  farm: { label: t("Print farm"), icon: "grid", count: 20,
+    text: t("Mange printere og produktion i serier. Fuldt overblik.") },
 };
 
 const ip = { key: "host", label: t("IP-adresse"), required: true, placeholder: "192.168.1.50",
   hint: t("Giv gerne printeren en fast IP-adresse i din router, så den ikke skifter.") };
 
+// Printer types: form fields, help and troubleshooting tips shown when a connection test fails.
 export const KIND_INFO = {
   bambu: {
     label: "Bambu Lab",
-    hint: t("Forbinder direkte over dit lokale netværk, uden Bambu-skyen. På printeren: slå <b>LAN Only Mode</b> og <b>Developer Mode</b> til under Indstillinger → Netværk."),
+    examples: "X1, P1S, A1, H2D …",
+    icon: "printer",
+    hint: t("Forbinder direkte over dit netværk, uden Bambu-skyen."),
+    steps: [
+      t("På printerens skærm: åbn <b>Indstillinger → Netværk</b>."),
+      t("Slå <b>LAN Only Mode</b> til, og derefter <b>Developer Mode</b>."),
+      t("Skriv <b>IP-adressen</b> og <b>Access Code</b> af fra samme skærm."),
+    ],
     fields: [
       ip,
       { key: "serial", label: t("Serienummer"), required: true, placeholder: "01P00A123456789",
-        hint: t("Står på printerens skærm under Indstillinger → Enhed, eller i Bambu Studio.") },
-      { key: "access_code", label: t("Adgangskode (Access Code)"), required: true, secret: true, placeholder: "12345678",
-        hint: t("8 tegn. Står på printerens skærm under Indstillinger → Netværk.") },
+        hint: t("Står under Indstillinger → Enhed, på klistermærket bag på printeren eller i Bambu Studio.") },
+      { key: "access_code", label: t("Access Code"), required: true, secret: true, placeholder: "12345678",
+        hint: t("8 tegn. Står under Indstillinger → Netværk.") },
+    ],
+    tips: [
+      t("Tjek at <b>LAN Only Mode</b> og <b>Developer Mode</b> er slået til."),
+      t("Access Code skifter, når LAN-tilstand slås fra og til. Skriv den af igen."),
+      t("Printeren og denne computer skal være på samme netværk."),
     ],
   },
   moonraker: {
-    label: "Klipper (Moonraker / Mainsail / Fluidd)",
-    hint: t("For printere med Klipper, fx Voron, Creality K1/K2 med Klipper, Sovol, Elegoo med Klipper."),
+    label: "Klipper",
+    examples: "Voron, Creality K1/K2, Sovol, Elegoo …",
+    icon: "printer",
+    hint: t("For printere med Klipper og Mainsail eller Fluidd."),
+    steps: [t("Brug samme adresse, som du åbner Mainsail eller Fluidd på.")],
     fields: [
       { ...ip, label: t("Adresse"), placeholder: "192.168.1.60 eller voron.local",
-        hint: t("Samme adresse som du bruger til Mainsail/Fluidd. Port 7125 bruges, hvis du ikke skriver en.") },
+        hint: t("Port 7125 bruges automatisk, hvis du ikke skriver en.") },
       { key: "api_key", label: t("API-nøgle"), secret: true, hint: t("Kun hvis du har slået login til i Moonraker.") },
     ],
+    tips: [t("Åbn adressen i en browser og tjek, at Mainsail/Fluidd svarer."), t("Har du slået login til, skal API-nøglen udfyldes.")],
   },
   octoprint: {
     label: "OctoPrint",
-    hint: t("For printere der styres af OctoPrint, fx Prusa, Creality Ender eller andre Marlin-printere over USB."),
+    examples: "Prusa, Ender og andre via USB",
+    icon: "printer",
+    hint: t("For printere der styres af OctoPrint, fx på en Raspberry Pi."),
+    steps: [t("Åbn OctoPrint → Indstillinger → <b>Application Keys</b>, og lav en nøgle til PrintFarm.")],
     fields: [
       { ...ip, label: t("Adresse"), placeholder: "octopi.local", hint: t("Adressen du åbner OctoPrint på.") },
-      { key: "api_key", label: t("API-nøgle"), required: true, secret: true,
-        hint: t("Opret den i OctoPrint under Indstillinger → Application Keys.") },
+      { key: "api_key", label: t("API-nøgle"), required: true, secret: true, hint: t("Fra Indstillinger → Application Keys.") },
     ],
+    tips: [t("Tjek at API-nøglen er kopieret helt."), t("Printeren skal være forbundet i OctoPrint (knappen Connect).")],
   },
   simulator: {
-    label: t("Simulator (test uden printer)"),
-    hint: t("En opdigtet printer, så du kan prøve programmet uden rigtig hardware."),
+    label: t("Demo-printer"),
+    examples: t("Prøv uden en rigtig printer"),
+    icon: "sparkles",
+    hint: t("En opdigtet printer, så du kan prøve alt uden hardware."),
+    steps: [],
     fields: [
       { key: "speed", label: t("Hastighed"), type: "number", default: 60,
-        hint: t("Hvor mange sekunder der går i simulatoren pr. rigtigt sekund. 60 betyder at en time tager et minut.") },
+        hint: t("60 betyder, at en times print tager et minut.") },
     ],
+    tips: [],
   },
 };

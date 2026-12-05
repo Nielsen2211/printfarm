@@ -12,13 +12,15 @@ import time
 from pathlib import PurePath
 
 from ..db import Database
+from ..settings import Settings
 from . import packing
 
 RUN_OPEN = ("planned", "active", "paused")
 ORDER_STATUSES = ("open", "packed", "shipped", "cancelled")
 
+# Business settings live in the settings table under the key "business" (JSON).
+# Whether the module is on is the shared module switch "modules.business" (app/settings.py).
 DEFAULT_SETTINGS = {
-    "enabled": False,
     "currency": "kr",
     "filament_price_per_kg": 150.0,
     "next_order_number": 1001,
@@ -58,29 +60,33 @@ class BusinessService:
 
     # ---- settings ----------------------------------------------------
     def settings(self) -> dict:
-        row = self.db.one("SELECT value FROM settings WHERE key = 'business'")
         s = json.loads(json.dumps(DEFAULT_SETTINGS))
-        if row:
-            stored = json.loads(row["value"])
-            sender = {**s["sender"], **stored.get("sender", {})}
-            s.update(stored)
-            s["sender"] = sender
+        stored = Settings(self.db).get("business") or {}
+        s.update({k: v for k, v in stored.items() if k in DEFAULT_SETTINGS and k != "sender"})
+        s["sender"] = {**s["sender"], **stored.get("sender", {})}
+        s["enabled"] = self.enabled
         return s
 
     def update_settings(self, changes: dict) -> dict:
         s = self.settings()
+        s.pop("enabled")
         for k, v in changes.items():
-            if v is None or k not in DEFAULT_SETTINGS:
+            if v is None:
                 continue
-            s[k] = {**s["sender"], **v} if k == "sender" else v
-        self.db.execute("INSERT INTO settings (key, value) VALUES ('business', ?) "
-                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (json.dumps(s),))
+            if k == "enabled":
+                st = Settings(self.db)
+                st.set("modules.business", bool(v))
+                if self.manager is not None:
+                    self.manager.broadcast({"type": "settings", "settings": st.all()})
+            elif k in DEFAULT_SETTINGS:
+                s[k] = {**s["sender"], **v} if k == "sender" else v
+        Settings(self.db).set("business", s)
         self.changed()
-        return s
+        return self.settings()
 
     @property
     def enabled(self) -> bool:
-        return bool(self.settings()["enabled"])
+        return Settings(self.db).module_enabled("business")
 
     def changed(self):
         if self.manager is not None:
