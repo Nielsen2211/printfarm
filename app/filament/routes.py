@@ -130,8 +130,11 @@ def create_router(app, db, manager) -> APIRouter:
 
     @r.get("/overview")
     def overview():
+        spools = svc.list_spools()
         return {"summary": svc.summary(), "to_fetch": svc.to_fetch(), "stock": svc.stock(),
-                "printers": svc.printers_overview(), "settings": svc.prefs.all()}
+                "printers": svc.printers_overview(), "settings": svc.prefs.all(),
+                "drying": [s for s in spools if s["state"] == "drying"],
+                "needs_drying": [s for s in spools if s["needs_drying"]]}
 
     @r.get("/materials")
     def list_materials():

@@ -1,8 +1,9 @@
 // Filament page: what to bring to the printers, drying, shopping list, stock per colour and every spool.
 import { registerPage } from "../router.js";
 import { registerSetupStep } from "../setup.js";
+import { registerDashboardSection, registerPrinterSection } from "../extensions.js";
 import { t } from "../i18n.js";
-import { $, esc, api, act, confirmModal, fmtDur, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
+import { $, esc, api, act, confirmModal, fmtDur, fmtWhen, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { onMessage } from "../store.js";
 import { openModal, closeModal, modalOpen, fmtG, fmtMoney, statTile } from "../modal.js";
 
@@ -504,3 +505,95 @@ registerSetupStep({
     };
   },
 });
+
+// ---------------------------------------------------------------- dashboard + printer drawer
+// A small cache of /api/filament/overview shared by the dashboard section and the printer drawer,
+// refreshed when the server says filament changed (a print ended, a spool was moved, ...).
+const shared = { ov: null, loading: null, listeners: new Set() };
+function refreshShared() {
+  shared.loading = api("/api/filament/overview").then((ov) => {
+    shared.ov = ov;
+    shared.listeners.forEach((fn) => fn());
+  }).catch(() => {}).finally(() => { shared.loading = null; });
+  return shared.loading;
+}
+onMessage("filament.update", () => { if (shared.listeners.size) refreshShared(); else shared.ov = null; });
+
+function fetchWhy(f) {
+  const s = f.spool;
+  if (f.reason === "runs_out") return t("løber tør under printet ({left} tilbage, {need} skal bruges)", { left: fmtG(s.remaining_g), need: fmtG(f.needed_g) });
+  if (f.reason === "empty") return t("rullen er tom");
+  return t("kun {left} tilbage", { left: fmtG(s.remaining_g) });
+}
+const cap = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
+function fetchWhere(f) {
+  const r = f.replacement;
+  if (!r) return t("ingen på lager, køb en ny");
+  return (r.location ? t("tag #{id} fra {loc}", { id: r.id, loc: r.location }) : t("tag rulle #{id}", { id: r.id })) + (r.state === "sealed" ? ` (${t("ny")})` : "");
+}
+
+registerDashboardSection({
+  id: "filament", order: 10, module: "filament",
+  render(el) {
+    const draw = () => {
+      const ov = shared.ov;
+      if (!el.isConnected || !ov) return;
+      const fetch = ov.to_fetch, drying = ov.drying || [], needDry = ov.needs_drying || [];
+      const n = fetch.length + drying.length + (needDry.length ? 1 : 0);
+      if (!n) { el.innerHTML = ""; return; }
+      el.innerHTML = `<div class="section-head"><h2>${icon("spool")} ${t("Filament")}</h2><span class="meta">${n}</span><span class="spacer"></span>
+          <a class="btn sm ghost" href="#/filament">${t("Åbn filament")}${icon("chevron")}</a></div>
+        <div class="panel todo">
+        ${fetch.map((f) => `<div class="todo-item st-${f.reason === "low" ? "paused" : "failed"}"><span class="ti">${sw(f.spool.color_hex)}</span>
+          <div class="txt" data-fp="${f.printer_id}"><strong>${t("Hent {what} til {printer}", { what: spoolName(f.spool), printer: f.printer_name })}${f.slot_label ? ` · ${esc(f.slot_label)}` : ""}</strong>
+          <span>${esc(fetchWhy(f))} · ${esc(fetchWhere(f))}</span></div>
+          ${f.replacement ? `<button class="btn" data-swap="${f.replacement.id}:${f.printer_id}:${f.slot}">${icon("check")}${t("Skiftet")}</button>` : `<a class="btn" href="#/filament">${t("Se lager")}</a>`}</div>`).join("")}
+        ${drying.map((s) => `<div class="todo-item st-${s.drying_left_s ? "printing" : "success"}"><span class="ti">${sw(s.color_hex)}</span>
+          <div class="txt" data-fs="${s.id}"><strong>${t("{what} tørrer", { what: spoolName(s) })}</strong>
+          <span>${s.drying_left_s ? t("færdig {when}", { when: fmtWhen(s.drying_left_s) }) : t("færdig nu, tag den ud")} · ${s.dry_temp}°C${s.location ? ` · ${esc(s.location)}` : ""}</span></div>
+          ${s.drying_left_s ? "" : `<button class="btn" data-dried="${s.id}">${icon("check")}${t("Tørret")}</button>`}</div>`).join("")}
+        ${needDry.length ? `<div class="todo-item st-paused"><span class="ti">${icon("thermo")}</span>
+          <div class="txt"><strong>${needDry.length === 1 ? t("1 rulle bør tørres") : t("{n} ruller bør tørres", { n: needDry.length })}</strong>
+          <span>${esc(needDry.slice(0, 4).map(spoolName).join(", "))}${needDry.length > 4 ? " …" : ""}</span></div>
+          <a class="btn" href="#/filament">${t("Se dem")}</a></div>` : ""}</div>`;
+      el.querySelectorAll("[data-swap]").forEach((b) => b.onclick = async () => {
+        const [rep, pid, slot] = b.dataset.swap.split(":").map(Number);
+        b.disabled = true;
+        await act(() => api(`/api/filament/spools/${rep}/load`, { method: "POST", body: { printer_id: pid, slot } }), t("Rullen er skiftet"));
+        refreshShared();
+      });
+      el.querySelectorAll("[data-dried]").forEach((b) => b.onclick = async () => {
+        await act(() => api(`/api/filament/spools/${b.dataset.dried}/dry-done`, { method: "POST" }), t("Markeret som tørret"));
+        refreshShared();
+      });
+      el.querySelectorAll("[data-fs]").forEach((x) => x.onclick = () => { location.hash = `#/filament/spool/${x.dataset.fs}`; });
+      el.querySelectorAll("[data-fp]").forEach((x) => x.onclick = () => import("../printer-ui.js").then((m) => m.openPrinter(+x.dataset.fp)));
+    };
+    const fn = deferWhileTouching(draw);
+    shared.listeners.add(fn);
+    refreshShared();
+    const timer = setInterval(() => { if (shared.ov?.drying?.length) refreshShared(); }, 60000);
+    return () => { shared.listeners.delete(fn); clearInterval(timer); };
+  },
+});
+
+registerPrinterSection({
+  id: "filament", order: 10, module: "filament",
+  render(p) {
+    if (!shared.ov) { if (!shared.loading) refreshShared().then(() => shared.listeners.size || null); return ""; }
+    const info = shared.ov.printers.find((x) => x.id === p.id);
+    if (!info) return "";
+    const warn = shared.ov.to_fetch.filter((f) => f.printer_id === p.id);
+    return `<div class="dsec"><h3>${t("Filament i printeren")}</h3>
+      ${warn.map((f) => `<div class="alert ${f.reason === "low" ? "warn" : ""}" style="margin-bottom:.7rem">${icon("alert")}<span>${esc(spoolName(f.spool))}: ${esc(fetchWhy(f))}. ${esc(cap(fetchWhere(f)))}.</span></div>`).join("")}
+      ${info.spools.length ? info.spools.map((s) => `<div class="row" style="gap:.7rem;margin-bottom:.6rem">${sw(s.color_hex)}
+          <div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><strong>${esc(spoolName(s))}</strong><span class="num">${fmtG(s.remaining_g)}</span></div>
+          <div class="faint" style="font-size:.84rem">${esc([s.slot_label, s.brand, `#${s.id}`].filter(Boolean).join(" · "))}</div>
+          <div class="bar st-${s.low ? "paused" : "success"}" style="margin-top:.3rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></div></div>`).join("")
+        : `<p class="muted" style="margin:0 0 .7rem">${t("Fortæl hvilken rulle der sidder i, så trækkes forbruget fra automatisk, og du får besked før den løber tør.")}</p>`}
+      <div class="btn-row"><a class="btn sm" href="#/filament/printers">${icon("spool")}${info.spools.length ? t("Skift rulle") : t("Sæt rulle i")}</a></div></div>`;
+  },
+});
+// keep the drawer fresh: when the filament cache changes, the printer drawer redraws on the next printer update anyway;
+// a listener makes sure the first fetch shows up without waiting for one.
+shared.listeners.add(() => { const d = document.querySelector("#drawer.open"); if (d) import("../store.js").then((m) => m.notify()); });
