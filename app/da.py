@@ -54,4 +54,6 @@ DA = {
     "Basement": "Kælder",
     "Office": "Kontor",
     "{model} no. {n}": "{model} nr. {n}",
+    "That doesn't look like a Bambu error code. It looks like 0700_2000_0002_0001 or 0300_400C.": "Det ligner ikke en Bambu-fejlkode. Den ser ud som 0700_2000_0002_0001 eller 0300_400C.",
+    "Filament ran out": "Filamentet er sluppet op",
 }

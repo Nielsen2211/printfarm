@@ -3,7 +3,7 @@ import { $, $$, api, act, deferWhileTouching, emptyState, esc, fmtClock, icon } 
 import { NEEDS, t, LOCALE } from "../i18n.js";
 import { printersList, profile, store, subscribe } from "../store.js";
 import { renderDashboardSections } from "../extensions.js";
-import { bindPrinterActions, canClear, clearBtn, printerCard, printerTile, shown } from "../printer-ui.js";
+import { bindPrinterActions, canClear, clearBtn, errorText, printerCard, printerTile, shown } from "../printer-ui.js";
 
 const FILTERS = [
   ["all", "All", () => true],
@@ -99,7 +99,7 @@ function draw() {
     <div class="panel todo">${todo.slice(0, farm ? 12 : 6).map((p) => `<div class="todo-item st-${shown(p)}">
       <span class="ti">${icon(NEEDS[p.needs].icon)}</span>
       <div class="txt" data-open="${p.id}" tabindex="0"><strong>${esc(p.name)} · ${esc(NEEDS[p.needs].label)}</strong>
-        <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && p.needs === "error" ? t(p.state.error) : NEEDS[p.needs].help)}</span></div>
+        <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && (p.needs === "error" || p.needs === "paused") ? errorText(p.state) : NEEDS[p.needs].help)}</span></div>
       ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
         : `<button class="btn" data-open="${p.id}">${t("See more")}</button>`}</div>`).join("")}
       ${todo.length > (farm ? 12 : 6) ? `<div class="todo-item"><button class="btn ghost" id="show-needs">${t("Show all {n}", { n: todo.length })}</button></div>` : ""}</div>` : "";

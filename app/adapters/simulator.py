@@ -8,6 +8,7 @@ from pathlib import Path
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
 from ..i18n import tr
+from .bambu_errors import explain as explain_bambu
 
 TICK_S = 1.0
 
@@ -33,6 +34,10 @@ class SimulatorAdapter(PrinterAdapter):
             self.state.job_name = config.get("job_name", "Demo-print")
             if initial == "error":
                 self.state.error = tr("Filament missing")
+            if initial == "paused" and config.get("model_codes", True):
+                # Like a real Bambu with an AMS: paused because a slot ran out (shows the explained code in the UI).
+                self.state.alerts = [explain_bambu("0700_2100_0002_0001", "P1S")]
+                self.state.error = tr("Filament ran out")
 
     def _begin(self, name: str, duration_s: int, done: float = 0.0):
         self._job = {"name": name, "duration": duration_s, "elapsed": duration_s * done, "total_layers": 200}
@@ -94,6 +99,7 @@ class SimulatorAdapter(PrinterAdapter):
         if self.state.status != Status.PAUSED:
             raise AdapterError(tr("The printer isn't paused"))
         self.state.status = Status.PRINTING
+        self.state.alerts, self.state.error = [], None
         self.emit(PrinterState(**{**self.state.__dict__}))
 
     async def cancel(self):

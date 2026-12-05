@@ -10,7 +10,7 @@ from datetime import datetime
 
 from ..db import Database
 from ..prefs import Prefs
-from ..i18n import tr
+from ..i18n import current_language, tr
 from . import channels
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,15 @@ def _fmt_dur(s: float | None) -> str:
     s = int(s)
     h, m = s // 3600, (s % 3600) // 60
     return tr("{h}h {m}m", h=h, m=m) if h else f"{m}m"
+
+
+def _plain_alert(state) -> str | None:
+    """'Filament ran out. AMS A, slot 2 is out of filament. Put a new spool in AMS A, slot 2.' for an explained printer code."""
+    real = [a for a in (getattr(state, "alerts", None) or []) if not a.get("harmless")]
+    if not real:
+        return None
+    a = real[0].get(current_language()) or real[0]["en"]
+    return " ".join([a["title"].rstrip(".") + ".", a["text"]] + list(a.get("steps") or [])[:1])
 
 
 def in_quiet_hours(now: datetime, start: str, end: str) -> bool:
@@ -195,24 +204,27 @@ class NotifyService:
                 self.notify("print_done", tr("{name}: done ✓", name=name), body, pid)
             elif outcome == "failed":
                 rt = getattr(self.manager, "printers", {}).get(pid)
-                err = rt.state.error if rt else None
+                err = (_plain_alert(rt.state) or rt.state.error) if rt else None
                 prog = rt.state.progress if rt else None
                 where = tr(" at {p}%", p=round(prog)) if prog else ""
                 self.notify("print_failed", tr("{name}: print failed", name=name),
-                            tr("{what} failed{where}.", what=what, where=where) + (f" {err}." if err else "") + " " + tr("Check the printer."), pid)
+                            tr("{what} failed{where}.", what=what, where=where) + (f" {err.rstrip('.')}." if err else "") + " " + tr("Check the printer."), pid)
             elif outcome == "cancelled":
                 self.notify("print_stopped", tr("{name}: print stopped", name=name), tr("{what} was stopped.", what=what), pid)
         elif event == "state_changed":
             new, old = data.get("new"), data.get("old")
             rt = getattr(self.manager, "printers", {}).get(pid)
             err = rt.state.error if rt else None
+            plain = _plain_alert(rt.state) if rt else None
+            if plain:
+                err = plain
             if new == "error":
                 if time.time() - self._recent.get(("print_failed", pid), 0) < DUP_WINDOW_S:
                     return  # the failed print already told the user
                 self.notify("printer_error", tr("{name}: error", name=name), err or tr("The printer reports an error."), pid)
             elif new == "paused":
                 self.notify("printer_paused", tr("{name}: paused", name=name),
-                            (err + ". " if err else "") + tr("The printer is waiting for you (e.g. filament or a pause)."), pid)
+                            (err.rstrip(".") + ". " if err else "") + tr("The printer is waiting for you (e.g. filament or a pause)."), pid)
             elif new == "offline" and old not in (None, "offline"):
                 self.notify("printer_offline", tr("{name}: offline", name=name), tr("PrintFarm lost the connection to the printer."), pid)
         elif event == "filament_low":

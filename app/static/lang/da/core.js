@@ -323,4 +323,7 @@ export default {
   "Large cards": "Store kort",
   "Compact": "Kompakt",
   "Pause": "Sæt på pause",
+  "What to do": "Det skal du gøre",
+  "Bambu's own text": "Bambus egen tekst",
+  "Read more at Bambu Lab": "Læs mere hos Bambu Lab",
 };
