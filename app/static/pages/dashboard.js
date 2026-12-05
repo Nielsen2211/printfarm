@@ -2,6 +2,7 @@ import { registerPage, go } from "../router.js";
 import { $, $$, api, act, deferWhileTouching, emptyState, esc, fmtClock, icon } from "../ui.js";
 import { NEEDS, t } from "../i18n.js";
 import { printersList, profile, store, subscribe } from "../store.js";
+import { renderDashboardSections } from "../extensions.js";
 import { bindPrinterActions, canClear, clearBtn, printerCard, printerTile, shown } from "../printer-ui.js";
 
 const FILTERS = [
@@ -51,6 +52,7 @@ function render(main) {
         <div class="clock"><b id="time"></b><span id="date"></span></div></section>
       <section id="stats"></section>
       <section id="todo"></section>
+      <section id="extras"></section>
       <div class="section-head"><h2>${t("Dine printere")}</h2><span class="spacer"></span>
         <div id="filters" class="btn-row"></div>
         <div class="segmented" role="group" aria-label="${t("Visning")}">
@@ -146,8 +148,10 @@ registerPage({
     render(main);
     const unsub = subscribe(deferWhileTouching(draw));
     const timer = setInterval(tick, 1000);
+    // feature modules (filament, queue, ...) add their own sections below "Venter på dig"
+    const extras = $("#extras", main) ? renderDashboardSections($("#extras", main)) : null;
     if (openId) import("../printer-ui.js").then((m) => store.printers.has(+openId) && m.openPrinter(+openId));
-    return () => { unsub(); clearInterval(timer); };
+    return () => { unsub(); clearInterval(timer); extras?.(); };
   },
 });
 

@@ -24,6 +24,7 @@ app/
     ui.js            shared helpers (api, toast, icons, modal, formatting) — see DESIGN.md
     printer-ui.js    printer card/tile/drawer and the add-printer flow
     setup.js         first-run wizard + registerSetupStep()
+    extensions.js    registerDashboardSection() / registerPrinterSection()
     pages/           one file per page; pages/index.js imports them
     i18n.js          all texts (Danish), statuses, profiles, printer types
     style.css        design system — see DESIGN.md
@@ -56,7 +57,8 @@ tests/               pytest; API tests drive simulated printers end to end
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
-10. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
+10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
+11. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
 
 ## Feature modules
 

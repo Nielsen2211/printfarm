@@ -2,6 +2,7 @@
 import { $, $$, act, api, confirmModal, deferWhileTouching, esc, fmtDur, fmtTemp, fmtWhen, icon, ring, toast } from "./ui.js";
 import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t } from "./i18n.js";
 import { placements, profile, store, subscribe } from "./store.js";
+import { bindPrinterSections, printerSectionsHtml } from "./extensions.js";
 
 // ---------------------------------------------------------------- status helpers
 /** The status class to show: a "needs you" reason wins over the raw status. */
@@ -154,6 +155,7 @@ function renderDrawer() {
         ${st.chamber_temp != null ? `<dt>${t("Kammer")}</dt><dd>${fmtTemp(st.chamber_temp)}</dd>` : ""}</dl></div>
       ${ams.length ? `<div class="dsec"><h3>${t("Filament i AMS")}</h3><div class="ams">${ams.map((a) =>
         `<span class="spool"><i style="background:${esc(a.color)}"></i>${esc(a.type)}${a.remain >= 0 ? ` · ${a.remain}%` : ""}</span>`).join("")}</div></div>` : ""}
+      ${printerSectionsHtml(p)}
       <div class="dsec"><h3>${t("Printer")}</h3><dl class="kv">
         <dt>${t("Type")}</dt><dd>${esc(KIND_INFO[p.kind]?.label || p.kind)}</dd>
         ${p.model ? `<dt>${t("Model")}</dt><dd>${esc(p.model)}</dd>` : ""}
@@ -162,6 +164,7 @@ function renderDrawer() {
     </div>`;
 
   $(".close", d).onclick = closePrinter;
+  bindPrinterSections(d, p);
   $$("[data-a]", d).forEach((b) => b.onclick = async () => {
     const a = b.dataset.a;
     if (a === "cancel" && !(await confirmModal(t("Stop printet?"), t("Printet på {name} bliver afbrudt og kan ikke fortsættes.", { name: p.name }), t("Stop print"), true))) return;
