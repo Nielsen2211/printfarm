@@ -182,6 +182,18 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 
 **Tone** for both languages: see DESIGN.md (plain words, talk to the user, say what to do next).
 
+## Login and remote access (`app/auth/`)
+
+- **Off until a password is set** (setup-wizard step order 25, or Settings → Access, page `pages/access.js`). One owner password, scrypt-hashed in settings key `auth.password`.
+- **Sessions**: random token in an HttpOnly, SameSite=Lax cookie `pf_session` (Secure on https); only its SHA-256 is stored (`auth_sessions` migration). "Keep me logged in" = 90 days, sliding; otherwise 12 hours. Changing the password logs out other devices.
+- **`AuthGuard`** (pure ASGI middleware in `auth/routes.py`) protects every `/api/...` route and `/ws` once login is on. Public: `/`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/info`, `/api/auth/status|login|logout`. A new feature needs nothing to be protected; add a path to `PUBLIC_EXACT` only if it must work logged out. The live WebSocket closes with code 4401 when its session is revoked.
+- **Cross-site guard**, also with login off: a POST/PUT/PATCH/DELETE or WebSocket whose `Origin` is not this host (or `X-Forwarded-Host`) gets 403, so a web page cannot stop prints on your network.
+- **Brute force**: 5 free tries per address, then 30 s doubling to 15 min (`Limiter`). Behind a local proxy the `X-Forwarded-For` address is used.
+- **Browser**: `auth.js` (login screen, `authGate()` before `loadAll()`, log out in the sidebar, dashboard nudge, PWA registration); `api()` fires `pf:login-required` on a 401.
+- **Remote access**: `GET /api/auth/remote` reads (never changes) `tailscale status/serve --json` and the LAN addresses; the Access page shows the address and a QR code (`static/qr.js`). We recommend Tailscale (+ `tailscale serve` for https); never port forwarding.
+- **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
+- Forgot the password: `python run.py --reset-password` turns login off and logs every device out.
+
 ## Conventions
 
 - Python 3.11+, type hints, standard library first. New dependencies only when clearly worth it (must run on a Raspberry Pi).

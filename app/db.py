@@ -334,6 +334,19 @@ MIGRATIONS: list[str] = [
         at REAL NOT NULL,
         kind TEXT NOT NULL,                       -- swap | not_swapped | error | refill | empty
         data TEXT NOT NULL DEFAULT '{}'           -- JSON: job name, error text, plates ...
+      );
+    """,
+    # login sessions (app/auth). Only a SHA-256 of each session token is stored.
+    """
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token_hash TEXT NOT NULL UNIQUE,
+        device TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        remember INTEGER NOT NULL DEFAULT 1,
+        created_at REAL NOT NULL,
+        last_seen REAL NOT NULL,
+        expires_at REAL NOT NULL
     );
     """,
 ]

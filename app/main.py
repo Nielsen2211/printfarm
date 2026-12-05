@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .adapters import ADAPTERS
+from .auth import routes as auth_routes
 from .business.routes import register as register_business
 from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
@@ -125,6 +126,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
+    # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
+    app.include_router(auth_routes.create_router(app, db))
+    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth)
     app.add_middleware(LanguageMiddleware)
     set_default_language(settings.get("language"))
     app.state.db = db
@@ -363,6 +367,16 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.get("/")
     def index():
-        return FileResponse(STATIC / "index.html")
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+    # Installable phone app (PWA): manifest and service worker must live at the root.
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        return FileResponse(STATIC / "pwa" / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @app.get("/sw.js")
+    def service_worker():
+        return FileResponse(STATIC / "pwa" / "sw.js", media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
     return app

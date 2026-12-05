@@ -4,6 +4,7 @@ import { LANGUAGES, chooseLanguage, lang, langChosen, setLang, t } from "./i18n.
 import { connectLive, loadAll, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
+import { authGate } from "./auth.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -21,7 +22,8 @@ subscribe(renderNav);
 
 api("/api/info").then((i) => { $("#version").textContent = `v${i.version}`; }).catch(() => {});
 
-loadAll()
+authGate()
+  .then(loadAll)
   .catch(() => {})
   .finally(() => {
     // A browser that never picked a language follows the app-wide setting.

@@ -43,7 +43,11 @@ export async function reloadSettings() {
 export function connectLive(onStatus) {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onopen = () => { store.connected = true; onStatus?.(true); };
-  ws.onclose = () => { store.connected = false; onStatus?.(false); setTimeout(() => connectLive(onStatus), 2000); };
+  ws.onclose = (ev) => {
+    store.connected = false; onStatus?.(false);
+    if (ev.code === 4401) { window.dispatchEvent(new Event("pf:login-required")); return; }  // logged out
+    setTimeout(() => connectLive(onStatus), 2000);
+  };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "snapshot") store.printers = new Map(msg.printers.map((p) => [p.id, p]));

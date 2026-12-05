@@ -4,6 +4,7 @@ import "./discovered.js";
 import "./printers.js";
 import "./history.js";
 import "./settings.js";
+import "./access.js";
 import "./business.js";
 import "../setup.js";
 import "./filament.js";
