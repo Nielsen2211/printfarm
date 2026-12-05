@@ -24,6 +24,7 @@ from typing import Callable
 from ..db import Database
 from ..manager import PrinterManager
 from ..models import AdapterError
+from ..settings import is_enabled
 from . import planner
 from .library import Library
 from .metadata import clean_model
@@ -430,7 +431,7 @@ class QueueService:
 
     async def dispatch(self) -> list[dict]:
         """Start queued items on every free printer that allows it. Returns the starts made."""
-        if not self.auto:
+        if not self.auto or not is_enabled(self.db, "queue"):
             return []
         async with self._lock:
             started = []

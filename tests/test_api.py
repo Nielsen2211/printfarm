@@ -98,7 +98,7 @@ def test_wrong_file_type(client):
 
 
 def test_demo_and_websocket(client):
-    assert client.post("/api/demo", json={"racks": 2, "per_rack": 3}).json()["added"] == 6
+    assert client.post("/api/demo", json={"count": 6}).json()["added"] == 6
     with client.websocket_connect("/ws") as ws:
         snap = ws.receive_json()
         assert snap["type"] == "snapshot" and len(snap["printers"]) == 6

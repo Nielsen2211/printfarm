@@ -215,3 +215,15 @@ def test_matcher_hook_can_veto_a_printer(client):
     client.put("/api/queue/settings", json={"auto": True})
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["runs"])
     assert client.get(f"/api/queue/items/{item['id']}").json()["runs"][0]["printer_id"] == pb
+
+
+def test_queue_module_off_means_no_automatic_start(client):
+    client.app.state.settings.set("modules.queue", False)
+    pid = add_sim(client, speed=1)
+    f = upload(client)
+    item = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
+    time.sleep(0.5)
+    assert client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 0
+    client.app.state.settings.set("modules.queue", True)
+    until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 1)
+    assert printer(client, pid)["state"]["status"] == "printing"
