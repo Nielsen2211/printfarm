@@ -266,6 +266,24 @@ tbody tr.link:hover td { background: var(--bg); }
 @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(6px); } }
 @keyframes up { from { opacity: 0; transform: translateY(10px); } }
 
+/* ---- add printer ---- */
+.ti-lg { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.ti-lg .i { width: 22px; height: 22px; }
+.found-row { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: .75rem .9rem; display: grid; gap: .6rem; transition: border-color .15s, background .15s; }
+.found-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.found-row.done { background: var(--done-bg); border-color: transparent; }
+.found-row.done .ti { background: var(--panel); color: var(--done); }
+.found-main { display: flex; align-items: center; gap: .85rem; }
+.found-main .ti { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.found-field { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; padding-left: calc(40px + .85rem); }
+.found-field .input { max-width: 260px; flex: 1 1 180px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.found-help { margin-left: calc(40px + .85rem); }
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "›"; display: inline-block; margin-right: .5rem; transition: transform .15s; color: var(--ink-3); }
+details[open] > summary::before { transform: rotate(90deg); }
+@media (max-width: 760px) { .found-field, .found-help { padding-left: 0; margin-left: 0; } }
+
 /* ---- compatibility with v0.1 class names (prefer the new ones) ---- */
 .status-pill { display: inline-flex; align-items: center; gap: .35rem; padding: .22rem .65rem; border-radius: 999px; background: var(--sbg, var(--bg-2)); color: var(--sc, var(--ink-2)); font-weight: 650; font-size: .82rem; }
 .status-pill .dot { background: var(--sc); }
@@ -392,3 +410,7 @@ tbody tr.link:hover td { background: var(--bg); }
   .wz-body > h1 { font-size: 1.6rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---- "new printer found" banner ---- */
+.discovered { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(90deg, var(--accent-soft), var(--panel) 60%); }
+@media (max-width: 560px) { .discovered .btn-row { width: 100%; justify-content: flex-end; } }

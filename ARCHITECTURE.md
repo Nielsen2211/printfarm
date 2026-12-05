@@ -9,14 +9,15 @@ app/
     base.py          PrinterAdapter: start/stop/pause/resume/cancel/start_print, emit(state)
     bambu.py         Bambu Lab LAN: MQTT (8883, TLS) for status/commands, implicit FTPS (990) for files
     moonraker.py     Klipper via Moonraker HTTP (polling)
-    octoprint.py     OctoPrint HTTP (polling)
+    octoprint.py     OctoPrint HTTP (polling) + OctoPrintAuthorizer (one-click Application Keys)
+    prusalink.py     Prusa PrusaLink /api/v1 (polling, digest auth)
     polling.py       shared HTTP polling base
     simulator.py     fake printer for demos and tests
   manager.py         PrinterManager: runs adapters, farm logic (plate clearing, job history), EventBus, live push
   db.py              SQLite + append-only MIGRATIONS list
   main.py            REST API, WebSocket /ws, static files
   settings.py        Settings (key/value), profiles hobby/business/farm, MODULES registry
-  discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, OctoPrint)
+  discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, PrusaLink, OctoPrint), identify(host) for a typed IP, DiscoveryCache
   static/
     app.js           boot: load data, start live updates, first-run → setup wizard
     router.js        registerPage(): pages, sidebar and routes
@@ -107,7 +108,7 @@ and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixe
 
 ## Adding a printer brand
 
-Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add it to `discovery.py`.
+Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer.
 
 ## Conventions
 

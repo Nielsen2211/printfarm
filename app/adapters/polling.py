@@ -39,11 +39,15 @@ class PollingAdapter(PrinterAdapter):
     def headers(self) -> dict:
         return {}
 
+    def auth(self):
+        """Optional httpx auth (e.g. httpx.DigestAuth) for printers that need it."""
+        return None
+
     async def _start(self):
         if not self.url:
             self.emit(PrinterState(status=Status.OFFLINE, error="Mangler adresse"))
             return
-        self._client = httpx.AsyncClient(base_url=self.url, headers=self.headers(), timeout=5.0, trust_env=False)
+        self._client = httpx.AsyncClient(base_url=self.url, headers=self.headers(), auth=self.auth(), timeout=5.0, trust_env=False)
         self._task = asyncio.create_task(self._run())
 
     async def stop(self):

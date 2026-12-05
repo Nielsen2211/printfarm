@@ -277,7 +277,11 @@ class PrinterManager:
             await adapter.start()
             try:
                 st = await asyncio.wait_for(asyncio.shield(got), timeout)
-                return {"ok": True, "state": st.to_dict()}
+                try:
+                    info = await asyncio.wait_for(adapter.describe(), 4)
+                except Exception:  # noqa: BLE001 - extra info is a bonus
+                    info = {}
+                return {"ok": True, "state": st.to_dict(), "info": info}
             except asyncio.TimeoutError:
                 err = next((s.error for s in reversed(last) if s.error), None)
                 return {"ok": False, "error": err or "Printeren svarede ikke"}

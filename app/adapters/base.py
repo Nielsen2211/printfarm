@@ -57,3 +57,7 @@ class PrinterAdapter(ABC):
 
     @abstractmethod
     async def start_print(self, path: Path, filename: str, options: dict) -> None: ...
+
+    async def describe(self) -> dict:
+        """Optional: name/model the printer reports about itself, used to pre-fill the add-printer form."""
+        return {}

@@ -106,6 +106,14 @@ def parse_report(p: dict) -> PrinterState:
     )
 
 
+# First characters of the serial number → model (fallback when discovery gave no model).
+SERIAL_MODELS = {"00M": "X1C", "00W": "X1", "03W": "X1E", "01S": "P1P", "01P": "P1S", "030": "A1 mini", "039": "A1"}
+
+
+def model_from_serial(serial: str) -> str:
+    return SERIAL_MODELS.get((serial or "")[:3].upper(), "")
+
+
 class ImplicitFTPTLS(ftplib.FTP_TLS):
     """FTPS with implicit TLS (port 990) and TLS session reuse, as Bambu needs."""
 
@@ -217,6 +225,9 @@ class BambuAdapter(PrinterAdapter):
             return
         _deep_merge(self._raw, data["print"])
         self.emit_threadsafe(parse_report(self._raw))
+
+    async def describe(self):
+        return {"model": model_from_serial(self.serial)}
 
     # ---- commands -----------------------------------------------------
     def _publish(self, payload: dict):

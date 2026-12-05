@@ -146,22 +146,12 @@ registerSetupStep({
   id: "printers", order: 70,
   title: "Tilføj dine printere",
   render(el, d, nav) {
-    const drawIt = () => {
-      const ps = printersList();
-      el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${ps.length
-        ? t("Du har {n} printer(e). Tilføj flere, eller gå videre.", { n: ps.length })
-        : d.printer_count > 3 ? t("Start med én. Du kan tilføje resten lige bagefter.") : t("Vi finder dem på netværket, hvis vi kan.")}</p>
-        ${ps.length ? `<div class="panel" style="margin-bottom:1.2rem">${ps.slice(-8).map((p) => `<div class="todo-item"><span class="ti st-success" style="--sbg:var(--done-bg);--sc:var(--done)">${icon("check")}</span>
-          <div class="txt" style="cursor:default"><strong>${esc(p.name)}</strong><span>${esc([KIND_INFO[p.kind]?.label, p.model, p.group].filter(Boolean).join(" · "))}</span></div></div>`).join("")}
-          ${ps.length > 8 ? `<div class="todo-item faint">${t("+ {n} flere", { n: ps.length - 8 })}</div>` : ""}</div>` : ""}
-        <div id="flow"></div>`;
-      if (ps.length) {
-        $("#flow", el).innerHTML = `<div class="btn-row"><button class="btn" id="more">${icon("plus")}${t("Tilføj en printer mere")}</button></div>`;
-        $("#more", el).onclick = () => addPrinterFlow($("#flow", el), { compact: true, onAdded: drawIt });
-      } else {
-        addPrinterFlow($("#flow", el), { compact: true, onAdded: drawIt });
-      }
-    };
+    const ps = printersList();
+    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${ps.length
+      ? t("Du har allerede {n} printer(e). Tilføj flere, eller gå videre.", { n: ps.length })
+      : t("Vi leder efter dem på dit netværk. Tryk Tilføj ved hver printer, du vil bruge.")}</p><div id="flow"></div>`;
+    addPrinterFlow($("#flow", el), { compact: true });
+    const drawIt = () => {};
     drawIt();
     return { canSkip: printersList().length === 0 };
   },
