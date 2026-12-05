@@ -37,7 +37,11 @@ def register_module(m: Module) -> Module:
 register_module(Module("queue", "Printkø", "Læg print i kø, og send dem automatisk til næste ledige printer.",
                        ("hobby", "business", "farm"), order=10, icon="layers"))
 register_module(Module("filament", "Filament", "Hold styr på dine ruller, farver, tørring og hvad hvert print koster.",
+<<<<<<< HEAD
                        ("hobby", "business", "farm"), ready=True, order=20, icon="spool"))
+=======
+                       ("hobby", "business", "farm"), order=20, icon="spool"))
+>>>>>>> origin/main
 register_module(Module("rounds", "Runder og pladeskift", "Planlæg faste runder, hvor du tømmer plader, så printerne aldrig står stille.",
                        ("farm",), order=30, icon="clock"))
 register_module(Module("business", "Forretning", "Produkter, produktionsserier, lager, ordrer og forsendelse.",
