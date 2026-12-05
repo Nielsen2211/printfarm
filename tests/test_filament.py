@@ -331,3 +331,14 @@ def test_senders_build_requests():
     assert str(seen[0].url) == "https://ntfy.example.org" and b'"priority":5' in seen[0].content.replace(b" ", b"")
     assert "botB/sendMessage" in str(seen[1].url)
     assert seen[2].url.host == "api.pushover.net" and seen[3].url.host == "discord.test"
+
+
+def test_filament_module_off_stops_tracking(client):
+    pid = add_sim(client)
+    s = add_spool(client, state="opened")
+    client.post(f"/api/filament/spools/{s['id']}/load", json={"printer_id": pid, "slot": 0})
+    client.app.state.settings.set("modules.filament", False)
+    run_print(client, pid)
+    assert client.get(f"/api/filament/spools/{s['id']}").json()["remaining_g"] == 1000
+    assert client.app.state.filament.match({"id": pid, "state": {}}, {"filament_type": "PETG"}) == (True, None)
+    assert any(m["id"] == "filament" and m["ready"] for m in client.get("/api/modules").json())

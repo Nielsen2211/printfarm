@@ -4,7 +4,7 @@
 .tabs a.chip { text-decoration: none; }
 .tabs { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
 
-.stats.auto { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1.2rem; }
+.stats.auto { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); margin-bottom: 1.2rem; }
 .stats.auto .stat { padding: .95rem 1rem; }
 .stats .stat .hint { font-size: .8rem; margin-top: .1rem; }
 button.stat { border: 1px solid var(--line); }
@@ -109,3 +109,7 @@ code.copy { background: var(--bg-2); border: 1px solid var(--line); padding: .1r
   .cols { grid-template-columns: 1fr; }
   .stats.auto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* toggle rows without a leading icon (notification events, quiet hours) */
+.toggle-row > div:first-child { flex: 1; }
+.modal .toggle-row { padding: .75rem 1rem; }

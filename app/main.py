@@ -20,12 +20,9 @@ from .adapters import ADAPTERS
 from .db import Database
 from .discovery import discover
 from .settings import PROFILES, Settings
-<<<<<<< HEAD
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
 from .stats import routes as stats_routes
-=======
->>>>>>> origin/main
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 

@@ -1,5 +1,6 @@
 // Notifications page: get a message on your phone when a print is done or fails.
 import { registerPage } from "../router.js";
+import { registerSetupStep } from "../setup.js";
 import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, icon, pageHead } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
@@ -181,3 +182,41 @@ function channelForm(kind, ch = null) {
     load();
   };
 }
+
+// ---------------------------------------------------------------- setup wizard step
+registerSetupStep({
+  id: "notify", order: 60,
+  title: "Vil du have besked på telefonen?",
+  lead: "Når et print er færdigt eller fejler, får du en besked. Det tager et minut med den gratis app ntfy.",
+  render(el, d) {
+    d.ntfyTopic = d.ntfyTopic || randomTopic();
+    const steps = SERVICES.ntfy.steps({ topic: d.ntfyTopic });
+    el.innerHTML = `<div class="choices" style="margin-bottom:1.2rem">
+        <button class="choice" data-n="1" aria-pressed="${d.ntfy === true}"><span class="check">${icon("check")}</span><span class="choice-icon">${icon("bell")}</span>
+          <strong>${t("Ja, send beskeder til min telefon")}</strong><p>${t("Gratis, ingen konto.")}</p></button>
+        <button class="choice" data-n="0" aria-pressed="${d.ntfy === false}"><span class="check">${icon("check")}</span><span class="choice-icon">${icon("x")}</span>
+          <strong>${t("Ikke nu")}</strong><p>${t("Du kan slå det til under Beskeder.")}</p></button></div>
+      <div class="card pad-lg" id="wz-ntfy" ${d.ntfy ? "" : "hidden"}><ol class="steps">${steps.slice(0, 2).map((x) => `<li>${x}</li>`).join("")}
+        <li>${t("Tryk på knappen her. Der skulle komme en besked med det samme.")}</li></ol>
+        <button class="btn primary" id="wz-test">${icon("bell")}${t("Send testbesked")}</button> <span class="hint" id="wz-res"></span></div>`;
+    el.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => {
+      d.ntfy = b.dataset.n === "1";
+      el.querySelectorAll("[data-n]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      el.querySelector("#wz-ntfy").hidden = !d.ntfy;
+    });
+    const ensure = async () => {
+      if (d.ntfyChannel) return d.ntfyChannel;
+      const ch = await api("/api/notify/channels", { method: "POST", body: { kind: "ntfy", name: t("Min telefon"), config: { topic: d.ntfyTopic } } });
+      d.ntfyChannel = ch.id;
+      await api("/api/notify/settings", { method: "PUT", body: { app_url: location.origin } }).catch(() => {});
+      return ch.id;
+    };
+    el.querySelector("#wz-test").onclick = async () => {
+      const id = await act(ensure);
+      if (!id) return;
+      const ok = await act(() => api(`/api/notify/channels/${id}/test`, { method: "POST" }), t("Testbesked sendt"));
+      el.querySelector("#wz-res").textContent = ok ? t("Sendt. Kom den frem på telefonen?") : "";
+    };
+    return { canSkip: true, save: async () => { if (d.ntfy) await ensure(); } };
+  },
+});

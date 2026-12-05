@@ -1,5 +1,6 @@
 // Filament page: what to bring to the printers, drying, shopping list, stock per colour and every spool.
 import { registerPage } from "../router.js";
+import { registerSetupStep } from "../setup.js";
 import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, fmtDur, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { onMessage } from "../store.js";
@@ -35,7 +36,7 @@ const isHere = () => location.hash.startsWith("#/filament");
 
 // ---------------------------------------------------------------- entry
 registerPage({
-  id: "filament", title: "Filament", icon: "spool", order: 40, module: "filament",
+  id: "filament", title: "Filament", icon: "spool", order: 60, module: "filament",
   match: /^filament(?:\/(.*))?$/,
   render(main, [sub = ""]) {
     render(main, sub);
@@ -472,3 +473,34 @@ function spoolForm(spool = null, preset = {}) {
     if (r) { closeModal(); await load(); }
   };
 }
+
+// ---------------------------------------------------------------- setup wizard step
+registerSetupStep({
+  id: "filament", order: 40,
+  when: (d) => d.modules.filament,
+  title: "Hvad koster dit filament?",
+  lead: "Så kan PrintFarm fortælle dig, hvad hvert print koster. Bare et cirka-tal, du kan ændre det når som helst.",
+  render(el) {
+    el.innerHTML = `<div class="spinner"></div>`;
+    let s = null;
+    api("/api/filament/settings").then((r) => {
+      s = r;
+      el.innerHTML = `<div class="card pad-lg form" style="max-width:560px">
+        <div class="field"><label for="wz-ppk">${t("Pris pr. kg filament")} (${esc(s.currency)})</label>
+          <input id="wz-ppk" type="number" min="0" step="1" value="${s.default_price_per_kg}">
+          <span class="hint">${t("En rulle PLA på 1 kg koster typisk 150-200 kr.")}</span></div>
+        <div class="field"><label for="wz-kwh">${t("Strømpris pr. kWh")} (${esc(s.currency)})</label>
+          <input id="wz-kwh" type="number" min="0" step="0.1" value="${s.kwh_price}">
+          <span class="hint">${t("Står på din elregning. Typisk 2-3 kr i Danmark.")}</span></div></div>
+        <p class="hint" style="margin-top:1rem">${t("Dine ruller kan du skrive ind bagefter under Filament.")}</p>`;
+    }).catch(() => { el.innerHTML = ""; });
+    return {
+      canSkip: true,
+      save: async () => {
+        if (!s) return;
+        await api("/api/filament/settings", { method: "PUT", body: {
+          default_price_per_kg: +$("#wz-ppk").value || 0, kwh_price: +$("#wz-kwh").value || 0 } });
+      },
+    };
+  },
+});
