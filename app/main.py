@@ -18,6 +18,9 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .adapters import ADAPTERS
 from .db import Database
+from .filament import routes as filament_routes
+from .notify import routes as notify_routes
+from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 
@@ -167,6 +170,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.get("/api/info")
     def info():
         return {"version": __version__, "printer_types": list(ADAPTERS)}
+
+    # ---- feature modules -------------------------------------------
+    app.include_router(filament_routes.create_router(app, db, manager))
+    app.include_router(stats_routes.create_router(app, db, manager))
+    app.include_router(notify_routes.create_router(app, db, manager))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")
