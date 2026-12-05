@@ -1,4 +1,5 @@
 // Cameras: a page with every printer camera, a strip on the dashboard and live view in the printer window.
+import "../lang/da/camera.js";
 import { registerPage } from "../router.js";
 import { $, $$, act, api, deferWhileTouching, emptyState, esc, icon, pageHead } from "../ui.js";
 import { t } from "../i18n.js";
@@ -40,23 +41,23 @@ function page(main) {
       layout = key;
       views.forEach((v) => v.destroy());
       views.clear();
-      main.innerHTML = pageHead(t("Kameraer"),
-        withCam.length ? (withCam.length === 1 ? t("1 kamera") : t("{n} kameraer", { n: withCam.length })) + (live ? ` · ${t("live")}` : ` · ${t("nyt billede hvert 2. sekund")}`) : "",
-        withCam.length ? `<div class="segmented" role="group" aria-label="${t("Visning")}">
-          ${[["auto", t("Auto")], ["live", t("Live")], ["stills", t("Billeder")]].map(([k, l]) => `<button data-mode="${k}" aria-pressed="${mode() === k}">${l}</button>`).join("")}</div>
-          <label class="chip cam-dash-toggle"><input type="checkbox" id="on-dash" ${cams.dashboard ? "checked" : ""}> ${t("Vis på oversigten")}</label>` : "") +
+      main.innerHTML = pageHead(t("Cameras"),
+        withCam.length ? (withCam.length === 1 ? t("1 camera") : t("{n} cameras", { n: withCam.length })) + (live ? ` · ${t("live")}` : ` · ${t("new picture every 2 seconds")}`) : "",
+        withCam.length ? `<div class="segmented" role="group" aria-label="${t("View")}">
+          ${[["auto", t("Auto")], ["live", t("Live")], ["stills", t("Pictures")]].map(([k, l]) => `<button data-mode="${k}" aria-pressed="${mode() === k}">${l}</button>`).join("")}</div>
+          <label class="chip cam-dash-toggle"><input type="checkbox" id="on-dash" ${cams.dashboard ? "checked" : ""}> ${t("Show on the dashboard")}</label>` : "") +
         (withCam.length ? `<div class="cam-grid">${withCam.map((p) => `<article class="card cam-card" data-pid="${p.id}">
             <div class="cam-slot"></div><div class="cap-wrap"></div>
-            <div class="cam-card-tools"><button class="btn sm ghost" data-set="${p.id}">${icon("settings")}${t("Indstil")}</button>
+            <div class="cam-card-tools"><button class="btn sm ghost" data-set="${p.id}">${icon("settings")}${t("Set up")}</button>
               <button class="btn sm ghost" data-printer="${p.id}">${icon("printer")}${t("Printer")}</button></div></article>`).join("")}</div>`
-          : `<div class="panel">${emptyState({ art: "camera", title: list.length ? t("Ingen kameraer fundet") : t("Ingen printere endnu"),
-            text: list.length ? t("Bambu Lab-printere har et indbygget kamera. Klipper og OctoPrint viser det webcam, du har sat op der. Du kan også skrive adressen på et andet kamera.")
-              : t("Tilføj en printer, så finder vi dens kamera automatisk."),
-            actions: list.length ? `<button class="btn primary" data-set="${list[0].id}">${icon("camera")}${t("Opsæt kamera")}</button>` : `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>` })}</div>`) +
-        (without.length && withCam.length ? `<div class="section-head" style="margin-top:1.6rem"><h2>${t("Uden kamera")}</h2><span class="meta">${without.length}</span></div>
+          : `<div class="panel">${emptyState({ art: "camera", title: list.length ? t("No cameras found") : t("No printers yet"),
+            text: list.length ? t("Bambu Lab, Elegoo and Creality printers have a built-in camera. Klipper and OctoPrint show the webcam you set up there. You can also type the address of another camera.")
+              : t("Add a printer and we find its camera by ourselves."),
+            actions: list.length ? `<button class="btn primary" data-set="${list[0].id}">${icon("camera")}${t("Set up camera")}</button>` : `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` })}</div>`) +
+        (without.length && withCam.length ? `<div class="section-head" style="margin-top:1.6rem"><h2>${t("Without camera")}</h2><span class="meta">${without.length}</span></div>
           <div class="panel todo">${without.map((p) => `<div class="todo-item"><span class="ti">${icon("camera")}</span>
-            <div class="txt"><strong>${esc(p.name)}</strong><span>${camOf(p.id)?.reason || t("Intet kamera fundet.")}</span></div>
-            <button class="btn" data-set="${p.id}">${t("Opsæt")}</button></div>`).join("")}</div>` : "");
+            <div class="txt"><strong>${esc(p.name)}</strong><span>${camOf(p.id)?.reason || t("No camera found.")}</span></div>
+            <button class="btn" data-set="${p.id}">${t("Set up")}</button></div>`).join("")}</div>` : "");
       withCam.forEach((p) => {
         const card = $(`[data-pid="${p.id}"]`, main);
         const v = new CamView(p.id, { live, interval: 2000, onOpen: () => openCamFull(p.id) });
@@ -68,7 +69,7 @@ function page(main) {
       const dash = $("#on-dash", main);
       if (dash) dash.onchange = async () => {
         const r = await act(() => api("/api/camera", { method: "PUT", body: { dashboard: dash.checked } }),
-          dash.checked ? t("Kameraer vises på oversigten") : t("Kameraer skjules på oversigten"));
+          dash.checked ? t("Cameras are shown on the dashboard") : t("Cameras are hidden on the dashboard"));
         if (r) cams.dashboard = r.dashboard;
       };
       $$("[data-set]", main).forEach((b) => b.onclick = () => openCamSettings(+b.dataset.set, () => { layout = ""; draw(); }));
@@ -113,8 +114,8 @@ registerDashboardSection({
       if (key !== layout) {
         layout = key;
         views.forEach((v) => v.destroy()); views.clear();
-        el.innerHTML = `<div class="section-head"><h2>${icon("camera")} ${t("Kameraer")}</h2><span class="meta">${pick.length}</span><span class="spacer"></span>
-            <a class="btn sm ghost" href="#/cameras">${t("Alle kameraer")}${icon("chevron")}</a></div>
+        el.innerHTML = `<div class="section-head"><h2>${icon("camera")} ${t("Cameras")}</h2><span class="meta">${pick.length}</span><span class="spacer"></span>
+            <a class="btn sm ghost" href="#/cameras">${t("All cameras")}${icon("chevron")}</a></div>
           <div class="cam-strip ${pick.length === 1 ? "one" : ""}">${pick.map((p) => `<div class="cam-mini" data-pid="${p.id}"><div class="cam-slot"></div><div class="cap-wrap"></div></div>`).join("")}</div>`;
         pick.forEach((p) => {
           const v = new CamView(p.id, { live, interval: 4000, tools: false, onOpen: () => openCamFull(p.id) });
@@ -146,7 +147,7 @@ registerPrinterSection({
     if (!cams.loaded) { loadCams(); return ""; }
     if (!camOf(p.id)?.available) return "";
     return `<div class="dsec cam-sec"><div class="row" style="justify-content:space-between;margin-bottom:.6rem">
-      <h3 style="margin:0">${t("Kamera")}</h3><button class="btn sm ghost" data-camset="${p.id}">${icon("settings")}${t("Indstil")}</button></div>
+      <h3 style="margin:0">${t("Camera")}</h3><button class="btn sm ghost" data-camset="${p.id}">${icon("settings")}${t("Set up")}</button></div>
       <div data-cam-slot></div></div>`;
   },
   bind(el, p) {
@@ -172,9 +173,9 @@ registerPrinterSection({
     const c = camOf(p.id);
     if (!c || c.available) return "";
     const off = c.settings.mode === "off";
-    return `<div class="dsec"><h3>${t("Kamera")}</h3><div class="row" style="justify-content:space-between;gap:.8rem;align-items:flex-start">
-      <span class="muted cam-reason" style="font-size:.92rem">${off ? t("Slået fra for denne printer.") : c.reason}</span>
-      <button class="btn sm" data-camset="${p.id}">${icon("camera")}${off ? t("Slå til") : t("Opsæt")}</button></div></div>`;
+    return `<div class="dsec"><h3>${t("Camera")}</h3><div class="row" style="justify-content:space-between;gap:.8rem;align-items:flex-start">
+      <span class="muted cam-reason" style="font-size:.92rem">${off ? t("Turned off for this printer.") : c.reason}</span>
+      <button class="btn sm" data-camset="${p.id}">${icon("camera")}${off ? t("Turn on") : t("Set up")}</button></div></div>`;
   },
 });
 

@@ -36,7 +36,7 @@ class Camera:
     """What we know about one printer's camera. ``source`` is None when there is none to show."""
     available: bool
     kind: str = ""          # bambu-jpeg | rtsp | mjpeg | snapshot | demo
-    label: str = ""         # Danish, e.g. "Bambu-kamera"
+    label: str = ""         # shown to the user, e.g. tr("Bambu camera")
     reason: str = ""        # Danish: why there is no picture and what to do
     rotate: int = 0
     flip_h: bool = False
@@ -52,7 +52,6 @@ class Camera:
 
 
 add_translations("da", {
-    "The printer is not connected yet. Try again in a moment.": "Printeren er ikke forbundet endnu. Prøv igen om lidt.",
     "This printer shows its camera on its own page (WebRTC), which cannot be shown here. "
     "<a href=\"{url}\" target=\"_blank\" rel=\"noopener\">Open the camera</a>":
         "Denne printer viser sit kamera på sin egen side (WebRTC), som ikke kan vises her. "
@@ -159,22 +158,22 @@ def bambu_camera(cfg: dict, model: str, state_extra: dict, connected: bool = Tru
     """
     host, code = (cfg.get("host") or "").strip(), (cfg.get("access_code") or "").strip()
     if not (host and code):
-        return Camera(False, reason="Printeren mangler IP-adresse eller Access Code.")
+        return Camera(False, reason=tr("The printer has no IP address or Access Code."))
     rtsp = str(state_extra.get("rtsp_url") or "")
     jpeg_model = bool(JPEG_MODELS.search(model or ""))
     rtsp_model = bool(RTSP_MODELS.search(model or ""))
     if rtsp.startswith("rtsp") and not jpeg_model:
         if not ffmpeg_path():
-            return Camera(False, "rtsp", "Bambu-kamera",
-                          "Denne printer sender video, som kræver programmet ffmpeg på computeren. "
-                          "Installer det (fx sudo apt install ffmpeg) og prøv igen.")
-        return Camera(True, "rtsp", "Bambu-kamera", source=FfmpegSource(f"rtsps://bblp:{code}@{host}:322/streaming/live/1"))
+            return Camera(False, "rtsp", tr("Bambu camera"),
+                          tr("This printer sends video that needs the program ffmpeg on this computer. "
+                             "Install it (e.g. sudo apt install ffmpeg) and try again."))
+        return Camera(True, "rtsp", tr("Bambu camera"), source=FfmpegSource(f"rtsps://bblp:{code}@{host}:322/streaming/live/1"))
     if jpeg_model or (not rtsp and not rtsp_model):
-        return Camera(True, "bambu-jpeg", "Bambu-kamera", source=BambuJpegSource(host, code))
+        return Camera(True, "bambu-jpeg", tr("Bambu camera"), source=BambuJpegSource(host, code))
     if not rtsp and not connected:
-        return Camera(False, reason="Printeren er ikke forbundet endnu. Prøv igen om lidt.")
-    return Camera(False, "rtsp", "Bambu-kamera",
-                  "Slå <b>LAN Mode Liveview</b> til på printerens skærm (Indstillinger → Netværk), så kan kameraet ses her.")
+        return Camera(False, reason=tr("The printer is not connected yet. Try again in a moment."))
+    return Camera(False, "rtsp", tr("Bambu camera"),
+                  tr("Turn on <b>LAN Mode Liveview</b> on the printer's screen (Settings → Network), then the camera can be seen here."))
 
 
 class CameraService:
@@ -245,7 +244,7 @@ class CameraService:
                 cam = await self._detect(pid, row, s)
             except Exception as e:  # noqa: BLE001
                 log.exception("camera detection failed for %s", pid)
-                cam = Camera(False, reason=f"Kunne ikke finde kameraet: {e}")
+                cam = Camera(False, reason=tr("Could not find the camera: {e}", e=e))
             # the user's own picture settings win over what the printer reports
             if s["rotate"] or s["flip_h"] or s["flip_v"] or s["mode"] == "url":
                 cam.rotate, cam.flip_h, cam.flip_v = int(s["rotate"]) % 360, bool(s["flip_h"]), bool(s["flip_v"])
@@ -260,19 +259,19 @@ class CameraService:
 
     async def _detect(self, pid: int, row: dict, s: dict) -> Camera:
         if s["mode"] == "off":
-            return Camera(False, reason="Kameraet er slået fra for denne printer.")
+            return Camera(False, reason=tr("The camera is turned off for this printer."))
         if s["mode"] == "url":
             if not s["url"].strip():
-                return Camera(False, reason="Skriv kameraets adresse under Kameraindstillinger.")
+                return Camera(False, reason=tr("Type the camera's address under Camera settings."))
             src, kind = source_for_url(s["url"])
-            return Camera(True, kind, "Kamera", source=src)
+            return Camera(True, kind, tr("Camera"), source=src)
         if not row["enabled"]:
-            return Camera(False, reason="Printeren er slået fra.")
+            return Camera(False, reason=tr("The printer is turned off."))
         kind, cfg = row["kind"], row["config"]
         rt = self.manager.printers.get(pid)
         if kind == "simulator":
             if cfg.get("camera") is False:
-                return Camera(False, reason="Demo-printeren har intet kamera.")
+                return Camera(False, reason=tr("The demo printer has no camera."))
             def state():
                 rt = self.manager.printers.get(pid)
                 if not rt:
@@ -282,7 +281,7 @@ class CameraService:
                     left = bool(rt.row.get("plate_clear_pending"))
                     return (100 if status == "finished" else st.progress or 30) if left else 0, False
                 return (st.progress or 0) if status != "idle" else 0, status in ("printing", "preparing")
-            return Camera(True, "demo", "Demo-kamera", source=DemoSource(state))
+            return Camera(True, "demo", tr("Demo camera"), source=DemoSource(state))
         if kind == "bambu":
             st = rt.state if rt else None
             connected = bool(st and st.status.value != "offline")
@@ -291,7 +290,7 @@ class CameraService:
             r = await rt.adapter.request("GET", "/server/webcams/list")
             cam = moonraker_webcam((r.json().get("result") or {}).get("webcams") or [])
             if not cam:
-                return Camera(False, reason="Klipper har intet webcam sat op. Tilføj et i Mainsail/Fluidd under Indstillinger → Webcams, eller skriv kameraets adresse her.")
+                return Camera(False, reason=tr("Klipper has no webcam set up. Add one in Mainsail/Fluidd under Settings → Webcams, or type the camera's address here."))
             root = web_root(cfg.get("host", ""))
             service = (cam.get("service") or "mjpegstreamer").lower()
             stream = cam.get("stream_url") or ""
@@ -303,14 +302,14 @@ class CameraService:
                 src = HttpSource(urljoin(root + "/", snap), snapshot_interval=0.5)
                 kind_ = "snapshot"
             else:
-                return Camera(False, reason="Kameraets type understøttes ikke. Skriv adressen til et MJPEG- eller stillbillede her.")
+                return Camera(False, reason=tr("This camera type is not supported. Type the address of an MJPEG stream or still image here."))
             return Camera(True, kind_, cam.get("name") or "Webcam", rotate=int(cam.get("rotation") or 0) % 360,
                           flip_h=bool(cam.get("flip_horizontal")), flip_v=bool(cam.get("flip_vertical")), source=src)
         if kind == "octoprint" and rt:
             r = await rt.adapter.request("GET", "/api/settings")
             wc = octoprint_webcam(r.json())
             if not wc:
-                return Camera(False, reason="OctoPrint har intet webcam slået til. Slå det til i OctoPrint, eller skriv kameraets adresse her.")
+                return Camera(False, reason=tr("OctoPrint has no webcam turned on. Turn it on in OctoPrint, or type the camera's address here."))
             root = rt.adapter.url
             headers = rt.adapter.headers()
             if wc["stream"]:
@@ -318,11 +317,11 @@ class CameraService:
             else:
                 src, kind_ = HttpSource(urljoin(root + "/", wc["snapshot"]), snapshot_interval=0.5), "snapshot"
             src.headers = headers if urlsplit(src.url).netloc == urlsplit(root).netloc else {}
-            return Camera(True, kind_, "OctoPrint-webcam", rotate=270 if wc["rotate90"] else 0,
+            return Camera(True, kind_, tr("OctoPrint webcam"), rotate=270 if wc["rotate90"] else 0,
                           flip_h=wc["flip_h"], flip_v=wc["flip_v"], source=src)
         if rt and type(rt.adapter).camera is not PrinterAdapter.camera:
             return await adapter_camera(rt.adapter)
-        return Camera(False, reason="Printeren er ikke forbundet endnu. Prøv igen om lidt.")
+        return Camera(False, reason=tr("The printer is not connected yet. Try again in a moment."))
 
     def hub(self, pid: int, cam: Camera) -> CameraHub:
         hub = self.hubs.get(pid)

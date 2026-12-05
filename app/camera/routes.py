@@ -8,12 +8,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..i18n import tr
 from ..settings import Module, register_module
+from . import da  # noqa: F401  (Danish texts)
 from .service import CameraService, source_for_url
 from .sources import CameraError
 from .hub import CameraHub
 
-register_module(Module("camera", "Kameraer", "Se live billeder fra printernes kameraer, også på telefonen.",
+register_module(Module("camera", "Cameras", "See live pictures from the printers' cameras, also on your phone.",
                        ("hobby", "business", "farm"), ready=True, order=25, icon="camera"))
 
 BOUNDARY = "pfframe"
@@ -45,7 +47,7 @@ def create_router(app, db, manager) -> APIRouter:
     async def cam_or_404(pid: int, refresh: bool = False):
         cam = await svc.camera(pid, refresh)
         if cam is None:
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         return cam
 
     def public(pid, cam):
@@ -85,7 +87,7 @@ def create_router(app, db, manager) -> APIRouter:
             return {"ok": False, "message": str(e)}
         finally:
             await hub.close()
-        return {"ok": True, "kind": kind, "bytes": len(frame.data), "message": "Kameraet virker."}
+        return {"ok": True, "kind": kind, "bytes": len(frame.data), "message": tr("The camera works.")}
 
     @r.get("/{pid}")
     async def get_camera(pid: int, refresh: bool = False):
@@ -94,10 +96,10 @@ def create_router(app, db, manager) -> APIRouter:
     @r.put("/{pid}")
     async def put_camera(pid: int, body: CameraIn):
         if not db.get_printer(pid):
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         values = body.model_dump(exclude_none=True)
         if "rotate" in values and values["rotate"] not in (0, 90, 180, 270):
-            raise HTTPException(400, "Drejning skal være 0, 90, 180 eller 270 grader")
+            raise HTTPException(400, tr("Rotation must be 0, 90, 180 or 270 degrees"))
         if values.get("mode") == "url" or (values.get("url") and svc.printer_settings(pid)["mode"] == "url"):
             url = values.get("url", svc.printer_settings(pid)["url"]).strip()
             if url:

@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import AsyncIterator, Callable
 
+from ..i18n import tr
 from .sources import CameraError
 
 log = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ class CameraHub:
                 self.error = str(e)
             except Exception as e:  # noqa: BLE001
                 log.exception("camera failed")
-                self.error = f"Kamerafejl: {e}"
+                self.error = tr("Camera error: {e}", e=e)
             finally:
                 with contextlib.suppress(Exception):
                     await gen.aclose()
@@ -99,7 +100,7 @@ class CameraHub:
             while True:
                 frame = await q.get()
                 if frame is None:
-                    raise CameraError(self.error or "Kameraet svarer ikke.")
+                    raise CameraError(self.error or tr("The camera does not answer."))
                 yield frame
         finally:
             self.viewers.discard(q)
@@ -121,10 +122,10 @@ class CameraHub:
                 return self.latest
             if self.error:
                 raise CameraError(self.error)
-        raise CameraError(self.error or "Kameraet sendte ikke et billede i tide.")
+        raise CameraError(self.error or tr("The camera did not send a picture in time."))
 
     async def close(self):
-        self.error = self.error or "Kameraet blev genstartet."
+        self.error = self.error or tr("The camera was restarted.")
         for q in list(self.viewers):  # wake viewers so their streams end
             with contextlib.suppress(asyncio.QueueEmpty):
                 q.get_nowait()
