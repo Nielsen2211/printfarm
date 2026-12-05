@@ -68,6 +68,14 @@ tests/               pytest; API tests drive simulated printers end to end
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
+## Feature modules
+
+- `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
+- `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
+- `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
+- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
+
 ## Business module (`app/business/`, optional)
 
 Module id `business` (`ready=True` set in `business/routes.py`); on by default for the business/farm profiles. Its own settings are the JSON value of settings key `business`. `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`; printer/queue events are ignored while the module is off.
