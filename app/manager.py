@@ -5,7 +5,8 @@ Other features (queue, filament, business) should hook in through ``events``:
     manager.events.subscribe(handler)   # handler(event: str, printer_id: int, data: dict)
 
 Events: ``state_changed``, ``job_started``, ``job_finished`` (data: outcome, job_id),
-``plate_cleared``, ``printer_added``, ``printer_removed``.
+``plate_cleared``, ``printer_added``, ``printer_removed``, ``print_sent`` (data: path, filename, options;
+sent right after a file was handed to a printer, the file is deleted when handlers return).
 Handlers run on the event loop; they may be plain functions or coroutines.
 """
 from __future__ import annotations
@@ -294,3 +295,5 @@ class PrinterManager:
         if ext not in rt.adapter.accepts:
             raise AdapterError(f"Printeren tager ikke {ext}-filer (kun {', '.join(rt.adapter.accepts)})")
         await rt.adapter.start_print(path, filename, options or {})
+        # The file still exists here: handlers that want to read it (filament use, print time) must do so now.
+        self.events.emit("print_sent", pid, {"path": str(path), "filename": filename, "options": options or {}})
