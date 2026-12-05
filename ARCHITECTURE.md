@@ -57,7 +57,6 @@ tests/               pytest; API tests drive simulated printers end to end
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
 10. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
-<<<<<<< HEAD
 
 ## Feature modules
 
@@ -65,9 +64,19 @@ tests/               pytest; API tests drive simulated printers end to end
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
 - `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
-- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`). Pages that need live data listen for `window` event `pf:ws` (every WebSocket message).
-=======
->>>>>>> origin/main
+- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
+
+## Business module (`app/business/`, optional)
+
+Module id `business` (`ready=True` set in `business/routes.py`); on by default for the business/farm profiles. Its own settings are the JSON value of settings key `business`. `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`; printer/queue events are ignored while the module is off.
+
+- **Products**: units per plate, plate time, filament, price, packed size/weight (for box math), `file_match` (normalized print-job name) and optional `file_id` (queue library).
+- **Production runs** (e.g. 470/500): counted from `queue_item_finished` events tagged `business_run:<id>` when the run was sent to the queue, otherwise from core `job_finished` by matching the job name to `file_match`, or registered by hand. Good units go on stock.
+- **Stock** is a ledger (`business_stock_moves`); on hand = sum. Open orders reserve stock oldest/earliest-due first; an order is `waiting` or `ready` from that allocation.
+- **Orders**: open → packed (stock moves out, packages recorded) → shipped. "Produce missing" creates runs rounded up to whole plates.
+- **Box math** (`packing.py`, pure): exact grid count for one product per box, 80 % volume rule for mixed boxes, weight limits, cheapest box that fits.
+- **UI**: `static/pages/business.js` (one sidebar entry with tabs: overview, products, runs, stock, orders, shipping; a setup-wizard step for the sender address) + `static/business.css`. Labels (100×150 mm, Code 128 barcode) and packing slips are a bare page under `#/business/print/...`. Live redraws on `business.update`.
+- Uses the queue only through `app.state.queue` (`add_item`, `cancel_by_tag`, `items(tag=)`) and `app.state.library` (`get`), and works without them.
 
 ## Adding a printer brand
 

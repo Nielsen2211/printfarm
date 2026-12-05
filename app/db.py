@@ -33,7 +33,109 @@ MIGRATIONS: list[str] = [
     CREATE INDEX print_jobs_printer ON print_jobs(printer_id, started_at);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
-    # 2: filament stock, filament use per print, print notes, phone notifications
+    # business module (app/business): products, production runs, stock ledger, orders, boxes, packages
+    """
+    CREATE TABLE IF NOT EXISTS business_products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sku TEXT NOT NULL DEFAULT '',
+        file_id INTEGER,                      -- file in the queue's library, if any
+        file_match TEXT NOT NULL DEFAULT '',  -- print job name that counts as this product
+        units_per_plate INTEGER NOT NULL DEFAULT 1,
+        plate_minutes REAL NOT NULL DEFAULT 0,
+        filament_g REAL NOT NULL DEFAULT 0,   -- per plate
+        price REAL NOT NULL DEFAULT 0,        -- sales price per unit
+        unit_cost REAL,                       -- NULL: computed from filament
+        weight_g REAL NOT NULL DEFAULT 0,     -- one unit, ready to pack
+        length_mm REAL NOT NULL DEFAULT 0,
+        width_mm REAL NOT NULL DEFAULT 0,
+        height_mm REAL NOT NULL DEFAULT 0,
+        min_stock INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS business_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        number TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT '',
+        customer TEXT NOT NULL DEFAULT '',
+        company TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        zip TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'Danmark',
+        email TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',  -- open | packed | shipped | cancelled
+        due_date TEXT,
+        carrier TEXT NOT NULL DEFAULT '',
+        tracking TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        packed_at REAL,
+        shipped_at REAL
+    );
+    CREATE TABLE IF NOT EXISTS business_order_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL REFERENCES business_orders(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES business_products(id),
+        qty INTEGER NOT NULL,
+        unit_price REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS business_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL REFERENCES business_products(id),
+        order_id INTEGER REFERENCES business_orders(id) ON DELETE SET NULL,
+        target INTEGER NOT NULL,
+        good INTEGER NOT NULL DEFAULT 0,
+        scrap INTEGER NOT NULL DEFAULT 0,
+        plates_ok INTEGER NOT NULL DEFAULT 0,
+        plates_failed INTEGER NOT NULL DEFAULT 0,
+        printers INTEGER NOT NULL DEFAULT 1,  -- printers planned in parallel, for the estimate
+        status TEXT NOT NULL DEFAULT 'active', -- planned | active | paused | done | cancelled
+        queued INTEGER NOT NULL DEFAULT 0,     -- plates were sent to the print queue
+        due_date TEXT,
+        note TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        started_at REAL,
+        completed_at REAL
+    );
+    CREATE TABLE IF NOT EXISTS business_stock_moves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL REFERENCES business_products(id) ON DELETE CASCADE,
+        qty INTEGER NOT NULL,
+        reason TEXT NOT NULL,  -- produced | adjust | packed | unpacked | scrap
+        run_id INTEGER REFERENCES business_runs(id) ON DELETE SET NULL,
+        order_id INTEGER REFERENCES business_orders(id) ON DELETE SET NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS business_stock_moves_product ON business_stock_moves(product_id);
+    CREATE TABLE IF NOT EXISTS business_boxes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        length_mm REAL NOT NULL,
+        width_mm REAL NOT NULL,
+        height_mm REAL NOT NULL,
+        max_weight_g REAL NOT NULL DEFAULT 20000,
+        box_weight_g REAL NOT NULL DEFAULT 0,
+        cost REAL NOT NULL DEFAULT 0,
+        stock INTEGER,                         -- NULL: not tracked
+        archived INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS business_packages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL REFERENCES business_orders(id) ON DELETE CASCADE,
+        box_id INTEGER REFERENCES business_boxes(id) ON DELETE SET NULL,
+        box_name TEXT NOT NULL DEFAULT '',
+        contents TEXT NOT NULL DEFAULT '[]',  -- JSON [{product_id, qty}]
+        weight_g REAL NOT NULL DEFAULT 0,
+        tracking TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    );
+    """,
+    # 3: filament stock, filament use per print, print notes, phone notifications
     """
     CREATE TABLE filament_spools (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
