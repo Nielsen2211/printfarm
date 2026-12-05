@@ -14,6 +14,7 @@ TICK_S = 1.0
 class SimulatorAdapter(PrinterAdapter):
     kind = "simulator"
     accepts = (".3mf", ".gcode")
+    capabilities = PrinterAdapter.capabilities | {"gcode"}
 
     def __init__(self, config, on_update):
         super().__init__(config, on_update)
@@ -21,6 +22,7 @@ class SimulatorAdapter(PrinterAdapter):
         self.speed = float(config.get("speed", 60))
         self.fail_rate = float(config.get("fail_rate", 0))
         self._task: asyncio.Task | None = None
+        self.gcode_sent: list[str] = []
         self._job: dict | None = None
         initial = config.get("initial")
         self.state = PrinterState(status=Status.IDLE, nozzle_temp=24, bed_temp=24, nozzle_target=0, bed_target=0)
@@ -103,6 +105,11 @@ class SimulatorAdapter(PrinterAdapter):
         self.state.error = "Stoppet af bruger"
         self._cool()
         self.emit(PrinterState(**{**self.state.__dict__}))
+
+    async def send_gcode(self, script: str):
+        if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
+            raise AdapterError("Printeren er optaget")
+        self.gcode_sent.append(script)
 
     async def start_print(self, path: Path, filename: str, options: dict):
         if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):

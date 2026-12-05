@@ -43,6 +43,7 @@ def parse(job: dict, printer: dict | None) -> PrinterState:
 class OctoPrintAdapter(PollingAdapter):
     kind = "octoprint"
     accepts = (".gcode",)
+    capabilities = PollingAdapter.capabilities | {"gcode"}
     secret_keys = ("api_key",)
 
     def headers(self):
@@ -68,6 +69,10 @@ class OctoPrintAdapter(PollingAdapter):
 
     async def cancel(self):
         await self.request("POST", "/api/job", json={"command": "cancel"})
+
+    async def send_gcode(self, script):
+        lines = [x.strip() for x in script.splitlines() if x.strip() and not x.strip().startswith(";")]
+        await self.request("POST", "/api/printer/command", json={"commands": lines})
 
     async def describe(self):
         try:

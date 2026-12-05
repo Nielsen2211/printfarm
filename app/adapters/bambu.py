@@ -155,6 +155,7 @@ def _insecure_context() -> ssl.SSLContext:
 class BambuAdapter(PrinterAdapter):
     kind = "bambu"
     accepts = (".3mf", ".gcode")
+    capabilities = PrinterAdapter.capabilities | {"gcode"}
     secret_keys = ("access_code",)
 
     def __init__(self, config, on_update):
@@ -249,6 +250,9 @@ class BambuAdapter(PrinterAdapter):
 
     async def cancel(self):
         self._publish({"print": {"command": "stop"}})
+
+    async def send_gcode(self, script: str):
+        self._publish({"print": {"command": "gcode_line", "param": script.strip() + "\n"}})
 
     async def start_print(self, path: Path, filename: str, options: dict):
         if not self._client or not self._client.is_connected():
