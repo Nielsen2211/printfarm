@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .adapters import ADAPTERS
+from .business.routes import register as register_business
 from .db import Database
 from .manager import MASK, PrinterManager
 from .models import AdapterError
@@ -59,6 +60,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
     app.state.db = db
     app.state.manager = manager
+    register_business(app, db, manager)
 
     def fail(e: Exception, code=409):
         raise HTTPException(code, str(e))
