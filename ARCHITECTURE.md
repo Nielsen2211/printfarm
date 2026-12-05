@@ -34,7 +34,8 @@ tests/               pytest; API tests drive simulated printers end to end
    ```python
    manager.events.subscribe(handler)  # handler(event, printer_id, data); may be async
    ```
-   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`.
+   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
+   Feature events on the same bus: `filament_low` {spool_id,label,remaining_g,slot_label}, `drying_done` {spool_id,label} (printer_id 0).
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
 4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with a Danish `detail` message (shown to the user as-is). Raise `AdapterError` for printer problems.
@@ -42,6 +43,14 @@ tests/               pytest; API tests drive simulated printers end to end
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Optional features**: business features (orders, shipping, ...) must be switchable off in settings so a hobbyist sees a simple app. Use the `settings` table (key/value).
+
+## Feature modules
+
+- `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
+- `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
+- `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
+- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`). Pages that need live data listen for `window` event `pf:ws` (every WebSocket message).
 
 ## Adding a printer brand
 

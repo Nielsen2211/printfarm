@@ -13,6 +13,10 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Styring**: pause, fortsæt og stop print, og start et nyt print ved at uploade en fil.
 - **Ryd plade**: når et print er færdigt, står printeren som "Ryd plade", indtil du trykker "Ryddet". Så kan der ikke blive startet et nyt print oven i et gammelt.
 - **Historik** over alle print med varighed og resultat.
+- **Filament**: lager pr. farve (forseglet, åben, tørret, i printer), tørring med nedtælling, hvilke ruller du skal hente til printerne, og en indkøbsliste ud fra hvor mange ruller du altid vil have på lager.
+- **Pris pr. print**: forbruget læses fra den slicede fil (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura) eller fra Bambu AMS og trækkes fra rullen. Prisen er filament plus strøm.
+- **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
+- **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
 - **Virker med**: Bambu Lab (LAN), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 

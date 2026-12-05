@@ -1,5 +1,8 @@
 // PrintFarm dashboard. Plain ES modules, no build step.
 import { t, STATUS_LABEL, NEEDS_LABEL, KIND_INFO } from "./i18n.js";
+import * as filamentPage from "./filament.js";
+import * as statsPage from "./stats.js";
+import * as notifyPage from "./notify.js";
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -44,6 +47,7 @@ function connect() {
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
+    window.dispatchEvent(new CustomEvent("pf:ws", {detail: msg}));
     if (msg.type === "snapshot") store.printers = new Map(msg.printers.map((p) => [p.id, p]));
     if (msg.type === "update") {
       msg.printers.forEach((p) => store.printers.set(p.id, p));
@@ -403,6 +407,9 @@ function route() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h.startsWith("printers")) return "printers";
   if (h.startsWith("history")) return "history";
+  if (h.startsWith("filament")) return "filament";
+  if (h.startsWith("stats")) return "stats";
+  if (h.startsWith("notify")) return "notify";
   return "dashboard";
 }
 
@@ -418,6 +425,9 @@ function render() {
     if (m && store.printers.has(+m[1])) openDrawer(+m[1]);
   }
   else if (r === "history") renderHistory();
+  else if (r === "filament") filamentPage.render($("#main"), h.replace(/^filament\/?/, ""));
+  else if (r === "stats") statsPage.render($("#main"));
+  else if (r === "notify") notifyPage.render($("#main"));
   else {
     const m = h.match(/^printers\/(new|\d+)/);
     m ? renderPrinterForm(m[1]) : renderPrinters();
