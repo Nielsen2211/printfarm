@@ -49,6 +49,7 @@ DEFAULTS = {
     "profile": "hobby",
     "farm_name": "",
     "printer_count": 1,
+    "language": "en",       # app-wide language (notifications, new browsers); each browser can pick its own
 }
 
 
