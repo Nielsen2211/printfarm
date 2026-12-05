@@ -23,6 +23,7 @@ from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
 from .discovery import NEEDS, DiscoveryCache
+from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
@@ -72,6 +73,27 @@ def safe_filename(name: str) -> str:
     return name[:120]
 
 
+class LanguageMiddleware:
+    """Use the browser's language (X-Lang header, or ?lang= for links) for texts made in this request."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        lang = dict(scope.get("headers") or []).get(b"x-lang", b"").decode() or None
+        if not lang:
+            for part in scope.get("query_string", b"").decode().split("&"):
+                if part.startswith("lang="):
+                    lang = part[5:]
+        token = use_language(lang)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_language(token)
+
+
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("PRINTFARM_DATA", "data"))
     db = Database(data_dir / "printfarm.db")
@@ -99,6 +121,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
+    app.add_middleware(LanguageMiddleware)
+    set_default_language(settings.get("language"))
     app.state.db = db
     app.state.manager = manager
     app.state.settings = settings
@@ -286,6 +310,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.put("/api/settings")
     def put_settings(values: dict):
         settings.update(values)
+        if "language" in values:
+            set_default_language(values["language"])
         manager.broadcast({"type": "settings", "settings": settings.all()})
         return settings.all()
 

@@ -16,6 +16,7 @@ app/
   manager.py         PrinterManager: runs adapters, farm logic (plate clearing, job history), EventBus, live push
   db.py              SQLite + append-only MIGRATIONS list
   main.py            REST API, WebSocket /ws, static files
+  i18n.py            tr(): server-side texts in the request's language
   settings.py        Settings (key/value), profiles hobby/business/farm, MODULES registry
   discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, PrusaLink, OctoPrint), identify(host) for a typed IP, DiscoveryCache
   static/
@@ -27,7 +28,8 @@ app/
     setup.js         first-run wizard + registerSetupStep()
     extensions.js    registerDashboardSection() / registerPrinterSection() / registerPrinterCardNote()
     pages/           one file per page; pages/index.js imports them
-    i18n.js          all texts (Danish), statuses, profiles, printer types
+    i18n.js          t(), language switch, statuses, profiles, printer types
+    lang/da/         Danish dictionaries: core.js + one file per feature
     style.css        design system — see DESIGN.md
 tests/               pytest; API tests drive simulated printers end to end
 ```
@@ -52,22 +54,14 @@ tests/               pytest; API tests drive simulated printers end to end
    Feature events on the same bus: `filament_low` {spool_id,label,remaining_g,slot_label}, `drying_done` {spool_id,label} (printer_id 0).
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
-4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with a Danish `detail` message (shown to the user as-is). Raise `AdapterError` for printer problems.
-5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t()` in Danish. Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
+4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with `detail=tr("English message")` (shown to the user as-is, in their language). Raise `AdapterError` for printer problems.
+5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t("English")` with Danish in `lang/da/<feature>.js` (see Language below). Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
 10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
 11. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
-
-## Feature modules
-
-- `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
-- `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
-- `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
-- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
 ## Feature modules
 
@@ -101,9 +95,63 @@ and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixe
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer.
 
+## Language (English first, Danish second)
+
+English is the main language and the source language. Danish is the second language. Every browser picks its own
+language (Settings → Language, or the first step of the setup wizard); the choice is kept in `localStorage` and the
+page reloads. The app-wide setting `language` (default `en`) is used for phone notifications and as the start value
+for a browser that has never chosen.
+
+**Browser.** Write every user-facing text in English inside `t()`; placeholders in `{curly}` braces:
+
+```js
+import { t } from "../i18n.js";
+t("Clear the plate");  t("{n} printers", { n: 3 });
+```
+
+Put the Danish in a dictionary file for your feature, `app/static/lang/da/<feature>.js`, and register it from the
+feature's entry file as its **first import** (so it is loaded before any of your code runs):
+
+```js
+// app/static/lang/da/system.js
+import { addTranslations } from "../../i18n.js";
+addTranslations("da", {
+  "Back up now": "Tag backup nu",
+  "{n} printers": "{n} printere",
+});
+
+// app/static/pages/system.js
+import "../lang/da/system.js";
+import { registerPage } from "../router.js";
+```
+
+The key is the exact English text, including `<b>` tags and placeholders. A missing entry shows English, never breaks.
+Do not edit other features' dictionaries; core texts live in `lang/da/core.js`. Format numbers and dates with
+`LOCALE` from `i18n.js` (`n.toLocaleString(LOCALE)`, `a.localeCompare(b, LOCALE)`), never a fixed `"da-DK"`.
+Texts that come from the server and are fixed (module names, labels in API data) can be passed through `t()` in
+the browser; put their Danish in your JS dictionary.
+
+**Server.** Texts made on the server (error `detail`s, notification titles and bodies, anything with variables) use
+`tr()` from `app/i18n.py`, in English, and register Danish once at import time:
+
+```python
+from ..i18n import add_translations, tr
+add_translations("da", {
+    "Printer not found": "Printeren findes ikke",
+    "{name} is ready again": "{name} er klar igen",
+})
+raise HTTPException(404, tr("Printer not found"))
+```
+
+Inside a request `tr()` uses the browser's language (`api()` sends an `X-Lang` header; links can add `?lang=da`);
+outside a request (notifications, background tasks) it uses the app-wide `language` setting. Put the dict in your
+feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in English.
+
+**Tone** for both languages: see DESIGN.md (plain words, talk to the user, say what to do next).
+
 ## Conventions
 
 - Python 3.11+, type hints, standard library first. New dependencies only when clearly worth it (must run on a Raspberry Pi).
-- Code and comments in English; everything the user sees in Danish.
+- Code, comments and source texts in English. The UI is English by default with Danish as the second language: see Language.
 - Secrets (access codes, API keys) are listed in the adapter's `secret_keys` and are masked in API responses.
 - Work on a branch per feature and open a pull request to `main`; CI runs the tests.

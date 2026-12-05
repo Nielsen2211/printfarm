@@ -1,6 +1,6 @@
 // Shared UI helpers for every page. Import what you need:
 //   import { api, esc, icon, toast, confirmModal, act, fmtDur, fmtClock, emptyState, pageHead } from "../ui.js";
-import { t } from "./i18n.js";
+import { lang, t } from "./i18n.js";
 
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -11,7 +11,7 @@ export async function api(path, opts = {}) {
   const isForm = opts.body instanceof FormData;
   const res = await fetch(path, {
     ...opts,
-    headers: opts.body && !isForm ? { "Content-Type": "application/json" } : {},
+    headers: { "X-Lang": lang, ...(opts.body && !isForm ? { "Content-Type": "application/json" } : {}) },
     body: opts.body && !isForm ? JSON.stringify(opts.body) : opts.body,
   });
   if (!res.ok) {
