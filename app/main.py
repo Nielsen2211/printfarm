@@ -21,6 +21,7 @@ from .adapters import ADAPTERS
 from .auth import routes as auth_routes
 from .business.routes import register as register_business
 from .camera import routes as camera_routes
+from .printerpics import routes as picture_routes
 from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
@@ -375,6 +376,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(maintenance_routes.create_router(app, db, manager))
     app.include_router(plateswap_routes.create_router(app, db, manager))
     app.include_router(camera_routes.create_router(app, db, manager))
+    app.include_router(picture_routes.create_router(app, db, manager, data_dir))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")
