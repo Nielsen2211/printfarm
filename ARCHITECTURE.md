@@ -50,9 +50,16 @@ tests/               pytest; API tests drive simulated printers end to end
    ```python
    manager.events.subscribe(handler)  # handler(event, printer_id, data); may be async
    ```
-   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
+   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared` {auto} (auto: a plate changer did it), `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
    Feature events on the same bus: `filament_low` {spool_id,label,remaining_g,slot_label}, `drying_done` {spool_id,label} (printer_id 0).
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
+   Two more hooks let a module take part in farm decisions without editing the manager:
+   `manager.add_start_guard(fn)` with `fn(printer_id) -> reason | None` keeps a printer from starting new prints (the queue,
+   "Start print" and the plan all respect it; the reason is in the view as `hold_reason`, a fixed English text the browser
+   translates with `t()`), and `manager.add_view_extra(key, fn)` adds `fn(printer_id)` to every printer view under `key`,
+   pushed live to the browsers (keep it cheap: cache, and call `manager.touch(pid)` when it changes).
+   Adapters that can run G-code or macros list `"gcode"` in `capabilities` and implement `send_gcode(script)`
+   (`manager.send_gcode(pid, script)`).
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
 4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with `detail=tr("English message")` (shown to the user as-is, in their language). Raise `AdapterError` for printer problems.
 5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t("English")` with Danish in `lang/da/<feature>.js` (see Language below). Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
@@ -67,7 +74,23 @@ tests/               pytest; API tests drive simulated printers end to end
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist.
+- `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
+  whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
+  Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).
+  Print hours come from `print_jobs` (cancelled prints don't count) plus `hours_offset` for hours before PrintFarm.
+  A start guard keeps a printer in maintenance mode (and, if the setting `maintenance.block_overdue` is on, one with an
+  overdue task) out of the queue. Event `maintenance_due` {task_id, name} once per task; view extra `maintenance`.
+  UI: `static/pages/maintenance.js` (page, dashboard section, drawer section, card line), Danish in `lang/da/maintenance.js`.
+- `app/plateswap/` (module `plateswap`): automatic plate changers. Per printer (`plateswap_printers`): device (SwapMod,
+  Chitu PlateCycler, 3D-Printomat, AutoFarm3D, push-off end G-code, Klipper macro, other), method `in_file` (the swap
+  code is in the slicer's end G-code; we only free the printer) or `command` (we send a macro/G-code after the print),
+  plates in the stack (`capacity`, 0 = plate reused) and a wait. After a *successful* print it calls
+  `manager.clear_plate(pid, auto=True)`, so the queue starts the next job; failed prints keep "Clear the plate". With no
+  empty plates left a start guard stops new prints until "Refilled". A minute loop recovers swaps missed by a restart
+  (`in_file` only). View extra `plate_swap` is read by the planner (`planner.swaps_left`): such printers don't wait for
+  the owner's day, until the stack runs out. Events `plate_swapped`, `plates_empty`, `plate_swap_failed`. UI:
+  `static/plateswap.js` (drawer section with set-up dialog, card line, dashboard to-do), Danish in `lang/da/plateswap.js`.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 

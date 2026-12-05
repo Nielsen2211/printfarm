@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
+from ..i18n import tr
 
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]  # Monday = 0
 
@@ -21,7 +22,7 @@ ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]  # Monday = 0
 def _hm(s: str) -> tuple[int, int]:
     m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", (s or "").strip())
     if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
-        raise ValueError(f"Ugyldigt klokkeslæt: {s!r} (brug TT:MM)")
+        raise ValueError(tr("Invalid time: {s} (use HH:MM)", s=repr(s)))
     return int(m.group(1)), int(m.group(2))
 
 
@@ -50,7 +51,7 @@ class Schedule:
 
     def validate(self):
         if self.mode not in ("continuous", "rounds"):
-            raise ValueError("Ukendt planlægning")
+            raise ValueError(tr("Unknown planning"))
         _hm(self.awake_from), _hm(self.awake_to)
         clean = []
         for r in self.rounds:
@@ -61,7 +62,7 @@ class Schedule:
         clean.sort(key=lambda r: r["time"])
         self.rounds = clean
         if self.mode == "rounds" and not self.rounds:
-            raise ValueError("Tilføj mindst ét tidspunkt for pladeskift")
+            raise ValueError(tr("Add at least one time for plate changes"))
 
     def to_dict(self) -> dict:
         return asdict(self)

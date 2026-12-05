@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from ..db import Database
 from ..prefs import Prefs
+from ..i18n import tr
 
 # Failure categories the user can pick for a failed print (key -> Danish label lives in the UI).
 REASONS = ("adhesion", "spaghetti", "clog", "filament", "layer_shift", "warping", "stopped", "power", "other")
@@ -16,11 +17,11 @@ def _guess_reason(error: str | None) -> str | None:
     if not error:
         return None
     e = error.lower()
-    if "stoppet af bruger" in e or "cancel" in e:
+    if "stoppet af bruger" in e or "stopped by user" in e or "cancel" in e:
         return "stopped"
     if "filament" in e or "runout" in e:
         return "filament"
-    if "løsnet" in e or "adhesion" in e:
+    if "løsnet" in e or "came loose" in e or "adhesion" in e:
         return "adhesion"
     if "nozzle" in e or "dyse" in e or "clog" in e:
         return "clog"
@@ -50,9 +51,9 @@ class StatsService:
 
     def set_note(self, job_id: int, reason: str | None, note: str | None):
         if not self.db.one("SELECT 1 FROM print_jobs WHERE id = ?", (job_id,)):
-            raise LookupError("Printet findes ikke")
+            raise LookupError(tr("Print not found"))
         if reason is not None and reason != "" and reason not in REASONS:
-            raise ValueError("Ukendt årsag")
+            raise ValueError(tr("Unknown reason"))
         self.db.execute(
             "INSERT INTO stats_job_notes (job_id, reason, note) VALUES (?,?,?) "
             "ON CONFLICT(job_id) DO UPDATE SET reason=excluded.reason, note=excluded.note",

@@ -249,7 +249,7 @@ def test_matcher(client):
     ok, why = svc.match(view, {"filament_type": "PETG", "colors": ["#FF0000"]})
     assert not ok and "PETG" in why
     ok, why = svc.match(view, {"filament_type": "PLA", "colors": ["#FF0000"], "filament_g": 120})
-    assert not ok and "For lidt" in why
+    assert not ok and "Not enough" in why
     ams_view = {"id": 999, "state": {"extra": {"ams": [{"type": "PLA", "color": "#FFFFFF", "remain": 80}]}}}
     assert svc.match(ams_view, {"filament_type": "PLA", "colors": ["#FFFFFF"]})[0]
     assert not svc.match(ams_view, {"filament_type": "PLA", "colors": ["#000000"]})[0]

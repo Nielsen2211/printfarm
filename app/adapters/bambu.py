@@ -20,6 +20,7 @@ import paho.mqtt.client as mqtt
 
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -155,6 +156,7 @@ def _insecure_context() -> ssl.SSLContext:
 class BambuAdapter(PrinterAdapter):
     kind = "bambu"
     accepts = (".3mf", ".gcode")
+    capabilities = PrinterAdapter.capabilities | {"gcode"}
     secret_keys = ("access_code",)
 
     def __init__(self, config, on_update):
@@ -171,7 +173,7 @@ class BambuAdapter(PrinterAdapter):
     # ---- connection -------------------------------------------------
     async def _start(self):
         if not (self.host and self.serial and self.code):
-            self.emit(PrinterState(status=Status.OFFLINE, error="Mangler IP, serienummer eller adgangskode"))
+            self.emit(PrinterState(status=Status.OFFLINE, error=tr("Missing IP, serial number or access code")))
             return
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"printfarm-{uuid.uuid4().hex[:8]}",
                         protocol=mqtt.MQTTv311)
@@ -203,14 +205,14 @@ class BambuAdapter(PrinterAdapter):
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            msg = "Forkert adgangskode" if reason_code.value in (4, 5, 134, 135) else f"Forbindelse afvist ({reason_code})"
+            msg = tr("Wrong access code") if reason_code.value in (4, 5, 134, 135) else tr("Connection refused ({code})", code=reason_code)
             self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error=msg))
             return
         client.subscribe(f"device/{self.serial}/report")
         self._pushall()
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
-        self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error="Ingen forbindelse til printeren"))
+        self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error=tr("No connection to the printer")))
 
     def _on_message(self, client, userdata, msg):
         try:
@@ -228,7 +230,7 @@ class BambuAdapter(PrinterAdapter):
     # ---- commands -----------------------------------------------------
     def _publish(self, payload: dict):
         if not self._client or not self._client.is_connected():
-            raise AdapterError("Printeren er ikke forbundet")
+            raise AdapterError(tr("The printer isn't connected"))
         self._seq += 1
         for v in payload.values():
             v.setdefault("sequence_id", str(self._seq))
@@ -250,9 +252,12 @@ class BambuAdapter(PrinterAdapter):
     async def cancel(self):
         self._publish({"print": {"command": "stop"}})
 
+    async def send_gcode(self, script: str):
+        self._publish({"print": {"command": "gcode_line", "param": script.strip() + "\n"}})
+
     async def start_print(self, path: Path, filename: str, options: dict):
         if not self._client or not self._client.is_connected():
-            raise AdapterError("Printeren er ikke forbundet")
+            raise AdapterError(tr("The printer isn't connected"))
         await asyncio.to_thread(self._upload, path, filename)
         if filename.lower().endswith(".gcode"):
             self._publish({"print": {"command": "gcode_file", "param": f"/sdcard/{filename}"}})
@@ -284,7 +289,7 @@ class BambuAdapter(PrinterAdapter):
             with open(path, "rb") as fh:
                 ftp.storbinary(f"STOR {filename}", fh)
         except (OSError, ftplib.Error) as e:
-            raise AdapterError(f"Upload til printeren fejlede: {e}") from e
+            raise AdapterError(tr("Upload to the printer failed: {e}", e=e)) from e
         finally:
             try:
                 ftp.close()

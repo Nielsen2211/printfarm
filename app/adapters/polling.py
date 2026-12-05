@@ -8,6 +8,7 @@ import httpx
 
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ class PollingAdapter(PrinterAdapter):
 
     async def _start(self):
         if not self.url:
-            self.emit(PrinterState(status=Status.OFFLINE, error="Mangler adresse"))
+            self.emit(PrinterState(status=Status.OFFLINE, error=tr("Missing address")))
             return
         self._client = httpx.AsyncClient(base_url=self.url, headers=self.headers(), auth=self.auth(), timeout=5.0, trust_env=False)
         self._task = asyncio.create_task(self._run())
@@ -67,7 +68,7 @@ class PollingAdapter(PrinterAdapter):
             except Exception as e:  # noqa: BLE001 - network errors of all kinds
                 self._misses += 1
                 if self._misses >= MISSES_BEFORE_OFFLINE and self.state.status != Status.OFFLINE:
-                    self.emit(PrinterState(status=Status.OFFLINE, error=f"Ingen forbindelse ({type(e).__name__})"))
+                    self.emit(PrinterState(status=Status.OFFLINE, error=tr("No connection ({error})", error=type(e).__name__)))
             await asyncio.sleep(POLL_INTERVAL_S)
 
     async def poll(self) -> PrinterState:
@@ -75,11 +76,11 @@ class PollingAdapter(PrinterAdapter):
 
     async def request(self, method: str, path: str, **kw) -> httpx.Response:
         if not self._client:
-            raise AdapterError("Printeren er ikke forbundet")
+            raise AdapterError(tr("The printer isn't connected"))
         try:
             r = await self._client.request(method, path, **kw)
         except httpx.HTTPError as e:
-            raise AdapterError(f"Ingen forbindelse til printeren: {e}") from e
+            raise AdapterError(tr("No connection to the printer: {e}", e=e)) from e
         if r.status_code >= 400:
-            raise AdapterError(f"Printeren svarede {r.status_code}: {r.text[:200]}")
+            raise AdapterError(tr("The printer answered {code}: {text}", code=r.status_code, text=r.text[:200]))
         return r

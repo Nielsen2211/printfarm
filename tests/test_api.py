@@ -50,7 +50,7 @@ def test_full_print_cycle(client):
     p = wait_for(client, pid, lambda p: p["needs"] == "clear_plate")
     assert not p["can_start"]
     r = client.post(f"/api/printers/{pid}/print", files={"file": ("b.3mf", b"x")})
-    assert r.status_code == 409 and "Pladen" in r.json()["detail"]
+    assert r.status_code == 409 and "plate" in r.json()["detail"]
 
     r = client.post(f"/api/printers/{pid}/clear-plate")
     assert r.status_code == 200 and r.json()["needs"] is None and r.json()["display_status"] == "ready"

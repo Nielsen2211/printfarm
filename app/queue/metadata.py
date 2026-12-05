@@ -13,6 +13,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
+from ..i18n import tr
 
 HEAD_BYTES = 1_500_000   # slicer headers and thumbnails live at the top ...
 TAIL_BYTES = 600_000     # ... and PrusaSlicer/Orca put the config block at the end
@@ -221,7 +222,7 @@ def parse_3mf(path: Path) -> FileMeta:
     try:
         z = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
-        raise ValueError("Filen er ikke en gyldig 3MF-fil")
+        raise ValueError(tr("The file isn't a valid 3MF file"))
     with z:
         names = set(z.namelist())
 
@@ -308,7 +309,7 @@ def parse_file(path: Path, filename: str) -> FileMeta:
         if name.endswith(".bgcode"):
             return FileMeta(sliced=True, plates=[Plate(index=1)])  # binary G-code: no text header to read
         return parse_gcode(path)
-    raise ValueError("Ukendt filtype. Brug .gcode eller .3mf")
+    raise ValueError(tr("Unknown file type. Use .gcode or .3mf"))
 
 
 def thumbnail_of(meta: FileMeta) -> bytes | None:
