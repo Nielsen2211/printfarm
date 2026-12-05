@@ -22,7 +22,7 @@ if __name__ == "__main__":
         from app.auth.service import AuthService
         from app.db import Database
         AuthService(Database(Path(a.data) / "printfarm.db")).reset()
-        print("Adgangskoden er fjernet, og alle enheder er logget ud. Start PrintFarm og vælg en ny under Indstillinger → Adgang.")
+        print("The password is removed and every device is logged out. Start PrintFarm and choose a new one under Settings → Access.")
         raise SystemExit(0)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     app = create_app(a.data)

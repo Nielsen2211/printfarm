@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import time
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
+from ..i18n import tr
 from . import remote
 from .service import COOKIE, MIN_LENGTH, AuthService
 
@@ -15,6 +17,7 @@ PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", 
                 "/manifest.webmanifest", "/sw.js", "/favicon.ico"}
 PUBLIC_PREFIX = ("/static/",)
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+RECHECK_S = 5.0  # how often a live connection re-checks its session
 
 
 class LoginIn(BaseModel):
@@ -81,18 +84,36 @@ class AuthGuard:
         path = scope.get("path", "")
         unsafe = scope["type"] == "websocket" or scope.get("method") in UNSAFE
         if unsafe and cross_site(headers):
-            return await self._deny(scope, receive, send, 403, "Forespørgsler fra andre hjemmesider er ikke tilladt.")
+            return await self._deny(scope, receive, send, 403, tr("Requests from other websites are not allowed."))
         public = path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX)
         if not public and self.auth.enabled:
             sess = self.auth.session(read_cookie(headers))
             if not sess:
-                return await self._deny(scope, receive, send, 401, "Log ind for at fortsætte.")
+                return await self._deny(scope, receive, send, 401, tr("Log in to continue."))
             scope.setdefault("state", {})["auth_session"] = sess
+            if scope["type"] == "websocket":
+                send = self._recheck(send, read_cookie(headers))
         return await self.app(scope, receive, send)
+
+    def _recheck(self, send, token):
+        """Close a live connection soon after its session is logged out or revoked from another device."""
+        last = time.monotonic()
+
+        async def checked(msg):
+            nonlocal last
+            if msg["type"] == "websocket.send" and time.monotonic() - last > RECHECK_S:
+                last = time.monotonic()
+                if not self.auth.session(token):
+                    await send({"type": "websocket.close", "code": 4401})
+                    raise WebSocketDisconnect(4401)
+            await send(msg)
+        return checked
 
     async def _deny(self, scope, receive, send, status: int, detail: str):
         if scope["type"] == "websocket":
+            # Accept, then close with a code the browser can read (a refused handshake only shows as 1006).
             await receive()  # websocket.connect
+            await send({"type": "websocket.accept"})
             await send({"type": "websocket.close", "code": 4401 if status == 401 else 4403})
             return
         body = json.dumps({"detail": detail}).encode()
@@ -118,8 +139,10 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
 
     def status(request: Request) -> dict:
         sess = current(request) if auth.enabled else None
+        row = db.one("SELECT value FROM settings WHERE key = 'farm_name'")
         return {"enabled": auth.enabled, "logged_in": bool(sess) or not auth.enabled,
-                "session_id": sess["id"] if sess else None, "min_length": MIN_LENGTH}
+                "session_id": sess["id"] if sess else None, "min_length": MIN_LENGTH,
+                "name": json.loads(row["value"]) if row else ""}
 
     @r.get("/status")
     def get_status(request: Request):
@@ -132,11 +155,11 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         key = client_ip(request.scope, _headers(request.scope))
         wait = auth.limiter.wait_s(key)
         if wait:
-            raise HTTPException(429, f"For mange forkerte forsøg. Prøv igen om {wait} sekunder.")
+            raise HTTPException(429, tr("Too many wrong tries. Try again in {s} seconds.", s=wait))
         if not auth.verify(body.password):
             auth.limiter.failed(key)
             wait = auth.limiter.wait_s(key)
-            raise HTTPException(401, "Forkert adgangskode." + (f" Vent {wait} sekunder, før du prøver igen." if wait else ""))
+            raise HTTPException(401, tr("Wrong password. Wait {s} seconds before you try again.", s=wait) if wait else tr("Wrong password."))
         auth.limiter.ok(key)
         start_session(request, response, body.remember)
         return {"enabled": True, "logged_in": True, "min_length": MIN_LENGTH}
@@ -179,7 +202,8 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def sessions(request: Request):
         sess = current(request)
         mine = sess["id"] if sess else None
-        return [s | {"current": s["id"] == mine} for s in auth.sessions()]
+        return [s | {"current": s["id"] == mine, "device": " · ".join(tr(x) for x in s["device"].split(" · "))}
+                for s in auth.sessions()]
 
     @r.delete("/sessions/{sid}", status_code=204)
     def revoke(sid: int):

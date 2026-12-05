@@ -25,6 +25,8 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
 - **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
 - **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
+- **Login og sikker adgang**: beskyt PrintFarm med en adgangskode (i opsætningsguiden eller under Indstillinger → Adgang), se hvilke enheder der er logget ind, og log dem ud. Brug PrintFarm fra telefonen uden for huset gennem Tailscale (gratis, ingen åbne porte i routeren). Appen finder selv din Tailscale-adresse og viser en QR-kode.
+- **App på telefonen**: læg PrintFarm på hjemmeskærmen, så den åbner i fuld skærm som en almindelig app.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
 ### Forretning (valgfrit)
@@ -53,6 +55,8 @@ python run.py
 ```
 
 Åbn derefter `http://<computerens-ip>:8080` i en browser på en hvilken som helst enhed på netværket. På samme computer er det `http://localhost:8080`.
+
+Glemt adgangskoden? Kør `python run.py --reset-password` på computeren. Så slås login fra, og du kan vælge en ny.
 
 Der kræves Python 3.11 eller nyere. Data gemmes i mappen `data/` (en SQLite-database), så tag backup af den.
 

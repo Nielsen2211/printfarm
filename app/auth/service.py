@@ -12,7 +12,9 @@ import secrets
 import time
 
 from ..db import Database
+from ..i18n import tr
 from ..prefs import Prefs
+from . import da  # noqa: F401  (Danish texts)
 
 COOKIE = "pf_session"
 MIN_LENGTH = 8
@@ -47,14 +49,14 @@ def describe_device(user_agent: str) -> str:
     """A short, friendly device name from a User-Agent ("iPhone · Safari")."""
     ua = user_agent or ""
     device = next((name for pat, name in [
-        (r"iPhone", "iPhone"), (r"iPad", "iPad"), (r"Android.*Mobile", "Android-telefon"), (r"Android", "Android-tablet"),
-        (r"Macintosh|Mac OS X", "Mac"), (r"Windows", "Windows-pc"), (r"CrOS", "Chromebook"), (r"Linux", "Linux"),
+        (r"iPhone", "iPhone"), (r"iPad", "iPad"), (r"Android.*Mobile", "Android phone"), (r"Android", "Android tablet"),
+        (r"Macintosh|Mac OS X", "Mac"), (r"Windows", "Windows PC"), (r"CrOS", "Chromebook"), (r"Linux", "Linux"),
     ] if re.search(pat, ua)), "")
     browser = next((name for pat, name in [
         (r"Edg/", "Edge"), (r"OPR/|Opera", "Opera"), (r"Firefox/|FxiOS", "Firefox"), (r"CriOS|Chrome/", "Chrome"),
         (r"Safari/", "Safari"),
     ] if re.search(pat, ua)), "")
-    return " · ".join(x for x in (device, browser) if x) or "Ukendt enhed"
+    return " · ".join(x for x in (device, browser) if x) or "Unknown device"
 
 
 class Limiter:
@@ -101,16 +103,16 @@ class AuthService:
 
     def set_password(self, new: str, current: str | None = None) -> None:
         if self.enabled and not self.verify(current or ""):
-            raise PermissionError("Den nuværende adgangskode er forkert.")
+            raise PermissionError(tr("The current password is wrong."))
         if len(new or "") < MIN_LENGTH:
-            raise ValueError(f"Adgangskoden skal være mindst {MIN_LENGTH} tegn.")
+            raise ValueError(tr("The password must be at least {n} characters.", n=MIN_LENGTH))
         if new.strip() != new:
-            raise ValueError("Adgangskoden må ikke starte eller slutte med mellemrum.")
+            raise ValueError(tr("The password can't start or end with a space."))
         self.prefs.update({"password": hash_password(new)})
 
     def remove_password(self, current: str) -> None:
         if not self.verify(current):
-            raise PermissionError("Adgangskoden er forkert.")
+            raise PermissionError(tr("The password is wrong."))
         self.reset()
 
     def reset(self) -> None:

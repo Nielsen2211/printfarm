@@ -3,6 +3,7 @@ import { $, api } from "./ui.js";
 import { connectLive, loadAll, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
+import { authGate } from "./auth.js";
 import "./pages/index.js";
 
 $("#scrim").onclick = closePrinter;
@@ -12,7 +13,8 @@ subscribe(renderNav);
 
 api("/api/info").then((i) => { $("#version").textContent = `v${i.version}`; }).catch(() => {});
 
-loadAll()
+authGate()
+  .then(loadAll)
   .catch(() => {})
   .finally(() => {
     if (!store.settings["setup.done"] && !location.hash.startsWith("#/setup")) go("setup");

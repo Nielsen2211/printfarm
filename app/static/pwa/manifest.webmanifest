@@ -1,1 +1,20 @@
-{}
+{
+  "name": "PrintFarm",
+  "short_name": "PrintFarm",
+  "description": "See and control your 3D printers.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f6fa",
+  "theme_color": "#5146e5",
+  "icons": [
+    { "src": "/static/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Printers", "url": "/#/printers", "icons": [{ "src": "/static/pwa/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

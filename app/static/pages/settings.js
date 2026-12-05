@@ -2,6 +2,7 @@ import { registerPage, go } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
 import { PROFILES, t } from "../i18n.js";
 import { printersList, reloadSettings, store } from "../store.js";
+import { auth } from "../auth.js";
 
 registerPage({
   id: "settings", title: "Indstillinger", icon: "settings", order: 90,
@@ -23,6 +24,10 @@ registerPage({
         <div class="toggle-list">${store.modules.map((m) => `<label class="toggle-row"><span class="ti">${icon(m.icon)}</span>
           <div><strong>${esc(m.name)}</strong>${m.ready ? "" : ` <span class="tag">${t("Kommer snart")}</span>`}<p>${esc(m.description)}</p></div>
           <span class="switch"><input type="checkbox" data-m="${m.id}" ${m.enabled ? "checked" : ""}><span></span></span></label>`).join("")}</div></section>
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Access and security")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Login is on. Change the password, see logged-in devices, and use PrintFarm from your phone away from home.")
+          : t("Anyone on your Wi-Fi can control your printers. Add a password, and use PrintFarm from your phone away from home.")}</p></div>
+        <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Opsætningsguide")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Gå guiden igennem igen, fx hvis du er gået fra hobby til forretning.")}</p></div>
         <a class="btn" href="#/setup">${icon("sparkles")}${t("Kør guiden igen")}</a></div></section>

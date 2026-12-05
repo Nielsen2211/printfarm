@@ -26,7 +26,7 @@ def enable(client, pw=PW, remember=True):
 
 def test_open_until_a_password_is_set(client):
     st = client.get("/api/auth/status").json()
-    assert st == {"enabled": False, "logged_in": True, "session_id": None, "min_length": 8}
+    assert st == {"enabled": False, "logged_in": True, "session_id": None, "min_length": 8, "name": ""}
     assert client.get("/api/printers").status_code == 200
 
 
@@ -41,12 +41,12 @@ def test_setting_a_password_logs_this_device_in_and_locks_others(client, tmp_pat
     other = TestClient(client.app)
     r = other.get("/api/printers")
     assert r.status_code == 401
-    assert r.json()["detail"] == "Log ind for at fortsætte."
+    assert r.json()["detail"] == "Log in to continue."
     assert other.post("/api/printers/1/cancel").status_code == 401
     # the app shell, login API and install files stay reachable
     for path in ("/", "/api/auth/status", "/api/info", "/static/app.js", "/manifest.webmanifest", "/sw.js"):
         assert other.get(path).status_code == 200, path
-    assert other.get("/api/auth/status").json() == {"enabled": True, "logged_in": False, "session_id": None, "min_length": 8}
+    assert other.get("/api/auth/status").json() == {"enabled": True, "logged_in": False, "session_id": None, "min_length": 8, "name": ""}
 
 
 def test_password_rules(client):
@@ -63,7 +63,7 @@ def test_login_logout(client):
     enable(client)
     other = TestClient(client.app)
     r = other.post("/api/auth/login", json={"password": "forkert kode"})
-    assert r.status_code == 401 and r.json()["detail"].startswith("Forkert adgangskode")
+    assert r.status_code == 401 and r.json()["detail"].startswith("Wrong password")
     r = other.post("/api/auth/login", json={"password": PW, "remember": False})
     assert r.status_code == 200
     assert "max-age" not in r.headers["set-cookie"].lower()  # browser session only
@@ -86,7 +86,7 @@ def test_brute_force_is_slowed_down(client):
     assert codes[5] == 429
     # even the right password waits while locked
     r = other.post("/api/auth/login", json={"password": PW})
-    assert r.status_code == 429 and "Prøv igen om" in r.json()["detail"]
+    assert r.status_code == 429 and "Try again in" in r.json()["detail"]
 
 
 def test_limiter_backoff():
@@ -188,9 +188,9 @@ def test_password_hash():
 
 
 def test_describe_device():
-    assert describe_device("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36") == "Android-telefon · Chrome"
-    assert describe_device("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36 Edg/120") == "Windows-pc · Edge"
-    assert describe_device("") == "Ukendt enhed"
+    assert describe_device("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36") == "Android phone · Chrome"
+    assert describe_device("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36 Edg/120") == "Windows PC · Edge"
+    assert describe_device("") == "Unknown device"
 
 
 def test_tailscale_parsing():
@@ -209,3 +209,25 @@ def test_remote_info(client):
     info = client.get("/api/auth/remote").json()
     assert set(info) >= {"lan", "tailscale", "this", "port", "auth"}
     assert "installed" in info["tailscale"]
+
+
+def test_live_connection_closes_after_revoke(client, monkeypatch):
+    from app.auth import routes
+    monkeypatch.setattr(routes, "RECHECK_S", 0.0)
+    enable(client)
+    phone = TestClient(client.app)
+    phone.post("/api/auth/login", json={"password": PW})
+    with phone.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "snapshot"
+        client.post("/api/auth/sessions/revoke-others")
+        client.post("/api/demo", json={"count": 1})  # makes the server push an update
+        with pytest.raises(WebSocketDisconnect) as e:
+            for _ in range(50):
+                ws.receive_json()
+        assert e.value.code == 4401
+
+
+def test_danish_messages(client):
+    enable(client)
+    r = TestClient(client.app).get("/api/printers", headers={"x-lang": "da"})
+    assert r.json()["detail"] == "Log ind for at fortsætte."

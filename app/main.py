@@ -121,14 +121,15 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
+    # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
+    app.include_router(auth_routes.create_router(app, db))
+    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth)
     app.add_middleware(LanguageMiddleware)
     set_default_language(settings.get("language"))
     app.state.db = db
     app.state.manager = manager
     app.state.settings = settings
     app.state.discovery = discovery
-    app.include_router(auth_routes.create_router(app, db))
-    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth)
     register_business(app, db, manager)
     app.include_router(create_queue_router(app, data_dir))
 
