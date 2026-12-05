@@ -72,7 +72,7 @@ def test_queue_prints_all_copies_with_plate_clearing(client):
     until(lambda: printer(client, pid)["needs"] == "clear_plate")
     it = client.get(f"/api/queue/items/{item['id']}").json()
     assert it["done"] == 1 and it["remaining"] == 1 and it["printing"] == 0
-    assert "Venter" in it["waiting"]
+    assert it["waiting"] == "Venter på, at en plade bliver tømt"
 
     client.post(f"/api/printers/{pid}/clear-plate")  # the queue starts the next copy by itself
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["status"] == "done")
@@ -193,3 +193,25 @@ def test_settings_validation_and_status(client):
     s = client.get("/api/queue/status").json()
     assert s["counts"]["items"] == 0 and s["schedule"]["mode"] == "rounds"
     assert client.get("/api/queue/plan").json()["next_round"] is not None
+
+
+def test_matcher_hook_can_veto_a_printer(client):
+    q = client.app.state.queue
+    seen = []
+
+    def only_b(pv, item):
+        seen.append(item)
+        return (pv["name"] == "B", "Forkert filament")
+
+    q.add_matcher(only_b)
+    client.put("/api/queue/settings", json={"auto": False})
+    add_sim(client, "A", speed=1)
+    pb = add_sim(client, "B", speed=1)
+    f = upload(client)
+    item = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
+    full = client.get(f"/api/queue/items/{item['id']}").json()
+    assert {x["printer"]: x["reason"] for x in full["fits"]} == {"A": "Forkert filament", "B": None}
+    assert seen[0]["filament_type"] == "PLA" and seen[0]["colors"] == ["#FF0000"] and seen[0]["filament_g"] == 11.5
+    client.put("/api/queue/settings", json={"auto": True})
+    until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["runs"])
+    assert client.get(f"/api/queue/items/{item['id']}").json()["runs"][0]["printer_id"] == pb

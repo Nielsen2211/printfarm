@@ -1,6 +1,12 @@
 // PrintFarm dashboard. Plain ES modules, no build step.
 import { t, STATUS_LABEL, NEEDS_LABEL, KIND_INFO } from "./i18n.js";
 import { $, esc, api, toast, act, confirmModal, fmtDur, fmtClock } from "./ui.js";
+import { render as renderQueue } from "./queue.js";
+import { render as renderLibrary } from "./library.js";
+import { render as renderPlan } from "./plan.js";
+
+// Feature pages: route name -> render(main). Add one line per feature.
+const PAGES = { queue: renderQueue, library: renderLibrary, plan: renderPlan };
 
 const store = { printers: new Map(), filter: "all", openId: null, connected: false };
 
@@ -14,6 +20,7 @@ function connect() {
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
+    window.dispatchEvent(new CustomEvent("pf:ws", {detail: msg}));
     if (msg.type === "snapshot") store.printers = new Map(msg.printers.map((p) => [p.id, p]));
     if (msg.type === "update") {
       msg.printers.forEach((p) => store.printers.set(p.id, p));
@@ -348,6 +355,7 @@ async function renderHistory() {
 // ---------------------------------------------------------------- router
 function route() {
   const h = location.hash.replace(/^#\/?/, "");
+  if (PAGES[h.split("/")[0]]) return h.split("/")[0];
   if (h.startsWith("printers")) return "printers";
   if (h.startsWith("history")) return "history";
   return "dashboard";
@@ -365,6 +373,7 @@ function render() {
     if (m && store.printers.has(+m[1])) openDrawer(+m[1]);
   }
   else if (r === "history") renderHistory();
+  else if (PAGES[r]) PAGES[r]($("#main"), h);
   else {
     const m = h.match(/^printers\/(new|\d+)/);
     m ? renderPrinterForm(m[1]) : renderPrinters();

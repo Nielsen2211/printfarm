@@ -7,12 +7,16 @@
   <meta name="theme-color" content="#f4f5f7">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' rx='7' fill='%232f6fed'/><path d='M10 21h12M12 11h8v6h-8z' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/queue.css">
 </head>
 <body>
   <div class="layout">
     <nav class="sidebar" aria-label="Hovedmenu">
       <div class="brand"><span class="brand-mark"></span>PrintFarm</div>
       <a href="#/" data-route="dashboard">Oversigt</a>
+      <a href="#/queue" data-route="queue">Printkø</a>
+      <a href="#/library" data-route="library">Bibliotek</a>
+      <a href="#/plan" data-route="plan">Plan</a>
       <a href="#/printers" data-route="printers">Printere</a>
       <a href="#/history" data-route="history">Historik</a>
       <div class="sidebar-foot"><span id="conn" class="conn" title="Forbindelse til serveren"></span><span id="version"></span></div>

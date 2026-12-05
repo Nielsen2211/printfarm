@@ -347,6 +347,8 @@ class QueueService:
             "sliced": f["sliced"] if f else False, "printer_model": f["printer_model"] if f else "",
             "est_time_s": plate.get("est_time_s"), "filament_g": plate.get("filament_g"),
             "filaments": plate.get("filaments") or [], "thumbnail_url": thumb,
+            "filament_type": "/".join(dict.fromkeys(x["type"] for x in plate.get("filaments") or [] if x.get("type"))),
+            "colors": list(dict.fromkeys(x["color"] for x in plate.get("filaments") or [] if x.get("color"))),
             "copies": r["copies"], "done": r["done"], "failed": r["failed"], "printing": len(runs),
             "remaining": remaining, "priority": r["priority"], "position": r["position"],
             "held": bool(r["held"]), "hold_reason": r["hold_reason"],
@@ -417,6 +419,8 @@ class QueueService:
         if not any(self.printer_auto(v["id"]) for v in fitting):
             return "Automatisk start er slået fra på de printere, der passer"
         if not any(v["can_start"] for v in fitting):
+            if any(v["plate_clear_pending"] and v["state"]["status"] in ("finished", "failed") for v in fitting):
+                return "Venter på, at en plade bliver tømt"
             return "Venter på en ledig printer"
         return "Venter på tur"
 
@@ -432,18 +436,17 @@ class QueueService:
             started = []
             now = time.time()
             sched = self.schedule
-            for pv in self.manager.all_views():
-                pid = pv["id"]
-                if not pv["can_start"] or pid in self._pending or self._cooldown.get(pid, 0) > now:
-                    continue
-                if not self.printer_auto(pid):
-                    continue
-                items = self._queued()
+            free = [pv for pv in self.manager.all_views()
+                    if pv["can_start"] and pv["id"] not in self._pending and self._cooldown.get(pv["id"], 0) <= now
+                    and self.printer_auto(pv["id"])]
+            items = self._queued() if free else []
+            for pv in free:
                 it = planner.pick(pv, items, now, sched, self.fits)
                 if it is None:
                     continue
                 if await self._start_on(pv, it):
-                    started.append({"printer_id": pid, "item_id": it["id"]})
+                    started.append({"printer_id": pv["id"], "item_id": it["id"]})
+                items = self._queued()  # remaining counts changed
             if started:
                 self.changed()
             return started

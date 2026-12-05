@@ -43,6 +43,18 @@ tests/               pytest; API tests drive simulated printers end to end
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Optional features**: business features (orders, shipping, ...) must be switchable off in settings so a hobbyist sees a simple app. Use the `settings` table (key/value).
 
+## Shared front-end pieces
+
+- `static/ui.js`: `$`, `esc`, `api`, `toast`, `act`, `confirmModal`, `fmtDur`, `fmtClock`. Import these instead of copying them.
+- `app.js` has a `PAGES` map (route name -> `render(main, hash)`); a feature page adds one entry and one sidebar link.
+- Every WebSocket message is re-sent as `window` event `pf:ws` (`ev.detail` is the message), so feature pages can follow live data.
+
+## Print queue and file library
+
+`app/queue/` (see `docs/queue-api.md`): file library with slicer metadata, print queue with automatic start on free printers,
+and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixed plate-change rounds). Other modules use
+`app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields to `KIND_INFO` in `static/i18n.js`.
