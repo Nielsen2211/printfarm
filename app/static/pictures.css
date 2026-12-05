@@ -1,0 +1,34 @@
+/* Printer pictures (pictures.js): maker product photos sit on a soft light tile so white-background shots look clean. */
+.ppic { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm);
+  background: linear-gradient(180deg, #fbfbfd, #eef0f5); border: 1px solid var(--line); }
+.ppic img { width: 100%; height: 100%; object-fit: contain; display: block; mix-blend-mode: multiply; padding: 4%; }
+.ppic-sm { width: 56px; height: 56px; }
+.ppic-lg { width: 112px; height: 112px; border-radius: var(--r); }
+.ppic-none { color: var(--ink-3); background: var(--bg-2); }
+.ppic-none .i { width: 45%; height: 45%; opacity: .6; }
+.ppic-none.loading .i { animation: ppic-pulse 1.2s ease-in-out infinite; }
+@keyframes ppic-pulse { 50% { opacity: .2; } }
+.pcard .top .ppic-sm { margin: -.15rem 0 -.15rem -.1rem; }
+.hero-head { display: flex; align-items: center; gap: 1rem; padding-right: 2.5rem; }
+.hero-head h2 { padding-right: 0 !important; }
+.pic-row { display: flex; align-items: center; gap: .8rem; }
+.pic-row .grow, .hero-head .grow { flex: 1; min-width: 0; }
+.pic-dialog { display: grid; grid-template-columns: 200px 1fr; gap: 1.4rem; align-items: start; }
+.pic-big .ppic-lg { width: 200px; height: 200px; }
+.pic-opts { display: grid; gap: .9rem; }
+.pic-switch { gap: .75rem; align-items: flex-start; cursor: pointer; }
+.pic-upload { justify-self: start; cursor: pointer; }
+.pic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; max-height: 300px; overflow: auto; }
+.pic-choice { aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; cursor: pointer; overflow: hidden; }
+.pic-choice:hover, .pic-choice:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pic-choice img { width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 640px) {
+  .pic-dialog { grid-template-columns: 1fr; }
+  .pic-big .ppic-lg { width: 160px; height: 160px; margin: 0 auto; }
+  .ppic-lg { width: 84px; height: 84px; }
+}
+@media (prefers-color-scheme: dark) {
+  .ppic { background: linear-gradient(180deg, #f4f5f8, #e3e6ee); border-color: transparent; }
+  .ppic-none { background: var(--bg-2); }
+}
+.pic-opts .grow { flex: 1; min-width: 0; }

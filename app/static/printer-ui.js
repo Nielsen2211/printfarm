@@ -3,6 +3,7 @@ import { $, $$, act, api, confirmModal, deferWhileTouching, esc, fmtDur, fmtTemp
 import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t, lang } from "./i18n.js";
 import { placements, profile, store, subscribe } from "./store.js";
 import { bindPrinterSections, printerCardNote, printerSectionsHtml } from "./extensions.js";
+import { pictureHtml } from "./pictures.js";
 
 // ---------------------------------------------------------------- status helpers
 /** The status class to show: a "needs you" reason wins over the raw status. */
@@ -82,7 +83,7 @@ export function printerCard(p) {
   if (canClear(p)) action = clearBtn(p);
   else if (p.needs === "paused") action = `<button class="btn sm primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`;
   return `<article class="card hover pcard st-${s}" data-open="${p.id}" tabindex="0" aria-label="${esc(p.name)}: ${esc(statusLabel(p))}">
-    <div class="top"><div><div class="pname">${esc(p.name)}</div>
+    <div class="top">${pictureHtml(p, "sm")}<div><div class="pname">${esc(p.name)}</div>
       <div class="pmeta">${p.model ? `<span>${esc(p.model)}</span>` : ""}${p.group ? `<span>${icon("pin")} ${esc(p.group)}</span>` : ""}</div></div>
       ${statusBadge(p)}</div>
     <div class="mid">${art}<div><div class="job">${esc(job)}</div><div class="when">${esc(subline(p))}</div>${printerCardNote(p)}</div></div>
@@ -147,8 +148,8 @@ function renderDrawer() {
   d.innerHTML = `
     <div class="drawer-hero st-${s}">
       <button class="btn ghost icon-only close" aria-label="${t("Close")}">${icon("x")}</button>
-      <h2>${esc(p.name)}</h2>
-      <div class="row" style="margin-top:.5rem">${statusBadge(p)}<span class="faint">${esc([p.model, p.group].filter(Boolean).join(" · "))}</span></div>
+      <div class="hero-head">${pictureHtml(p, "lg")}<div class="grow"><h2>${esc(p.name)}</h2>
+      <div class="row" style="margin-top:.5rem">${statusBadge(p)}<span class="faint">${esc([p.model, p.group].filter(Boolean).join(" · "))}</span></div></div></div>
       ${hasJob ? `<div class="row" style="margin-top:1.1rem;gap:1rem">${st.progress != null ? ring(st.progress, 72) : ""}
         <div style="min-width:0"><div style="font-weight:700;font-size:1.05rem">${esc(st.job_name)}</div>
         <div class="muted">${st.remaining_s != null ? `${fmtDur(st.remaining_s)} ${t("left")} · ${t("complete")} ${fmtWhen(st.remaining_s)}` : ""}</div>

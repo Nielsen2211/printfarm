@@ -3,3 +3,4 @@ import os
 # No network scans while testing.
 os.environ.setdefault("PRINTFARM_NO_DISCOVERY", "1")
 os.environ.setdefault("PRINTFARM_NO_SYSTEM_LOOP", "1")
+os.environ.setdefault("PRINTFARM_NO_PICTURE_DOWNLOADS", "1")

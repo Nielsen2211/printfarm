@@ -110,6 +110,23 @@ Module id `camera` (on by default). `GET /api/camera` lists every printer's came
 - UI: `static/camera.js` (`CamView`, full screen, settings dialog), `static/pages/cameras.js` (page `#/cameras`, dashboard strip of busy printers, printer window section) and `static/camera.css`. The printer window moves one persistent `CamView` element into each redraw so the live stream is not restarted. Streams pause while the tab is hidden.
 
 
+## Printer pictures (`app/printerpics/`)
+
+Core feature (no module switch; the setting `pictures.official` turns maker photos off). View extra `picture`
+`{url, source: maker|own|url|null, status: ok|loading|failed|unknown|off, model, combo, name, brand, choice}`.
+
+- `catalog.py` (pure): model text → catalog `Model` (`match(model, kind)`), combo from the name or a reported AMS
+  (`state.extra["ams"]`), and per model the *sources* of the maker's photo: a Shopify product (`/products/<h>.js`),
+  a Shopify search (`/search/suggest.json`) or a page's `og:image`. Add a printer model here.
+- `fetch.py`: downloads, prefers clean product shots (file names/alt texts like "best … 2025", "sale", "vs" are skipped),
+  checks the bytes are an image, and `trim()` cuts the empty background (only when Pillow is installed).
+- `service.py`: the photos are **never shipped with PrintFarm**; each install downloads them once into
+  `<data>/printer_pictures/models/` (shared by printers of the same model; a failed shop is asked again after 6 h).
+  The owner's photo or a picture from an address goes to `printer_pictures/own/<id>`. Per-printer choice (auto, a model
+  key, own, off) in `pictures.printers`. Tests set `PRINTFARM_NO_PICTURE_DOWNLOADS` (no network).
+- UI: `static/pictures.js` (`pictureHtml(p, size)` on the card and in the printer window, drawer section + "Change
+  picture" dialog with "Choose another of the maker's pictures"), `pictures.css`, Danish in `lang/da/pictures.js`.
+
 ## Business module (`app/business/`, optional)
 
 Module id `business` (`ready=True` set in `business/routes.py`); on by default for the business/farm profiles. Its own settings are the JSON value of settings key `business`. `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`; printer/queue events are ignored while the module is off.
