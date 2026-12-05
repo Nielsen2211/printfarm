@@ -80,29 +80,104 @@ async def find_bambu(seconds: float) -> list[dict]:
     return list(found.values())
 
 
+# Ports, as module constants so tests can point them at fake printers.
+MOONRAKER_PORT = 7125
+WEB_PORT = 80
+BAMBU_PORT = 8883
+
+
 async def _moonraker(client: httpx.AsyncClient, ip: str) -> dict | None:
     try:
-        r = await client.get(f"http://{ip}:7125/server/info")
-        if r.status_code in (200, 401, 403) and ("klippy" in r.text or r.status_code != 200):
-            return {"kind": "moonraker", "host": ip, "name": "", "model": "Klipper"}
+        r = await client.get(f"http://{ip}:{MOONRAKER_PORT}/server/info")
     except httpx.HTTPError:
-        pass
+        return None
+    if r.status_code in (401, 403) or (r.status_code == 200 and "klippy" in r.text):
+        name = ""
+        try:
+            info = (await client.get(f"http://{ip}:{MOONRAKER_PORT}/printer/info")).json()["result"]
+            name = info.get("hostname") or ""
+        except (httpx.HTTPError, ValueError, KeyError):
+            pass
+        return {"kind": "moonraker", "host": ip, "name": name, "model": "Klipper"}
     return None
 
 
-async def _octoprint(client: httpx.AsyncClient, ip: str) -> dict | None:
+async def _port80(client: httpx.AsyncClient, ip: str) -> dict | None:
+    """OctoPrint or PrusaLink answer on the normal web port."""
     try:
-        r = await client.get(f"http://{ip}/")
-        if "octoprint" in r.text.lower():
-            return {"kind": "octoprint", "host": ip, "name": "", "model": "OctoPrint"}
+        r = await client.get(f"http://{ip}:{WEB_PORT}/")
     except httpx.HTTPError:
+        return None
+    text = r.text.lower()
+    server = r.headers.get("server", "").lower()
+    if "prusalink" in text or "prusa" in server or "prusa link" in text:
+        return {"kind": "prusalink", "host": ip, "name": "", "model": "Prusa"}
+    if "octoprint" in text:
+        return {"kind": "octoprint", "host": ip, "name": "", "model": "OctoPrint"}
+    try:
+        v = await client.get(f"http://{ip}:{WEB_PORT}/api/version")
+        realm = v.headers.get("www-authenticate", "").lower()
+        if v.status_code == 401 and ("printer api" in realm or "prusa" in realm):
+            return {"kind": "prusalink", "host": ip, "name": "", "model": "Prusa"}
+        if v.status_code == 200 and "prusa" in v.text.lower():
+            return {"kind": "prusalink", "host": ip, "name": v.json().get("hostname", ""), "model": "Prusa"}
+    except (httpx.HTTPError, ValueError):
         pass
     return None
+
+
+def cert_common_name(der: bytes) -> str | None:
+    """Return the subject CN from a DER certificate (the last CN in it). Tiny parser, no dependencies."""
+    oid = b"\x06\x03\x55\x04\x03"
+    i, found = 0, None
+    while (i := der.find(oid, i)) != -1:
+        j = i + len(oid)
+        if j + 2 <= len(der):
+            length = der[j + 1]
+            if length < 0x80:
+                found = der[j + 2:j + 2 + length].decode("utf-8", "replace")
+        i = j
+    return found
+
+
+async def _bambu(ip: str, timeout: float = 1.5) -> dict | None:
+    """A Bambu printer has an MQTT/TLS port 8883 whose certificate is named after its serial number."""
+    import ssl
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(ip, BAMBU_PORT, ssl=ctx), timeout)
+    except (OSError, asyncio.TimeoutError, ssl.SSLError):
+        return None
+    try:
+        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True) or b""
+    finally:
+        writer.close()
+    cn = cert_common_name(der) or ""
+    issuer_ok = b"BBL" in der or b"Bambu" in der
+    if not issuer_ok and not cn:
+        return None
+    return {"kind": "bambu", "host": ip, "serial": cn if issuer_ok else "", "name": "", "model": ""}
 
 
 async def _probe(client: httpx.AsyncClient, ip: str) -> dict | None:
-    a, b = await asyncio.gather(_moonraker(client, ip), _octoprint(client, ip))
+    a, b = await asyncio.gather(_moonraker(client, ip), _port80(client, ip))
     return a or b
+
+
+async def identify(host: str) -> dict | None:
+    """Work out what kind of printer answers at host (an IP or name typed by the user)."""
+    host = host.strip().replace("http://", "").replace("https://", "").strip("/")
+    if not host:
+        return None
+    ip = host.split(":")[0]
+    async with httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
+        bambu, moon, web = await asyncio.gather(_bambu(ip), _moonraker(client, ip), _port80(client, ip))
+    found = bambu or web or moon
+    if found:
+        found["host"] = host if found["kind"] != "bambu" else ip
+    return found
 
 
 async def scan_http(timeout: float = 0.8) -> list[dict]:
@@ -131,3 +206,27 @@ async def discover(seconds: float = 4.0) -> list[dict]:
             return []
     bambu, http = await asyncio.gather(find_bambu(seconds), capped())
     return bambu + http
+
+
+# What the user still has to type for each kind, after discovery filled in the rest.
+NEEDS = {"bambu": ["access_code"], "prusalink": ["password"], "octoprint": ["api_key"], "moonraker": []}
+
+
+class DiscoveryCache:
+    """Remembers printers seen on the network so the dashboard can say "we found a new printer"."""
+
+    def __init__(self, min_interval: float = 300):
+        self.items: dict[str, dict] = {}
+        self.last_scan = 0.0
+        self.min_interval = min_interval
+        self._lock = asyncio.Lock()
+
+    async def refresh(self, force: bool = False) -> list[dict]:
+        import time
+        async with self._lock:
+            if force or time.time() - self.last_scan > self.min_interval:
+                self.last_scan = time.time()
+                for item in await discover():
+                    item["seen_at"] = time.time()
+                    self.items[item.get("serial") or item["host"]] = item
+        return list(self.items.values())

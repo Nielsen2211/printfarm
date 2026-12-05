@@ -71,6 +71,26 @@ export const KIND_INFO = {
       t("Printeren og denne computer skal være på samme netværk."),
     ],
   },
+  prusalink: {
+    label: "Prusa",
+    examples: "MK4, CORE One, XL, MINI (PrusaLink)",
+    icon: "printer",
+    hint: t("Forbinder via PrusaLink, der er indbygget i nyere Prusa-printere."),
+    steps: [
+      t("På printerens skærm: <b>Indstillinger → Netværk</b>, og tjek at den er på dit Wi-Fi eller kabel."),
+      t("Åbn <b>PrusaLink</b> i samme menu. Her står <b>IP-adressen</b> og <b>adgangskoden</b>."),
+    ],
+    fields: [
+      ip,
+      { key: "password", label: t("Adgangskode"), required: true, secret: true, placeholder: "",
+        hint: t("Står under Indstillinger → Netværk → PrusaLink. Brugeren er \"maker\".") },
+      { key: "username", label: t("Brugernavn"), placeholder: "maker", hint: t("Kun hvis du har ændret det.") },
+    ],
+    tips: [
+      t("Tjek adgangskoden under Indstillinger → Netværk → PrusaLink."),
+      t("Prøv at åbne IP-adressen i en browser. Svarer PrusaLink dér, er adressen rigtig."),
+    ],
+  },
   moonraker: {
     label: "Klipper",
     examples: "Voron, Creality K1/K2, Sovol, Elegoo …",

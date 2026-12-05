@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..models import PrinterState, Status
+from ..models import AdapterError, PrinterState, Status
 from .polling import PollingAdapter
 
 
@@ -69,7 +69,83 @@ class OctoPrintAdapter(PollingAdapter):
     async def cancel(self):
         await self.request("POST", "/api/job", json={"command": "cancel"})
 
+    async def describe(self):
+        try:
+            profiles = (await self.request("GET", "/api/printerprofiles")).json().get("profiles") or {}
+            p = next((x for x in profiles.values() if x.get("default")), None) or next(iter(profiles.values()), {})
+            name = p.get("name") or ""
+            return {"name": "" if name.lower() == "default" else name, "model": p.get("model") or ""}
+        except (AdapterError, ValueError, StopIteration):
+            return {}
+
     async def start_print(self, path, filename, options):
         with open(path, "rb") as fh:
             await self.request("POST", "/api/files/local", files={"file": (filename, fh)},
                                data={"select": "true", "print": "true"}, timeout=300)
+
+
+class OctoPrintAuthorizer:
+    """OctoPrint's "Application Keys" flow: the user clicks Allow in OctoPrint instead of copying an API key.
+
+    start(host) asks OctoPrint for a key; we then poll once a second (OctoPrint drops the request if
+    nobody polls for 5 s) until the user allows or denies it, or 3 minutes pass.
+    """
+
+    def __init__(self):
+        self.sessions: dict[str, dict] = {}
+
+    async def start(self, host: str) -> dict:
+        import asyncio
+        import uuid
+
+        import httpx
+
+        from .polling import base_url
+        url = base_url(host)
+        if not url:
+            raise AdapterError("Mangler adresse")
+        client = httpx.AsyncClient(base_url=url, timeout=5.0, trust_env=False)
+        try:
+            probe = await client.get("/plugin/appkeys/probe")
+        except httpx.HTTPError as e:
+            await client.aclose()
+            raise AdapterError(f"Kunne ikke nå OctoPrint på {host}") from e
+        if probe.status_code != 204:
+            await client.aclose()
+            raise AdapterError("Denne OctoPrint understøtter ikke godkendelse med et klik. Brug en API-nøgle i stedet.")
+        r = await client.post("/plugin/appkeys/request", json={"app": "PrintFarm"})
+        if r.status_code not in (200, 201):
+            await client.aclose()
+            raise AdapterError(f"OctoPrint afviste forespørgslen ({r.status_code})")
+        body = r.json() if r.content else {}
+        poll = r.headers.get("location") or f"/plugin/appkeys/request/{body.get('app_token')}"
+        sid = uuid.uuid4().hex[:12]
+        sess = {"status": "pending", "api_key": None, "auth_dialog": body.get("auth_dialog") or url, "host": host}
+        self.sessions[sid] = sess
+
+        async def run():
+            try:
+                for _ in range(180):
+                    await asyncio.sleep(1)
+                    try:
+                        p = await client.get(poll)
+                    except httpx.HTTPError:
+                        continue
+                    if p.status_code == 200:
+                        sess.update(status="granted", api_key=p.json().get("api_key"))
+                        return
+                    if p.status_code == 404:
+                        sess["status"] = "denied"
+                        return
+                sess["status"] = "timeout"
+            finally:
+                await client.aclose()
+
+        sess["task"] = asyncio.create_task(run())
+        return {"id": sid, "auth_dialog": sess["auth_dialog"]}
+
+    def status(self, sid: str) -> dict | None:
+        s = self.sessions.get(sid)
+        if not s:
+            return None
+        return {"status": s["status"], "api_key": s["api_key"], "auth_dialog": s["auth_dialog"]}

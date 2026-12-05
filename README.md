@@ -24,7 +24,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Pris pr. print**: forbruget læses fra den slicede fil (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura) eller fra Bambu AMS og trækkes fra rullen. Prisen er filament plus strøm.
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
 - **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
-- **Virker med**: Bambu Lab (LAN), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
+- **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
 ### Forretning (valgfrit)
@@ -80,13 +80,16 @@ sudo systemctl enable --now printfarm
 
 ## Tilføj dine printere
 
-Guiden hjælper dig første gang. Senere: **Printere → Tilføj printer**. Appen leder selv efter printere på netværket; ellers vælger du typen og følger vejledningen.
+Guiden hjælper dig første gang. Senere: **Printere → Tilføj printer**. Appen leder selv efter printere på dit netværk og viser dem med navn og model. Du skal højst skrive én kode:
 
-| Printer | Det skal du bruge |
+| Printer | Det skal du gøre |
 |---|---|
-| **Bambu Lab** (X1, P1, A1, H2 …) | IP-adresse, serienummer og adgangskode (Access Code). Slå **LAN Only Mode** og **Developer Mode** til på printeren under Indstillinger → Netværk. Nyere firmware tillader ellers ikke styring fra andre programmer. |
-| **Klipper** (Voron, Creality K1/K2 med Klipper, Sovol …) | Adressen du bruger til Mainsail/Fluidd. API-nøgle kun hvis du har slået login til. |
-| **OctoPrint** (Prusa, Ender og andre Marlin-printere via USB) | OctoPrints adresse og en API-nøgle (OctoPrint → Indstillinger → Application Keys). |
+| **Bambu Lab** (X1, P1, A1, H2 …) | Skriv printerens **Access Code** (8 tegn). Slå **LAN Only Mode** og **Developer Mode** til på printeren under Indstillinger → Netværk; nyere firmware tillader ellers ikke styring fra andre programmer. IP og serienummer finder appen selv. |
+| **Prusa** (MK4/MK4S, CORE One, XL, MINI med PrusaLink) | Skriv PrusaLink-adgangskoden fra printerens skærm (Indstillinger → Netværk → PrusaLink). |
+| **Klipper** (Voron, Creality K1/K2 med Klipper, Sovol …) | Tryk **Tilføj**. Intet at skrive. Flere på én gang: **Tilføj alle uden kode**. |
+| **OctoPrint** (Ender og andre Marlin-printere via USB) | Tryk **Godkend i OctoPrint** og tryk *Allow* i OctoPrint-vinduet. Ingen nøgle at kopiere. |
+
+Finder appen ikke printeren, kan du skrive dens IP-adresse, så finder appen selv ud af hvilken type det er. Ellers kan du vælge typen selv. Når en ny printer dukker op på netværket senere, viser oversigten en besked om det.
 
 Giv gerne hver printer en fast IP-adresse i din router.
 
