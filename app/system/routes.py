@@ -1,0 +1,362 @@
+"""Backup, restore and update: /api/system/..."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shutil
+import sys
+import tempfile
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from ..i18n import tr
+from ..prefs import Prefs
+from . import da  # noqa: F401 - registers the Danish texts
+from .backup import RESTORED_MARK, BackupError, BackupStore
+from .updater import UpdateError, Updater
+
+log = logging.getLogger(__name__)
+
+DEFAULTS = {
+    "auto": True,             # nightly backup
+    "time": "03:30",          # local time for the nightly backup
+    "keep": 14,               # automatic backups to keep
+    "include_files": True,    # include the file library
+    "copy_to": "",            # also copy each backup to this folder (USB stick, NAS)
+    "check_updates": True,    # look for a new version twice a day
+    "last_auto_day": "",
+    "last_error": "",
+    "last_error_at": 0,
+}
+UPDATE_CHECK_S = 12 * 3600
+
+
+class CreateIn(BaseModel):
+    include_files: bool | None = None
+    kind: Literal["manual", "before-update"] = "manual"
+
+
+def restart_process():
+    """Replace this process with a fresh copy of itself (same PID, same arguments)."""
+    log.info("Restarting PrintFarm")
+    logging.shutdown()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
+class SystemService:
+    def __init__(self, app: FastAPI, data_dir: Path):
+        self.app = app
+        self.data_dir = Path(data_dir)
+        self.db = app.state.db
+        self.manager = app.state.manager
+        self.prefs = Prefs(self.db, "backup", DEFAULTS)
+        self.store = BackupStore(self.data_dir, self.db)
+        self.updater = Updater(self.data_dir)
+        self.restart = restart_process   # tests replace this
+        self.restarting = False
+        self.restored = self._read_restored()
+
+    def _read_restored(self) -> dict | None:
+        f = self.data_dir / RESTORED_MARK
+        if not f.is_file():
+            return None
+        try:
+            info = json.loads(f.read_text())
+        except ValueError:
+            info = None
+        f.unlink(missing_ok=True)
+        return info
+
+    def push(self, **msg):
+        self.manager.broadcast({"type": "system.update", **msg})
+
+    # ---- backups ---------------------------------------------------------
+    def copy_out(self, entry: dict) -> str | None:
+        """Copy a backup to the extra folder (USB/NAS). Returns an error text or None."""
+        target = (self.prefs.get("copy_to") or "").strip()
+        if not target:
+            return None
+        dst = Path(target).expanduser()
+        if not dst.is_dir():
+            return tr("The folder {folder} does not exist (is the USB stick plugged in?).", folder=target)
+        try:
+            shutil.copy2(self.store.dir / entry["name"], dst / entry["name"])
+            keep = max(int(self.prefs.get("keep") or 14), 1)
+            copies = sorted(dst.glob("printfarm-*-auto.zip"), key=lambda p: p.name, reverse=True)
+            for old in copies[keep:]:
+                old.unlink(missing_ok=True)
+        except OSError as e:
+            return tr("Copying to {folder} failed: {error}", folder=target, error=e.strerror or e)
+        return None
+
+    async def backup(self, kind: str, include_files: bool | None = None) -> dict:
+        inc = self.prefs.get("include_files") if include_files is None else include_files
+        entry = await asyncio.to_thread(self.store.create, kind, bool(inc))
+        err = await asyncio.to_thread(self.copy_out, entry)
+        if err:
+            entry["copy_error"] = err
+        self.push(backups=True)
+        return entry
+
+    async def nightly(self, now: datetime | None = None) -> dict | None:
+        """Take the automatic backup once a day after the chosen time."""
+        now = now or datetime.now()
+        p = self.prefs.all()
+        if not p["auto"] or p["last_auto_day"] == now.strftime("%Y-%m-%d"):
+            return None
+        try:
+            hh, mm = (int(x) for x in str(p["time"]).split(":"))
+        except ValueError:
+            hh, mm = 3, 30
+        if (now.hour, now.minute) < (hh, mm):
+            return None
+        self.prefs.update({"last_auto_day": now.strftime("%Y-%m-%d")})
+        try:
+            entry = await self.backup("auto")
+            await asyncio.to_thread(self.store.prune, int(p["keep"] or 14), "auto")
+            self.prefs.update({"last_error": entry.get("copy_error", ""), "last_error_at": time.time() if entry.get("copy_error") else 0})
+            return entry
+        except BackupError as e:
+            self.prefs.update({"last_error": str(e), "last_error_at": time.time()})
+            self.push(backups=True)
+            log.warning("Automatic backup failed: %s", e)
+            return None
+
+    async def loop(self):
+        last_check = 0.0
+        await asyncio.sleep(20)
+        while True:
+            try:
+                await self.nightly()
+                if (self.updater.kind == "git" and self.prefs.get("check_updates")
+                        and time.time() - last_check > UPDATE_CHECK_S and self.updater.status["state"] == "idle"):
+                    last_check = time.time()
+                    try:
+                        info = await asyncio.to_thread(self.updater.check)
+                        if info["available"]:
+                            self.push(check=info)
+                    except UpdateError as e:
+                        log.info("Update check failed: %s", e)
+            except Exception:  # noqa: BLE001 - keep the loop alive
+                log.exception("system loop")
+            await asyncio.sleep(60)
+
+    # ---- restart / update ------------------------------------------------
+    def schedule_restart(self, delay: float = 1.0):
+        """Restart after the HTTP response has gone out."""
+        if self.restarting:
+            return
+        self.restarting = True
+        try:
+            with self.db.lock:
+                self.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:  # noqa: BLE001
+            pass
+        asyncio.get_running_loop().call_later(delay, self.restart)
+
+    def overview(self) -> dict:
+        backups = self.store.list()
+        usage = shutil.disk_usage(self.data_dir)
+        last = next((b for b in backups if b["kind"] != "uploaded"), None)
+        st = self.updater.load_state()
+        return {
+            **self.updater.current(),
+            "settings": {k: v for k, v in self.prefs.all().items() if not k.startswith("last_")},
+            "last_error": self.prefs.get("last_error") or None,
+            "last_backup": last,
+            "backup_count": len(backups),
+            "backups_bytes": sum(b["size"] for b in backups),
+            "disk_free": usage.free,
+            "update": self.updater.last_check,
+            "update_status": self.updater.status,
+            "can_rollback": bool(st.get("previous")) and self.updater.kind == "git",
+            "previous_version": st.get("previous_version"),
+            "updated_at": st.get("updated_at"),
+            "restored": self.restored,
+            "data_dir": str(self.data_dir.resolve()),
+            "python": sys.version.split()[0],
+        }
+
+
+def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
+    svc = SystemService(app, data_dir)
+    app.state.system = svc
+
+    def fail(e: Exception, code: int = 400):
+        raise HTTPException(code, str(e))
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        task = None if os.environ.get("PRINTFARM_NO_SYSTEM_LOOP") else asyncio.create_task(svc.loop())
+        yield
+        if task:
+            task.cancel()
+
+    r = APIRouter(prefix="/api/system", lifespan=lifespan)
+
+    @r.get("")
+    def overview():
+        return svc.overview()
+
+    @r.get("/notice")
+    def notice():
+        """Small and cheap: what the dashboard should mention (new version, failed backup)."""
+        up = svc.updater.last_check
+        return {
+            "update": up if up and up.get("available") else None,
+            "backup_error": svc.prefs.get("last_error") or None,
+            "restored": svc.restored,
+        }
+
+    @r.put("/settings")
+    def put_settings(values: dict):
+        if "time" in values:
+            try:
+                hh, mm = (int(x) for x in str(values["time"]).split(":"))
+                assert 0 <= hh < 24 and 0 <= mm < 60
+                values["time"] = f"{hh:02d}:{mm:02d}"
+            except (ValueError, AssertionError):
+                raise HTTPException(400, tr("Write the time as HH:MM, for example 03:30."))
+        if "keep" in values:
+            try:
+                values["keep"] = max(1, min(int(values["keep"]), 365))
+            except (TypeError, ValueError):
+                raise HTTPException(400, tr("The number of backups must be a number."))
+        if (values.get("copy_to") or "").strip():
+            p = Path(values["copy_to"].strip()).expanduser()
+            if not p.is_dir():
+                raise HTTPException(400, tr("The folder {folder} does not exist on the server. Plug in the USB stick, or check the path.", folder=p))
+            if not os.access(p, os.W_OK):
+                raise HTTPException(400, tr("PrintFarm is not allowed to write in {folder}.", folder=p))
+            values["copy_to"] = str(p)
+        svc.prefs.update({k: v for k, v in values.items() if not k.startswith("last_")})
+        return svc.overview()
+
+    # ---- backups -----------------------------------------------------
+    @r.get("/backups")
+    def list_backups():
+        return svc.store.list()
+
+    @r.post("/backups", status_code=201)
+    async def create_backup(body: CreateIn | None = None):
+        try:
+            return await svc.backup(body.kind if body else "manual", body.include_files if body else None)
+        except BackupError as e:
+            fail(e, 409)
+
+    @r.get("/backups/{name}")
+    def download_backup(name: str):
+        try:
+            path = svc.store.path(name)
+        except BackupError as e:
+            fail(e, 404)
+        return FileResponse(path, media_type="application/zip", filename=name)
+
+    @r.delete("/backups/{name}", status_code=204)
+    def delete_backup(name: str):
+        try:
+            svc.store.delete(name)
+        except BackupError as e:
+            fail(e, 404)
+        svc.push(backups=True)
+
+    @r.post("/backups/upload", status_code=201)
+    async def upload_backup(file: UploadFile = File(...)):
+        tmpdir = Path(tempfile.mkdtemp(dir=svc.data_dir, prefix="tmp-upload-"))
+        try:
+            path = tmpdir / "upload.zip"
+            with open(path, "wb") as fh:
+                await asyncio.to_thread(shutil.copyfileobj, file.file, fh)
+            entry = await asyncio.to_thread(svc.store.add_upload, path)
+        except BackupError as e:
+            fail(e)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        svc.push(backups=True)
+        return entry
+
+    @r.post("/backups/{name}/restore")
+    async def restore_backup(name: str):
+        if svc.updater.status["state"] == "updating":
+            raise HTTPException(409, tr("Wait until the update is done."))
+        try:
+            await asyncio.to_thread(svc.store.check, svc.store.path(name))
+            safety = await svc.backup("before-restore", True)
+            manifest = await asyncio.to_thread(svc.store.stage_restore, name)
+        except BackupError as e:
+            fail(e)
+        svc.push(restarting=True, reason="restore")
+        svc.schedule_restart()
+        return {"restarting": True, "safety_backup": safety["name"], "restored": manifest}
+
+    # ---- update ------------------------------------------------------
+    @r.post("/update/check")
+    async def check_update():
+        if svc.updater.status["state"] == "updating":
+            return svc.updater.last_check or {}
+        if svc.updater.status["state"] == "failed":
+            svc.updater.status = {"state": "idle"}  # a new check starts over
+        try:
+            return await asyncio.to_thread(svc.updater.check)
+        except UpdateError as e:
+            fail(e, 409)
+
+    @r.get("/update")
+    def update_status():
+        return svc.updater.status
+
+    @r.post("/update", status_code=202)
+    async def start_update():
+        if svc.updater.status["state"] in ("updating", "restarting"):
+            raise HTTPException(409, tr("The update is already running."))
+        if svc.updater.kind != "git":
+            raise HTTPException(409, tr("One-click update works when PrintFarm was installed with install.sh or git."))
+        loop = asyncio.get_running_loop()
+
+        def progress(st):
+            loop.call_soon_threadsafe(lambda: svc.push(status=st))
+
+        def make_backup():
+            return asyncio.run_coroutine_threadsafe(svc.backup("before-update", True), loop).result()
+
+        async def run():
+            try:
+                await asyncio.to_thread(svc.updater.update, make_backup, progress)
+            except (UpdateError, BackupError) as e:
+                svc.updater.status = {"state": "failed", "error": str(e), "step": svc.updater.status.get("step"),
+                                      "steps": svc.updater.status.get("steps", [])}
+                svc.push(status=svc.updater.status)
+                return
+            svc.push(restarting=True, reason="update")
+            svc.schedule_restart()
+
+        svc.updater.status = {"state": "updating", "step": "check", "steps": [], "started_at": time.time()}
+        asyncio.create_task(run())
+        return svc.updater.status
+
+    @r.post("/update/rollback")
+    async def rollback():
+        try:
+            res = await asyncio.to_thread(svc.updater.rollback)
+        except UpdateError as e:
+            fail(e, 409)
+        svc.push(restarting=True, reason="rollback")
+        svc.schedule_restart()
+        return {"restarting": True, **res}
+
+    @r.post("/restart")
+    async def restart():
+        svc.push(restarting=True, reason="restart")
+        svc.schedule_restart()
+        return {"restarting": True}
+
+    return r

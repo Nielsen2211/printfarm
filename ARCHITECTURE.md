@@ -128,6 +128,16 @@ and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixe
 `pages/plan.js`, shared bits in `queue-common.js`, wizard step in `queue-setup.js`, styles in `queue.css`. Other modules use
 `app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
 
+## Backup, restore and update (`app/system/`)
+
+Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & update", Danish in `lang/da/system.js`, styles in `system.css`) plus a dashboard notice for a new version or a failed nightly backup.
+
+- **Backup** (`backup.py`): one zip in `<data>/backups` with `manifest.json`, a consistent copy of the database (SQLite online backup, safe while printing) and, optionally, every other file in the data folder under `files/`. A feature that stores files should keep them inside the data folder so they are backed up; names starting with `backups`, `restore-`, `tmp` or `.` are skipped. Nightly backups, retention and an extra copy folder (USB/NAS) are settings `backup.*` (`Prefs`).
+- **Restore** never swaps the database under the running app: the backup is checked (integrity, not from a newer schema, no path tricks), a `before-restore` backup is taken, the zip is unpacked to `<data>/restore-pending` and the process restarts. `apply_pending_restore()` runs in `create_app` before the database opens. Older backups are migrated by the normal `MIGRATIONS`, so keep migrations append-only.
+- **Update** (`updater.py`) for git installs: `git fetch`, list new commits, then backup → `git merge --ff-only @{u}` → `pip install` if requirements.txt changed → import check of the new code in a fresh Python → restart. Any failure resets to the old commit. `update-state.json` remembers the previous commit for "Go back". Docker installs update from the host with `./update.sh`.
+- **Restart** is `os.execv` of the same command line (same PID, works under systemd and as Docker PID 1). Tests replace `app.state.system.restart`. Live progress is pushed as `system.update` messages.
+- Install: `install.sh` (venv + systemd service `printfarm`, stores the git login for updates), `Dockerfile` + `compose.yaml` (host network for discovery, data in `./data`), `update.sh`.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer. Implement `camera()` (returns `{url, format: mjpeg|ffmpeg|webpage, label}`) and the camera module shows it with no brand code of its own. Newer brands keep their UI in `static/brands.js` (KIND_INFO entries, `FOUND_FIELD`, `FOUND_HELP`, `foundNote`) with Danish in `static/lang/da/brands.js`; `discovery.needs_for(item)` says what a found printer still needs typed.
@@ -185,6 +195,18 @@ outside a request (notifications, background tasks) it uses the app-wide `langua
 feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in English.
 
 **Tone** for both languages: see DESIGN.md (plain words, talk to the user, say what to do next).
+
+## Login and remote access (`app/auth/`)
+
+- **Off until a password is set** (setup-wizard step order 25, or Settings → Access, page `pages/access.js`). One owner password, scrypt-hashed in settings key `auth.password`.
+- **Sessions**: random token in an HttpOnly, SameSite=Lax cookie `pf_session` (Secure on https); only its SHA-256 is stored (`auth_sessions` migration). "Keep me logged in" = 90 days, sliding; otherwise 12 hours. Changing the password logs out other devices.
+- **`AuthGuard`** (pure ASGI middleware in `auth/routes.py`) protects every `/api/...` route and `/ws` once login is on. Public: `/`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/info`, `/api/auth/status|login|logout`. A new feature needs nothing to be protected; add a path to `PUBLIC_EXACT` only if it must work logged out. The live WebSocket closes with code 4401 when its session is revoked.
+- **Cross-site guard**, also with login off: a POST/PUT/PATCH/DELETE or WebSocket whose `Origin` is not this host (or `X-Forwarded-Host`) gets 403, so a web page cannot stop prints on your network.
+- **Brute force**: 5 free tries per address, then 30 s doubling to 15 min (`Limiter`). Behind a local proxy the `X-Forwarded-For` address is used.
+- **Browser**: `auth.js` (login screen, `authGate()` before `loadAll()`, log out in the sidebar, dashboard nudge, PWA registration); `api()` fires `pf:login-required` on a 401.
+- **Remote access**: `GET /api/auth/remote` reads (never changes) `tailscale status/serve --json` and the LAN addresses; the Access page shows the address and a QR code (`static/qr.js`). We recommend Tailscale (+ `tailscale serve` for https); never port forwarding.
+- **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
+- Forgot the password: `python run.py --reset-password` turns login off and logs every device out.
 
 ## Conventions
 
