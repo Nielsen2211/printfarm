@@ -283,3 +283,14 @@ def test_delete_product_in_use(client):
     assert client.delete(f"/api/business/products/{p['id']}").status_code == 409
     q = product(client, name="Ubrugt")
     assert client.delete(f"/api/business/products/{q['id']}").status_code == 204
+
+
+def test_module_switch_is_shared(tmp_path):
+    with TestClient(create_app(tmp_path)) as c:
+        mod = next(m for m in c.get("/api/modules").json() if m["id"] == "business")
+        assert mod["ready"] and not mod["enabled"]  # hobby profile: off
+        c.put("/api/settings", json={"modules.business": True})
+        assert c.get("/api/business/settings").json()["enabled"] is True
+        c.put("/api/business/settings", json={"enabled": False, "currency": "DKK"})
+        assert c.get("/api/settings").json()["modules.business"] is False
+        assert c.get("/api/business/settings").json()["currency"] == "DKK"

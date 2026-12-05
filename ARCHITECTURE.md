@@ -59,14 +59,14 @@ tests/               pytest; API tests drive simulated printers end to end
 
 ## Business module (`app/business/`, optional)
 
-Off by default (`settings` key `business`, JSON). `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`.
+Module id `business` (`ready=True` set in `business/routes.py`); on by default for the business/farm profiles. Its own settings are the JSON value of settings key `business`. `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`; printer/queue events are ignored while the module is off.
 
 - **Products**: units per plate, plate time, filament, price, packed size/weight (for box math), `file_match` (normalized print-job name) and optional `file_id` (queue library).
 - **Production runs** (e.g. 470/500): counted from `queue_item_finished` events tagged `business_run:<id>` when the run was sent to the queue, otherwise from core `job_finished` by matching the job name to `file_match`, or registered by hand. Good units go on stock.
 - **Stock** is a ledger (`business_stock_moves`); on hand = sum. Open orders reserve stock oldest/earliest-due first; an order is `waiting` or `ready` from that allocation.
 - **Orders**: open → packed (stock moves out, packages recorded) → shipped. "Produce missing" creates runs rounded up to whole plates.
 - **Box math** (`packing.py`, pure): exact grid count for one product per box, 80 % volume rule for mixed boxes, weight limits, cheapest box that fits.
-- **UI**: `static/business.js` + `business.css`; labels (100×150 mm, Code 128 barcode) and packing slips render client-side under `#/business/print/...`.
+- **UI**: `static/pages/business.js` (one sidebar entry with tabs: overview, products, runs, stock, orders, shipping; a setup-wizard step for the sender address) + `static/business.css`. Labels (100×150 mm, Code 128 barcode) and packing slips are a bare page under `#/business/print/...`. Live redraws on `business.update`.
 - Uses the queue only through `app.state.queue` (`add_item`, `cancel_by_tag`, `items(tag=)`) and `app.state.library` (`get`), and works without them.
 
 ## Adding a printer brand

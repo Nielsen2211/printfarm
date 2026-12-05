@@ -1,17 +1,20 @@
-// Business module: products, production runs, stock, orders, packing and shipping.
-// Optional: when it is switched off the sidebar shows only a small "turn on" link.
-import { t } from "./i18n.js";
-import { $, esc, api, toast, act, confirmModal } from "./ui.js";
+// Business module pages: overview, products, production runs, stock, orders, shipping, print views.
+// Shown only when the "business" module is switched on (Indstillinger → Funktioner).
+import { registerPage } from "../router.js";
+import { $, esc, api, toast, act, confirmModal, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
+import { t } from "../i18n.js";
+import { onMessage } from "../store.js";
+import { registerSetupStep } from "../setup.js";
 
-const B = { settings: null, path: "", queue: null, library: undefined };
+const B = { settings: null, path: "", el: null, queue: null, library: undefined };
 
 const PAGES = [
-  ["", "Overblik"],
-  ["products", "Produkter"],
-  ["runs", "Produktion"],
-  ["stock", "Lager"],
-  ["orders", "Ordrer"],
-  ["shipping", "Forsendelse"],
+  ["", "Overblik", "home"],
+  ["products", "Produkter", "box"],
+  ["runs", "Produktion", "layers"],
+  ["stock", "Lager", "grid"],
+  ["orders", "Ordrer", "edit"],
+  ["shipping", "Forsendelse", "upload"],
 ];
 
 // ---------------------------------------------------------------- formatting
@@ -35,94 +38,78 @@ function fmtEta(ts) {
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? t(one) : t(many)}`;
 
 const ORDER_STATE = {
-  waiting: ["paused", "Mangler varer"],
-  ready: ["printing", "Klar til pakning"],
-  packed: ["clear_plate", "Pakket"],
-  shipped: ["offline", "Sendt"],
-  cancelled: ["offline", "Annulleret"],
+  waiting: ["paused", "Mangler varer", "clock"],
+  ready: ["printing", "Klar til pakning", "box"],
+  packed: ["success", "Pakket", "check"],
+  shipped: ["offline", "Sendt", "upload"],
+  cancelled: ["cancelled", "Annulleret", "x"],
 };
 const RUN_STATE = {
-  planned: ["offline", "Planlagt"],
-  active: ["printing", "I gang"],
-  paused: ["paused", "På pause"],
-  done: ["clear_plate", "Færdig"],
-  cancelled: ["offline", "Annulleret"],
+  planned: ["offline", "Planlagt", "clock"],
+  active: ["printing", "I gang", "play"],
+  paused: ["paused", "På pause", "pause"],
+  done: ["success", "Færdig", "check"],
+  cancelled: ["cancelled", "Annulleret", "x"],
 };
-const pill = ([cls, label]) => `<span class="status-pill s-${cls}"><span class="dot"></span>${t(label)}</span>`;
+const pill = ([cls, label, ic]) => `<span class="badge st-${cls}">${icon(ic)}${t(label)}</span>`;
 
-// ---------------------------------------------------------------- setup
-function ensureCss() {
-  if (document.querySelector("link[data-biz]")) return;
-  const l = document.createElement("link");
-  l.rel = "stylesheet"; l.href = "/static/business.css"; l.dataset.biz = "1";
-  document.head.append(l);
-}
-
-export async function initBusiness() {
-  ensureCss();
-  B.settings = await api("/api/business/settings").catch(() => null);
-  drawNav();
-  window.addEventListener("pf:ws", (e) => {
-    if (e.detail?.type === "business.update") scheduleRefresh();
-  });
-}
-
-function drawNav() {
-  document.querySelectorAll(".biz-nav").forEach((el) => el.remove());
-  const foot = $(".sidebar-foot");
-  if (!foot) return;
-  const nav = document.createElement("div");
-  nav.className = "biz-nav";
-  if (B.settings?.enabled) {
-    nav.innerHTML = `<div class="nav-label">${t("Forretning")}</div>` + PAGES.map(([p, label]) =>
-      `<a href="#/business${p ? "/" + p : ""}" data-route="biz-${p || "home"}" data-biz="${p}">${t(label)}</a>`).join("");
-  } else {
-    nav.innerHTML = `<a href="#/business" class="biz-off" data-route="biz-home" data-biz="">+ ${t("Forretning")}</a>`;
-  }
-  foot.before(nav);
-  markNav();
-}
-
-function markNav() {
-  const inBiz = location.hash.replace(/^#\/?/, "").startsWith("business");
-  const sub = B.path.split("/")[0];
-  document.querySelectorAll(".biz-nav a").forEach((a) => a.classList.toggle("active", inBiz && a.dataset.biz === sub));
-}
-
-// Refresh the open page when data changes elsewhere, unless the user is typing or a dialog is open.
+// ---------------------------------------------------------------- pages
+// Redraw the open page when business data changes elsewhere, unless the user is typing or a dialog is open.
 let refreshTimer;
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
-    if (!location.hash.replace(/^#\/?/, "").startsWith("business")) return;
-    if (!$("#modal").hidden) return;
+    if (!B.el?.isConnected || !$("#modal").hidden) return;
     const a = document.activeElement;
-    if (a && $("#main").contains(a) && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName)) return;
-    renderBusiness(B.path, true);
+    if (a && B.el.contains(a) && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName)) return;
+    refresh();
   }, 400);
 }
+const refresh = () => refresh();
 
-// ---------------------------------------------------------------- router
-export async function renderBusiness(path = "", quiet = false) {
-  ensureCss();
+registerPage({
+  id: "business-print", nav: false, bare: true, order: 59, module: "business",
+  match: /^business\/print\/(label|slip|slips)\/(\d+)$/,
+  render(main, [kind, id]) { renderPrint(main, kind, +id); },
+});
+
+registerPage({
+  id: "business", title: "Forretning", icon: "box", order: 60, module: "business",
+  match: /^business(?:\/(.*))?$/,
+  render(main, [path]) {
+    main.innerHTML = `<nav class="segmented biz-tabs" aria-label="${t("Forretning")}"></nav><div id="biz-page"></div>`;
+    B.el = $("#biz-page", main);
+    renderBusiness(path || "");
+    const off = onMessage("business.update", deferWhileTouching(scheduleRefresh));
+    return () => { off(); B.el = null; };
+  },
+});
+
+function drawTabs() {
+  const nav = $(".biz-tabs");
+  if (!nav) return;
+  const sub = B.path.split("/")[0];
+  nav.innerHTML = PAGES.map(([p, label, ic]) => `<button type="button" data-p="${p}" aria-pressed="${sub === p}">${icon(ic)}<span>${t(label)}</span></button>`).join("");
+  nav.querySelectorAll("button").forEach((b) => b.onclick = () => { location.hash = `#/business${b.dataset.p ? "/" + b.dataset.p : ""}`; });
+}
+
+async function renderBusiness(path = "", quiet = false) {
   B.path = path;
+  const main = B.el;
+  if (!main) return;
+  drawTabs();
   if (!B.settings) B.settings = await api("/api/business/settings").catch(() => null);
-  markNav();
-  const main = $("#main");
-  document.body.classList.toggle("biz-print", path.startsWith("print/"));
-  if (!B.settings?.enabled && !path.startsWith("print/")) return renderIntro(main);
-  if (!quiet && !path.startsWith("print/")) main.innerHTML = `<div class="panel empty"><p>${t("Henter…")}</p></div>`;
-  const [page, id, extra] = path.split("/");
+  if (!quiet) main.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
+  const [page, id] = path.split("/");
   try {
     if (page === "products") await (id ? renderProductPage(main, +id) : renderProducts(main));
     else if (page === "runs") await renderRuns(main);
     else if (page === "stock") await renderStock(main);
     else if (page === "orders") await (id === "new" ? orderForm(null) : id ? renderOrder(main, +id) : renderOrders(main));
     else if (page === "shipping") await renderShipping(main);
-    else if (page === "print") await renderPrint(main, id, +extra);
     else await renderOverview(main);
   } catch (e) {
-    main.innerHTML = `<div class="panel empty"><p>${esc(e.message)}</p></div>`;
+    main.innerHTML = `<div class="panel">${emptyState({ art: "alert", title: e.message, actions: `<a class="btn" href="#/business">${t("Til overblikket")}</a>` })}</div>`;
   }
 }
 
@@ -133,27 +120,6 @@ async function loadQueueInfo() {
   return B.library;
 }
 
-// ---------------------------------------------------------------- intro (module switched off)
-function renderIntro(main) {
-  main.innerHTML = `<div class="biz-intro panel">
-    <div class="biz-intro-text">
-      <h1>${t("Sælger du dine print?")}</h1>
-      <p>${t("Forretningsmodulet holder styr på det, der sker efter printeren: produkter, produktionsserier, lager af færdige varer, ordrer, pakning og forsendelse.")}</p>
-      <ul class="biz-checks">
-        <li>${t("Produktionsserier tæller selv op, når et print bliver færdigt")}</li>
-        <li>${t("Lageret viser, hvad der er solgt, og hvad der mangler")}</li>
-        <li>${t("Kasseberegning: hvilke kasser hver ordre skal i")}</li>
-        <li>${t("Adresselabels og pakkesedler klar til print")}</li>
-      </ul>
-      <div class="btn-row"><button class="btn primary" id="biz-on">${t("Slå forretningsmodulet til")}</button></div>
-      <p class="hint">${t("Du kan slå det fra igen når som helst. Printere, kø og historik påvirkes ikke.")}</p>
-    </div></div>`;
-  $("#biz-on").onclick = async () => {
-    const s = await act(() => api("/api/business/settings", { method: "PUT", body: { enabled: true } }), t("Forretningsmodulet er slået til"));
-    if (s) { B.settings = s; drawNav(); renderBusiness(""); }
-  };
-}
-
 // ---------------------------------------------------------------- modal form helper
 // Shows a form in the shared modal. onSubmit(values, form) returns truthy to close.
 function formModal(title, body, onSubmit, { wide = false, okLabel = t("Gem"), extraButtons = "" } = {}) {
@@ -161,7 +127,7 @@ function formModal(title, body, onSubmit, { wide = false, okLabel = t("Gem"), ex
   m.innerHTML = `<form class="modal ${wide ? "biz-wide" : ""}" role="dialog" aria-modal="true" novalidate>
     <div class="biz-modal-head"><h2>${esc(title)}</h2><button type="button" class="close" data-x aria-label="${t("Luk")}">×</button></div>
     <div class="form">${body}</div>
-    <div class="btn-row">${extraButtons}<span class="spacer"></span><button type="button" class="btn" data-x>${t("Annuller")}</button>
+    <div class="btn-row">${extraButtons}<span class="spacer"></span><button type="button" class="btn ghost" data-x>${t("Annuller")}</button>
       <button class="btn primary" type="submit">${esc(okLabel)}</button></div></form>`;
   m.hidden = false;
   const form = m.querySelector("form");
@@ -209,20 +175,20 @@ async function renderOverview(main) {
     [ov.runs.length > 0 || ov.stock_units > 0, t("Start en produktionsserie eller tæl dit lager op"), "#/business/runs", t("Fx 500 stk. Den tæller selv op, når printene bliver færdige.")],
   ];
   const done = steps.filter((x) => x[0]).length;
-  main.innerHTML = `<div class="page-head"><h1>${t("Forretning")}</h1><span class="spacer"></span>
-      <button class="btn" id="biz-settings">${t("Indstillinger")}</button>
-      <a class="btn" href="#/business/orders/new">+ ${t("Ny ordre")}</a>
-      <button class="btn primary" id="new-run">+ ${t("Ny produktionsserie")}</button></div>
+  main.innerHTML = pageHead(t("Forretning"), t("Fra færdigt print til pakke på vej."), `
+      <button class="btn ghost" id="biz-settings">${icon("settings")}${t("Indstillinger")}</button>
+      <a class="btn" href="#/business/orders/new">${icon("plus")}${t("Ny ordre")}</a>
+      <button class="btn primary" id="new-run">${icon("plus")}${t("Ny produktionsserie")}</button>`) + `
     ${done < steps.length ? `<section class="panel biz-start"><div class="biz-start-head"><h2>${t("Kom i gang")}</h2>
       <span class="hint">${t("{n} af {m} trin", { n: done, m: steps.length })}</span></div>
       <div class="bar"><i style="width:${100 * done / steps.length}%"></i></div>
-      <ol>${steps.map(([ok, label, href, hint]) => `<li class="${ok ? "ok" : ""}"><span class="check">${ok ? "✓" : ""}</span>
+      <ol>${steps.map(([ok, label, href, hint]) => `<li class="${ok ? "ok" : ""}"><span class="check">${ok ? icon("check") : ""}</span>
         <div><a href="${href}" ${href === "#settings" ? 'data-settings="1"' : ""}>${label}</a><div class="hint">${hint}</div></div></li>`).join("")}</ol></section>` : ""}
-    <section class="biz-stats">
-      ${statCard(t("I produktion"), ov.runs.length, ov.runs.length ? t("{n} stk. mangler", { n: num(ov.runs.reduce((a, r) => a + r.remaining, 0)) }) : t("ingen serier i gang"), "#/business/runs", "printing")}
-      ${statCard(t("Klar til pakning"), ov.to_pack.length, ov.waiting.length ? t("{n} venter på varer", { n: ov.waiting.length }) : t("ordrer"), "#/business/shipping", "clear_plate")}
-      ${statCard(t("Klar til afsendelse"), ov.to_ship.length, t("pakkede ordrer"), "#/business/shipping", "ready")}
-      ${statCard(t("Lavt lager"), ov.low_stock.length, ov.low_stock.length ? ov.low_stock.slice(0, 2).map((p) => esc(p.name)).join(", ") : t("alt er på lager"), "#/business/stock", ov.low_stock.length ? "paused" : "ready")}
+    <section class="stats biz-gap">
+      ${statCard(t("I produktion"), ov.runs.length, ov.runs.length ? t("{n} stk. mangler", { n: num(ov.runs.reduce((a, r) => a + r.remaining, 0)) }) : t("ingen serier i gang"), "#/business/runs", "printing", "layers")}
+      ${statCard(t("Klar til pakning"), ov.to_pack.length, ov.waiting.length ? t("{n} venter på varer", { n: ov.waiting.length }) : t("ordrer"), "#/business/shipping", "success", "box")}
+      ${statCard(t("Klar til afsendelse"), ov.to_ship.length, t("pakkede ordrer"), "#/business/shipping", "ready", "upload")}
+      ${statCard(t("Lavt lager"), ov.low_stock.length, ov.low_stock.length ? ov.low_stock.slice(0, 2).map((p) => esc(p.name)).join(", ") : t("alt er på lager"), "#/business/stock", ov.low_stock.length ? "paused" : "ready", "alert")}
     </section>
     <div class="biz-cols">
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Produktionsserier")}</h2><a href="#/business/runs">${t("Se alle")}</a></div>
@@ -245,19 +211,19 @@ async function renderOverview(main) {
   bindRunRows(main);
 }
 
-const statCard = (label, value, sub, href, cls) => `<a class="card stat biz-stat s-${cls}" href="${href}">
-  <span class="label"><span class="dot" style="background:var(--c)"></span>${label}</span><span class="value">${num(value)}</span><span class="sub">${sub}</span></a>`;
+const statCard = (label, value, sub, href, cls, ic) => `<a class="card stat hover st-${cls} biz-stat" href="${href}">
+  <span class="si">${icon(ic)}</span><span><span class="v">${num(value)}</span><span class="l">${label}</span><span class="hint">${sub}</span></span></a>`;
 const miniStat = (label, value, sub = "") => `<div class="card biz-mini"><span class="label">${label}</span><strong>${value}</strong>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
 
 function runRow(r) {
   return `<div class="biz-run" data-run="${r.id}">
     <div class="biz-run-top"><strong>${esc(r.product_name)}</strong>${r.status !== "active" ? pill(RUN_STATE[r.status]) : ""}
       <span class="spacer"></span><span class="biz-count"><b>${num(r.good)}</b> / ${num(r.target)}</span></div>
-    <div class="bar s-${r.late ? "paused" : "printing"}"><i style="width:${r.progress}%"></i></div>
+    <div class="bar st-${r.late ? "paused" : "printing"}"><i style="width:${r.progress}%"></i></div>
     <div class="biz-run-meta hint">${plural(r.plates_left, "plade tilbage", "plader tilbage")}
       ${r.eta ? ` · ${t("færdig ca.")} ${fmtEta(r.eta)}` : ""}${r.due_date ? ` · ${t("deadline")} ${fmtDay(r.due_date)}` : ""}
       ${r.late ? ` · <span class="biz-warn">${t("når ikke deadline")}</span>` : ""}
-      <button class="btn small biz-plate" data-plate="${r.id}" data-upp="${r.units_per_plate}" title="${t("Registrér en færdig plade ({n} stk.)", { n: r.units_per_plate })}">+ ${t("1 plade")}</button></div>
+      <button class="btn sm biz-plate" data-plate="${r.id}" data-upp="${r.units_per_plate}" title="${t("Registrér en færdig plade ({n} stk.)", { n: r.units_per_plate })}">+ ${t("1 plade")}</button></div>
   </div>`;
 }
 
@@ -265,7 +231,7 @@ function bindRunRows(el) {
   el.querySelectorAll("[data-plate]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
     const r = await act(() => api(`/api/business/runs/${b.dataset.plate}/register`, { method: "POST", body: { good: +b.dataset.upp, plates_ok: 1 } }));
-    if (r) { toast(t("{n} stk. lagt på lager", { n: r.units_per_plate })); renderBusiness(B.path, true); }
+    if (r) { toast(t("{n} stk. lagt på lager", { n: r.units_per_plate })); refresh(); }
   });
   el.querySelectorAll(".biz-run[data-run]").forEach((row) => row.onclick = () => runDetails(+row.dataset.run));
 }
@@ -293,18 +259,16 @@ function settingsForm() {
       ${field("next_order_number", t("Næste ordrenummer"), { type: "number", value: s.next_order_number, attrs: 'min="1"' })}</div>
     <div class="two">${field("filament_price_per_kg", t("Filamentpris"), { type: "number", value: s.filament_price_per_kg, attrs: 'min="0" step="any"', unit: `${esc(cur())}/kg`, hint: t("Bruges til at regne kostpris ud, hvis et produkt ikke har sin egen.") })}
       ${field("currency", t("Valuta"), { value: s.currency, attrs: 'maxlength="8"' })}</div>
-    <h3 class="biz-sub">${t("Modulet")}</h3>
-    <label class="biz-check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> ${t("Forretningsmodulet er slået til")}</label>
-    <span class="hint">${t("Slår du det fra, skjules menupunkterne. Dine data bliver liggende.")}</span>`,
+    <p class="hint">${t("Forretningsdelen slås til og fra under")} <a href="#/settings">${t("Indstillinger → Funktioner")}</a>. ${t("Dine data bliver liggende.")}</p>`,
   async (v) => {
     const body = {
-      enabled: v.enabled, order_prefix: v.order_prefix, next_order_number: v.next_order_number || 1,
+      order_prefix: v.order_prefix, next_order_number: v.next_order_number || 1,
       filament_price_per_kg: v.filament_price_per_kg ?? 0, currency: v.currency || "kr",
       sender: { name: v.s_name, address: v.s_address, zip: v.s_zip, city: v.s_city, phone: v.s_phone, email: v.s_email },
     };
     const s2 = await act(() => api("/api/business/settings", { method: "PUT", body }), t("Gemt"));
     if (!s2) return false;
-    B.settings = s2; drawNav(); renderBusiness(B.path, true);
+    B.settings = s2; refresh();
     return true;
   }, { wide: true });
 }
@@ -324,7 +288,7 @@ async function renderProducts(main) {
         <td class="r num">${p.price ? money(p.price) : "–"}</td>
         <td class="r num">${p.margin_per_unit != null ? money(p.margin_per_unit) : "–"}</td>
         <td class="r num ${p.low ? "biz-warn" : ""}">${num(p.available)}${p.in_production ? ` <span class="hint">+${num(p.in_production)}</span>` : ""}</td></tr>`).join("")}
-      </tbody></table></div>` : `<div class="panel empty"><h2>${t("Ingen produkter endnu")}</h2>
+      </tbody></table></div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("Ingen produkter endnu")}</h2>
       <p>${t("Et produkt er det, du sælger. Fortæl hvor mange der er på en plade, så kan PrintFarm regne tid, pris og lager ud for dig.")}</p>
       <button class="btn primary" id="new-prod2">+ ${t("Opret dit første produkt")}</button></div>`}
     ${archived.length ? `<details class="biz-archived"><summary>${t("Arkiverede produkter")} (${archived.length})</summary>
@@ -371,7 +335,7 @@ async function productForm(p) {
     const r = await act(() => api(p ? `/api/business/products/${p.id}` : "/api/business/products", { method: p ? "PUT" : "POST", body }),
       p ? t("Gemt") : t("Produkt oprettet"));
     if (!r) return false;
-    if (!p) location.hash = `#/business/products/${r.id}`; else renderBusiness(B.path, true);
+    if (!p) location.hash = `#/business/products/${r.id}`; else refresh();
     return true;
   }, { wide: true, okLabel: p ? t("Gem") : t("Opret produkt") });
 }
@@ -379,7 +343,7 @@ async function productForm(p) {
 async function renderProductPage(main, id) {
   const [p, runs, moves] = await Promise.all([api(`/api/business/products/${id}`), api(`/api/business/runs?product_id=${id}`),
     api(`/api/business/stock/moves?product_id=${id}&limit=50`)]);
-  main.innerHTML = `<div class="page-head"><a class="btn small" href="#/business/products">← ${t("Produkter")}</a>
+  main.innerHTML = `<div class="page-head"><a class="btn sm" href="#/business/products">← ${t("Produkter")}</a>
       <h1>${esc(p.name)}</h1>${p.sku ? `<span class="tag">${esc(p.sku)}</span>` : ""}${p.archived ? `<span class="tag">${t("Arkiveret")}</span>` : ""}
       <span class="spacer"></span><button class="btn" id="edit">${t("Rediger")}</button>
       <button class="btn primary" id="run">+ ${t("Produktionsserie")}</button></div>
@@ -408,7 +372,7 @@ async function renderProductPage(main, id) {
     <div class="biz-cols">
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Produktionsserier")}</h2></div>
         ${runs.length ? runs.slice(0, 8).map(runRow).join("") : `<p class="hint biz-pad">${t("Ingen endnu.")}</p>`}</section>
-      <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Lagerbevægelser")}</h2><button class="btn small" id="adjust">${t("Ret lager")}</button></div>
+      <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Lagerbevægelser")}</h2><button class="btn sm" id="adjust">${t("Ret lager")}</button></div>
         ${movesTable(moves, false)}</section>
     </div>`;
   $("#edit").onclick = () => productForm(p);
@@ -439,7 +403,7 @@ function adjustForm(p) {
     const mode = form.querySelector("input[name=mode]:checked").value;
     const body = mode === "count" ? { set_to: v.amount, note: v.note } : { qty: v.amount, note: v.note };
     const r = await act(() => api(`/api/business/products/${p.id}/stock`, { method: "POST", body }), t("Lageret er rettet"));
-    if (r) renderBusiness(B.path, true);
+    if (r) refresh();
     return !!r;
   });
   const m = $("#modal");
@@ -456,7 +420,7 @@ async function renderRuns(main) {
   const closed = runs.filter((r) => !["active", "paused", "planned"].includes(r.status));
   main.innerHTML = `<div class="page-head"><h1>${t("Produktion")}</h1><span class="spacer"></span>
     <button class="btn primary" id="new-run">+ ${t("Ny produktionsserie")}</button></div>
-    ${open.length ? `<div class="biz-run-grid">${open.map(runCard).join("")}</div>` : `<div class="panel empty"><h2>${t("Ingen serier i gang")}</h2>
+    ${open.length ? `<div class="biz-run-grid">${open.map(runCard).join("")}</div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("Ingen serier i gang")}</h2>
       <p>${t("En produktionsserie er et antal af ét produkt, fx 500 kroge. Den tæller selv op, når et print med produktets filnavn bliver færdigt, og du kan også registrere plader i hånden.")}</p>
       <button class="btn primary" id="new-run2">+ ${t("Start en serie")}</button></div>`}
     ${closed.length ? `<h2 class="biz-h2">${t("Afsluttede")}</h2><div class="panel biz-table"><table><thead><tr><th>${t("Produkt")}</th><th class="r">${t("Lavet")}</th>
@@ -469,7 +433,7 @@ async function renderRuns(main) {
   main.querySelectorAll("[data-run]").forEach((el) => el.onclick = (e) => { if (!e.target.closest("button")) runDetails(+el.dataset.run); });
   main.querySelectorAll("[data-plate]").forEach((b) => b.onclick = async () => {
     const r = await act(() => api(`/api/business/runs/${b.dataset.plate}/register`, { method: "POST", body: { good: +b.dataset.upp, plates_ok: 1 } }));
-    if (r) { toast(t("{n} stk. lagt på lager", { n: r.units_per_plate })); renderBusiness(B.path, true); }
+    if (r) { toast(t("{n} stk. lagt på lager", { n: r.units_per_plate })); refresh(); }
   });
 }
 
@@ -478,7 +442,7 @@ function runCard(r) {
     <div class="biz-run-top"><h3>${esc(r.product_name)}</h3><span class="spacer"></span>${pill(RUN_STATE[r.status])}</div>
     ${r.note ? `<div class="hint">${esc(r.note)}</div>` : ""}
     <div class="biz-big"><b>${num(r.good)}</b><span>/ ${num(r.target)} ${t("stk.")}</span><span class="spacer"></span><span class="biz-pct">${num(r.progress)} %</span></div>
-    <div class="bar s-${r.late ? "paused" : r.status === "paused" ? "paused" : "printing"}"><i style="width:${r.progress}%"></i></div>
+    <div class="bar st-${r.late ? "paused" : r.status === "paused" ? "paused" : "printing"}"><i style="width:${r.progress}%"></i></div>
     <dl class="kv biz-run-kv">
       <dt>${t("Mangler")}</dt><dd>${num(r.remaining)} ${t("stk.")} · ${plural(r.plates_left, "plade", "plader")}</dd>
       ${r.eta ? `<dt>${t("Færdig ca.")}</dt><dd>${fmtEta(r.eta)}${r.printers > 1 ? ` <span class="hint">(${r.printers} ${t("printere")})</span>` : ""}</dd>` : ""}
@@ -486,8 +450,8 @@ function runCard(r) {
       ${r.queued ? `<dt>${t("I printkøen")}</dt><dd>${r.queue_printing ? `${r.queue_printing} ${t("printer nu")} · ` : ""}${plural(r.queue_remaining, "plade venter", "plader venter")}</dd>` : ""}
       ${r.scrap || r.plates_failed ? `<dt>${t("Kvalitet")}</dt><dd>${num(r.scrap)} ${t("kasseret")} · ${plural(r.plates_failed, "fejlet plade", "fejlede plader")}</dd>` : ""}
     </dl>
-    <div class="btn-row">${r.status !== "paused" ? `<button class="btn small green" data-plate="${r.id}" data-upp="${r.units_per_plate}">+ ${t("1 plade")} (${r.units_per_plate} ${t("stk.")})</button>` : ""}
-      <button class="btn small" data-reg="${r.id}">${t("Registrér…")}</button></div>
+    <div class="btn-row">${r.status !== "paused" ? `<button class="btn sm success" data-plate="${r.id}" data-upp="${r.units_per_plate}">+ ${t("1 plade")} (${r.units_per_plate} ${t("stk.")})</button>` : ""}
+      <button class="btn sm" data-reg="${r.id}">${t("Registrér…")}</button></div>
   </article>`;
 }
 
@@ -512,7 +476,7 @@ async function runForm(pre = {}) {
       product_id: +v.product_id, target: v.target, printers: v.printers || 1, due_date: v.due_date || null, note: v.note,
       send_to_queue: !!v.send_to_queue } }), t("Produktionsserie oprettet"));
     if (!r) return false;
-    if (!location.hash.startsWith("#/business/runs")) location.hash = "#/business/runs"; else renderBusiness(B.path, true);
+    if (!location.hash.startsWith("#/business/runs")) location.hash = "#/business/runs"; else refresh();
     return true;
   }, { okLabel: t("Start serie") });
   const calc = () => {
@@ -539,11 +503,11 @@ async function runDetails(id) {
     r.status === "paused" || r.status === "planned" ? `<button type="button" class="btn" data-st="active">${t("Start")}</button>` : "",
     open && B.queue !== false && !r.queued ? `<button type="button" class="btn" data-q>${t("Send til printkø")}</button>` : "",
     open ? `<button type="button" class="btn" data-st="done">${t("Afslut")}</button>` : `<button type="button" class="btn" data-st="active">${t("Genåbn")}</button>`,
-    open ? `<button type="button" class="btn danger" data-st="cancelled">${t("Annuller serie")}</button>` : "",
-    !r.good && !r.scrap ? `<button type="button" class="btn danger" data-del>${t("Slet serie")}</button>` : "",
+    open ? `<button type="button" class="btn danger-ghost" data-st="cancelled">${t("Annuller serie")}</button>` : "",
+    !r.good && !r.scrap ? `<button type="button" class="btn danger-ghost" data-del>${t("Slet serie")}</button>` : "",
   ].join("");
   const { form, close } = formModal(`${r.product_name}: ${num(r.good)} / ${num(r.target)}`, `
-    <div class="bar s-printing"><i style="width:${r.progress}%"></i></div>
+    <div class="bar st-printing"><i style="width:${r.progress}%"></i></div>
     <h3 class="biz-sub">${t("Registrér færdige emner")}</h3>
     <div class="two">${field("plates", t("Færdige plader"), { type: "number", value: "", attrs: 'min="0" placeholder="0"', hint: t("{n} stk. pr. plade", { n: r.units_per_plate }) })}
       ${field("good", t("Eller antal gode stk."), { type: "number", value: "", attrs: 'placeholder="0"', hint: t("Negativt tal retter en fejl.") })}</div>
@@ -565,22 +529,22 @@ async function runDetails(id) {
     }
     const ok = await act(() => api(`/api/business/runs/${id}`, { method: "PATCH",
       body: { target: v.target, printers: v.printers, due_date: v.due_date || null, note: v.note } }), t("Gemt"));
-    if (ok) renderBusiness(B.path, true);
+    if (ok) refresh();
     return !!ok;
   }, { wide: true });
   form.querySelectorAll("[data-st]").forEach((b) => b.onclick = async () => {
     const st = b.dataset.st;
     if (st === "cancelled" && !(await confirmModal(t("Annuller serien?"), t("Det der allerede er lavet bliver på lageret. Plader i printkøen fjernes."), t("Annuller serien"), true))) return;
     const ok = await act(() => api(`/api/business/runs/${id}`, { method: "PATCH", body: { status: st } }), t("Gemt"));
-    if (ok) { close(); renderBusiness(B.path, true); }
+    if (ok) { close(); refresh(); }
   });
   form.querySelector("[data-q]")?.addEventListener("click", async () => {
     const ok = await act(() => api(`/api/business/runs/${id}/queue`, { method: "POST", body: {} }), t("Sendt til printkøen"));
-    if (ok) { close(); renderBusiness(B.path, true); }
+    if (ok) { close(); refresh(); }
   });
   form.querySelector("[data-del]")?.addEventListener("click", async () => {
     const ok = await act(() => api(`/api/business/runs/${id}`, { method: "DELETE" }).then(() => true), t("Serien er slettet"));
-    if (ok) { close(); renderBusiness(B.path, true); }
+    if (ok) { close(); refresh(); }
   });
 }
 document.addEventListener("click", (e) => {
@@ -595,16 +559,16 @@ async function renderStock(main) {
     <span class="hint">${t("Færdige varer, klar til at sælge")}</span></div>
     ${list.length ? `<div class="panel biz-table"><table><thead><tr><th>${t("Produkt")}</th><th class="r">${t("På lager")}</th>
       <th class="r">${t("Reserveret")}</th><th class="r">${t("Tilgængelig")}</th><th class="r">${t("På vej")}</th><th class="r">${t("Minimum")}</th><th></th></tr></thead><tbody>
-      ${list.map((p) => `<tr><td><a href="#/business/products/${p.id}"><strong>${esc(p.name)}</strong></a>${p.low ? ` <span class="status-pill s-paused"><span class="dot"></span>${t("Lavt")}</span>` : ""}</td>
+      ${list.map((p) => `<tr><td><a href="#/business/products/${p.id}"><strong>${esc(p.name)}</strong></a>${p.low ? ` <span class="badge st-paused">${t("Lavt")}</span>` : ""}</td>
         <td class="r num biz-strong">${num(p.on_hand)}</td><td class="r num">${p.reserved ? num(p.reserved) : "–"}</td>
         <td class="r num ${p.available < 0 ? "biz-warn" : ""}">${num(p.available)}</td>
         <td class="r num">${p.in_production ? num(p.in_production) : "–"}</td><td class="r num">${p.min_stock ? num(p.min_stock) : "–"}</td>
-        <td class="r"><button class="btn small" data-adj="${p.id}">${t("Ret")}</button>
-          ${p.low ? `<button class="btn small" data-refill="${p.id}" data-n="${Math.max(p.min_stock * 2 - p.projected, p.units_per_plate)}">${t("Producér")}</button>` : ""}</td></tr>`).join("")}
+        <td class="r"><button class="btn sm" data-adj="${p.id}">${t("Ret")}</button>
+          ${p.low ? `<button class="btn sm" data-refill="${p.id}" data-n="${Math.max(p.min_stock * 2 - p.projected, p.units_per_plate)}">${t("Producér")}</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div>
       <p class="hint biz-legend">${t("Reserveret = solgt til åbne ordrer, ikke pakket endnu. På vej = mangler i aktive produktionsserier.")}</p>
       <h2 class="biz-h2">${t("Seneste bevægelser")}</h2><div class="panel biz-table">${movesTable(moves)}</div>`
-    : `<div class="panel empty"><h2>${t("Lageret er tomt")}</h2><p>${t("Opret et produkt først. Lageret fyldes op af produktionsserier, eller du kan tælle det op i hånden.")}</p>
+    : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("Lageret er tomt")}</h2><p>${t("Opret et produkt først. Lageret fyldes op af produktionsserier, eller du kan tælle det op i hånden.")}</p>
       <a class="btn primary" href="#/business/products">${t("Gå til produkter")}</a></div>`}`;
   main.querySelectorAll("[data-adj]").forEach((b) => b.onclick = () => adjustForm(list.find((p) => p.id === +b.dataset.adj)));
   main.querySelectorAll("[data-refill]").forEach((b) => b.onclick = () => runForm({ product_id: +b.dataset.refill, target: +b.dataset.n }));
@@ -632,7 +596,7 @@ async function renderOrders(main) {
         <td class="num ${o.due_date && o.due_date < today() && ["waiting", "ready"].includes(o.state) ? "biz-warn" : ""}">${o.due_date ? fmtDay(o.due_date) : "–"}</td>
         <td>${pill(ORDER_STATE[o.state])}${o.state === "waiting" ? `<div class="hint">${t("mangler {n} stk.", { n: num(o.missing_units) })}</div>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`
-    : `<div class="panel empty">${all.length ? `<p>${t("Ingen ordrer i denne visning.")}</p>` : `<h2>${t("Ingen ordrer endnu")}</h2>
+    : `<div class="panel empty"><div class="empty-art">${icon("edit")}</div>${all.length ? `<p>${t("Ingen ordrer i denne visning.")}</p>` : `<h2>${t("Ingen ordrer endnu")}</h2>
       <p>${t("Skriv dine ordrer ind her, fx fra Etsy, din webshop eller et marked. PrintFarm holder øje med, om varerne er på lager, og fortæller hvad der skal produceres.")}</p>
       <a class="btn primary" href="#/business/orders/new">+ ${t("Opret første ordre")}</a>`}</div>`}`;
   main.querySelectorAll("[data-f]").forEach((c) => c.onclick = () => { orderFilter = c.dataset.f; renderOrders(main); });
@@ -650,12 +614,12 @@ async function orderForm(o) {
     <select name="lp" aria-label="${t("Produkt")}">${products.map((p) => `<option value="${p.id}" data-price="${p.price}" ${l.product_id === p.id ? "selected" : ""}>${esc(p.name)}${p.available > 0 ? ` (${num(p.available)} ${t("på lager")})` : ""}</option>`).join("")}</select>
     <div class="biz-unit"><input name="lq" type="number" min="1" value="${l.qty || 1}" aria-label="${t("Antal")}"><span>${t("stk.")}</span></div>
     <div class="biz-unit"><input name="lu" type="number" min="0" step="any" value="${l.unit_price ?? products[0].price}" aria-label="${t("Pris pr. stk.")}"><span>${esc(cur())}</span></div>
-    <button type="button" class="btn small" data-rm aria-label="${t("Fjern")}">×</button></div>`;
+    <button type="button" class="btn sm" data-rm aria-label="${t("Fjern")}">×</button></div>`;
   const editable = !o || o.status === "open";
   const { form, close } = formModal(o ? t("Rediger ordre #{n}", { n: o.number }) : t("Ny ordre"), `
     <h3 class="biz-sub">${t("Varer")}</h3>
     <div id="lines">${(o?.lines.length ? o.lines : [{}]).map(lineRow).join("")}</div>
-    ${editable ? `<div><button type="button" class="btn small" id="add-line">+ ${t("Tilføj vare")}</button></div>` : `<p class="hint">${t("Varerne kan ikke ændres, når ordren er pakket.")}</p>`}
+    ${editable ? `<div><button type="button" class="btn sm" id="add-line">+ ${t("Tilføj vare")}</button></div>` : `<p class="hint">${t("Varerne kan ikke ændres, når ordren er pakket.")}</p>`}
     <h3 class="biz-sub">${t("Kunde")}</h3>
     <div class="two">${field("customer", t("Navn"), { value: o?.customer, attrs: 'maxlength="120"' })}${field("company", t("Firma"), { value: o?.company, attrs: 'maxlength="120"', hint: t("Valgfrit") })}</div>
     ${field("address", t("Adresse"), { value: o?.address, attrs: 'maxlength="300"' })}
@@ -683,7 +647,7 @@ async function orderForm(o) {
     if (!o) {
       B.settings = await api("/api/business/settings");
       location.hash = `#/business/orders/${r.id}`;
-    } else renderBusiness(B.path, true);
+    } else refresh();
     return true;
   }, { wide: true, okLabel: o ? t("Gem") : t("Opret ordre") });
   if (!o) {
@@ -693,7 +657,7 @@ async function orderForm(o) {
       if (m.hidden) { obs.disconnect(); if (location.hash === "#/business/orders/new") location.hash = "#/business/orders"; }
     });
     obs.observe(m, { attributes: true, attributeFilter: ["hidden"] });
-    if (location.hash === "#/business/orders/new") renderOrders($("#main"));
+    if (location.hash === "#/business/orders/new") renderOrders(B.el);
   }
   const total = () => {
     let sum = 0, units = 0;
@@ -724,7 +688,7 @@ async function renderOrder(main, id) {
   const o = await api(`/api/business/orders/${id}`);
   const plan = o.status === "open" ? await api(`/api/business/orders/${id}/boxes`).catch((e) => ({ error: e.message })) : null;
   const addr = [o.company, o.customer, o.address, `${o.zip} ${o.city}`.trim(), o.country !== "Danmark" ? o.country : ""].filter(Boolean);
-  main.innerHTML = `<div class="page-head"><a class="btn small" href="#/business/orders">← ${t("Ordrer")}</a>
+  main.innerHTML = `<div class="page-head"><a class="btn sm" href="#/business/orders">← ${t("Ordrer")}</a>
       <h1>${t("Ordre")} #${esc(o.number)}</h1>${pill(ORDER_STATE[o.state])}<span class="spacer"></span>
       <button class="btn" id="edit">${t("Rediger")}</button></div>
     ${nextStep(o)}
@@ -760,8 +724,8 @@ async function renderOrder(main, id) {
       <span class="spacer"></span>
       ${o.status === "packed" ? `<button class="btn" id="unpack">${t("Fortryd pakning")}</button>` : ""}
       ${o.status === "cancelled" ? `<button class="btn" id="reopen">${t("Genåbn ordre")}</button>` : ""}
-      ${["open", "packed"].includes(o.status) ? `<button class="btn danger" id="cancel">${t("Annuller ordre")}</button>` : ""}
-      ${o.status === "open" || o.status === "cancelled" ? `<button class="btn danger" id="del">${t("Slet")}</button>` : ""}
+      ${["open", "packed"].includes(o.status) ? `<button class="btn danger-ghost" id="cancel">${t("Annuller ordre")}</button>` : ""}
+      ${o.status === "open" || o.status === "cancelled" ? `<button class="btn danger-ghost" id="del">${t("Slet")}</button>` : ""}
     </div>`;
   $("#edit").onclick = () => orderForm(o);
   bindOrderActions(main, o);
@@ -770,22 +734,22 @@ async function renderOrder(main, id) {
 function nextStep(o) {
   if (o.state === "waiting") {
     const short = o.lines.reduce((a, l) => a + Math.max(0, l.missing - l.in_production), 0);
-    return `<div class="biz-next s-paused"><div><strong>${t("Mangler {n} stk. på lager", { n: num(o.missing_units) })}</strong>
+    return `<div class="biz-next st-paused"><div><strong>${t("Mangler {n} stk. på lager", { n: num(o.missing_units) })}</strong>
       <div class="hint">${short ? t("Start produktion af det der mangler, så tæller ordren selv op.") : t("Det der mangler er i produktion.")}</div></div>
       <span class="spacer"></span>${short ? `<button class="btn primary" data-act="produce">${t("Producér det der mangler")}</button>` : ""}
       <button class="btn" data-act="force">${t("Pak alligevel")}</button></div>`;
   }
-  if (o.state === "ready") return `<div class="biz-next s-printing"><div><strong>${t("Alle varer er på lager")}</strong>
+  if (o.state === "ready") return `<div class="biz-next st-printing"><div><strong>${t("Alle varer er på lager")}</strong>
       <div class="hint">${t("Pak ordren. Varerne trækkes fra lageret.")}</div></div><span class="spacer"></span>
       <button class="btn primary" data-act="pack">${t("Markér som pakket")}</button></div>`;
-  if (o.state === "packed") return `<div class="biz-next s-clear_plate"><div><strong>${t("Pakket og klar til afsendelse")}</strong>
+  if (o.state === "packed") return `<div class="biz-next st-clear_plate"><div><strong>${t("Pakket og klar til afsendelse")}</strong>
       <div class="hint">${t("Skriv track & trace-nummeret, når pakken er afleveret.")}</div></div><span class="spacer"></span>
-      <button class="btn green" data-act="ship">${t("Markér som sendt")}</button></div>`;
+      <button class="btn success" data-act="ship">${t("Markér som sendt")}</button></div>`;
   return "";
 }
 
 function bindOrderActions(el, o) {
-  const reload = () => renderBusiness(B.path, true);
+  const reload = () => refresh();
   el.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     const a = b.dataset.act;
     if (a === "produce") {
@@ -823,7 +787,7 @@ function shipForm(o, after) {
   async (v) => {
     if (v.carrier) localStorage.setItem("biz-carrier", v.carrier);
     const r = await act(() => api(`/api/business/orders/${o.id}/ship`, { method: "POST", body: v }), t("Ordre #{n} er sendt", { n: o.number }));
-    if (r) (after || (() => renderBusiness(B.path, true)))();
+    if (r) (after || (() => refresh()))();
     return !!r;
   }, { okLabel: t("Markér som sendt") });
 }
@@ -853,7 +817,7 @@ async function renderShipping(main) {
   main.innerHTML = `<div class="page-head"><h1>${t("Forsendelse")}</h1><span class="spacer"></span>
     <form id="scan" class="biz-scan"><input id="scan-in" placeholder="${t("Scan eller skriv ordrenummer")}" aria-label="${t("Scan eller skriv ordrenummer")}" autocomplete="off"></form>
     ${toPack.length ? `<a class="btn" href="#/business/print/slips/0" target="_blank">${t("Print alle pakkesedler")}</a>` : ""}</div>
-    ${Object.keys(need).length ? `<div class="biz-next s-printing"><div><strong>${t("Kasser til dagens pakning")}</strong>
+    ${Object.keys(need).length ? `<div class="biz-next st-printing"><div><strong>${t("Kasser til dagens pakning")}</strong>
       <div class="hint">${Object.entries(need).map(([k, n]) => {
         const b = activeBoxes.find((x) => x.name === k);
         const short = b && b.stock != null && b.stock < n;
@@ -863,7 +827,7 @@ async function renderShipping(main) {
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Klar til pakning")} <span class="hint">${toPack.length}</span></h2></div>
         ${toPack.length ? toPack.map((o, i) => `<div class="biz-pack">
           <div class="biz-pack-top"><a href="#/business/orders/${o.id}"><strong>#${esc(o.number)}</strong> ${esc(o.customer || o.company)}</a><span class="spacer"></span>
-            <button class="btn small primary" data-pack="${o.id}">${t("Pakket")}</button></div>
+            <button class="btn sm primary" data-pack="${o.id}">${t("Pakket")}</button></div>
           <div class="hint">${o.lines.map((l) => `${num(l.qty)} × ${esc(l.name)}`).join(", ")}</div>
           <div class="biz-pack-boxes">${plans[i].error ? `<span class="hint">${esc(plans[i].error)}</span>`
             : Object.entries(plans[i].boxes_needed).map(([k, n]) => `<span class="tag">${n} × ${esc(k)}</span>`).join(" ")
@@ -872,20 +836,20 @@ async function renderShipping(main) {
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Klar til afsendelse")} <span class="hint">${packed.length}</span></h2></div>
         ${packed.length ? packed.map((o) => `<div class="biz-pack">
           <div class="biz-pack-top"><a href="#/business/orders/${o.id}"><strong>#${esc(o.number)}</strong> ${esc(o.customer || o.company)}</a><span class="spacer"></span>
-            <a class="btn small" href="#/business/print/label/${o.id}" target="_blank">${t("Label")}</a>
-            <button class="btn small green" data-ship="${o.id}">${t("Sendt")}</button></div>
+            <a class="btn sm" href="#/business/print/label/${o.id}" target="_blank">${t("Label")}</a>
+            <button class="btn sm success" data-ship="${o.id}">${t("Sendt")}</button></div>
           <div class="hint">${esc([o.address, `${o.zip} ${o.city}`.trim()].filter(Boolean).join(", "))}</div></div>`).join("")
           : `<p class="hint biz-pad">${t("Ingen pakkede ordrer.")}</p>`}</section>
     </div>
-    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Kassestørrelser")}</h2><button class="btn small" id="add-box">+ ${t("Tilføj kasse")}</button></div>
+    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Kassestørrelser")}</h2><button class="btn sm" id="add-box">+ ${t("Tilføj kasse")}</button></div>
       ${boxes.length ? `<table><thead><tr><th>${t("Navn")}</th><th>${t("Indvendige mål")}</th><th class="r">${t("Maks. vægt")}</th>
         <th class="r">${t("Pris")}</th><th class="r">${t("På lager")}</th><th></th></tr></thead><tbody>
         ${boxes.map((b) => `<tr class="${b.archived ? "biz-dim" : ""}"><td><strong>${esc(b.name)}</strong></td><td class="num">${num(b.length_mm)} × ${num(b.width_mm)} × ${num(b.height_mm)} mm <span class="hint">${num(b.volume_l, 1)} L</span></td>
           <td class="r num">${num(b.max_weight_g / 1000, 1)} kg</td><td class="r num">${b.cost ? money(b.cost) : "–"}</td>
-          <td class="r num">${b.stock == null ? "–" : num(b.stock)}</td><td class="r"><button class="btn small" data-box="${b.id}">${t("Rediger")}</button></td></tr>`).join("")}
+          <td class="r num">${b.stock == null ? "–" : num(b.stock)}</td><td class="r"><button class="btn sm" data-box="${b.id}">${t("Rediger")}</button></td></tr>`).join("")}
         </tbody></table>` : `<div class="empty"><p>${t("Tilføj de kasser og poser du sender i, med indvendige mål. Så regner PrintFarm ud, hvilken kasse hver ordre skal i, og hvor mange kasser du skal bruge i dag.")}</p>
         <button class="btn primary" id="add-box2">+ ${t("Tilføj din første kasse")}</button></div>`}</section>
-    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Afsender")}</h2><button class="btn small" id="sender">${t("Rediger")}</button></div>
+    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Afsender")}</h2><button class="btn sm" id="sender">${t("Rediger")}</button></div>
       <div class="biz-pad biz-addr">${senderLines().length ? senderLines().map(esc).join("<br>") : `<span class="hint">${t("Ikke udfyldt endnu. Den kommer på adresselabels.")}</span>`}</div></section>`;
   main.querySelectorAll("#add-box,#add-box2").forEach((b) => b.onclick = () => boxForm(null));
   main.querySelectorAll("[data-box]").forEach((b) => b.onclick = () => boxForm(boxes.find((x) => x.id === +b.dataset.box)));
@@ -901,7 +865,7 @@ async function renderShipping(main) {
     else toast(t("Fandt ingen ordre med nummer {n}", { n: q }), true);
   };
   main.querySelectorAll("[data-pack]").forEach((b) => b.onclick = async () => {
-    if (await act(() => api(`/api/business/orders/${b.dataset.pack}/pack`, { method: "POST", body: {} }), t("Ordren er pakket"))) renderBusiness(B.path, true);
+    if (await act(() => api(`/api/business/orders/${b.dataset.pack}/pack`, { method: "POST", body: {} }), t("Ordren er pakket"))) refresh();
   });
   main.querySelectorAll("[data-ship]").forEach((b) => b.onclick = () => shipForm(packed.find((o) => o.id === +b.dataset.ship)));
 }
@@ -926,12 +890,12 @@ function boxForm(b) {
   async (v) => {
     const body = { ...v, max_weight_g: (v.max_weight_g || 20) * 1000, box_weight_g: v.box_weight_g || 0, cost: v.cost || 0, archived: !!v.archived };
     const r = await act(() => api(b ? `/api/business/boxes/${b.id}` : "/api/business/boxes", { method: b ? "PUT" : "POST", body }), t("Gemt"));
-    if (r) renderBusiness(B.path, true);
+    if (r) refresh();
     return !!r;
-  }, { extraButtons: b ? `<button type="button" class="btn danger" id="del-box">${t("Slet")}</button>` : "" });
+  }, { extraButtons: b ? `<button type="button" class="btn danger-ghost" id="del-box">${t("Slet")}</button>` : "" });
   $("#del-box")?.addEventListener("click", async () => {
     if (await act(() => api(`/api/business/boxes/${b.id}`, { method: "DELETE" }).then(() => true), t("Kassen er slettet"))) {
-      $("#modal").hidden = true; $("#modal").innerHTML = ""; renderBusiness(B.path, true);
+      $("#modal").hidden = true; $("#modal").innerHTML = ""; refresh();
     }
   });
 }
@@ -998,3 +962,31 @@ export function code128Svg(text, height = 50) {
   [...widths].forEach((w, i) => { if (i % 2 === 0) bars += `<rect x="${x}" y="0" width="${w}" height="${height}"/>`; x += +w; });
   return `<svg class="biz-barcode" viewBox="0 0 ${x + 10} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(text)}">${bars}</svg>`;
 }
+
+// ---------------------------------------------------------------- setup wizard step
+registerSetupStep({
+  id: "business", order: 50,
+  when: (draft) => draft.modules.business,
+  title: "Din forretning",
+  lead: "Afsenderen kommer på dine adresselabels og pakkesedler. Du kan ændre det senere under Forretning.",
+  render(el) {
+    const draw = (s) => {
+      const snd = s?.sender || {};
+      el.innerHTML = `<div class="form" style="max-width:560px">
+        ${field("w_name", t("Navn på forretningen"), { value: snd.name, attrs: 'placeholder="Min Printfarm"' })}
+        ${field("w_address", t("Adresse"), { value: snd.address })}
+        <div class="two">${field("w_zip", t("Postnr."), { value: snd.zip })}${field("w_city", t("By"), { value: snd.city })}</div>
+        ${field("w_email", t("E-mail"), { type: "email", value: snd.email, hint: t("Valgfri. Står på pakkesedlen.") })}</div>`;
+    };
+    draw(B.settings);
+    api("/api/business/settings").then((s) => { B.settings = s; if (!el.querySelector("input:focus")) draw(s); }).catch(() => {});
+    return {
+      canSkip: true,
+      save: async () => {
+        const v = (k) => el.querySelector(`#f-${k}`)?.value.trim() || "";
+        B.settings = await api("/api/business/settings", { method: "PUT", body: {
+          sender: { name: v("w_name"), address: v("w_address"), zip: v("w_zip"), city: v("w_city"), email: v("w_email") } } });
+      },
+    };
+  },
+});

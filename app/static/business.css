@@ -1,10 +1,5 @@
 /* Business module. Loaded by business.js; builds on the shared variables and classes in style.css. */
 
-/* ---- sidebar ---- */
-.biz-nav { display: flex; flex-direction: column; gap: .15rem; margin-top: 1rem; }
-.biz-nav .nav-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); padding: .3rem .7rem; }
-.biz-nav a.biz-off { color: var(--ink-3); font-size: .88rem; }
-
 /* ---- layout bits ---- */
 .biz-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .biz-block { margin-bottom: 1rem; overflow: hidden; }
@@ -23,7 +18,7 @@ tr.click:hover td { background: var(--bg); }
 .biz-strong { font-weight: 700; }
 .biz-warn { color: var(--paused); font-weight: 700; }
 .biz-neg { color: var(--failed); font-weight: 600; }
-.biz-pos { color: var(--clear); font-weight: 600; }
+.biz-pos { color: var(--done); font-weight: 600; }
 .biz-dim td { opacity: .55; }
 .small { font-size: .82rem; }
 .biz-legend { margin: .6rem .2rem 0; }
@@ -37,7 +32,7 @@ tr.click:hover td { background: var(--bg); }
 .biz-intro p { color: var(--ink-2); line-height: 1.55; }
 .biz-checks { list-style: none; padding: 0; margin: 1.2rem 0 1.6rem; display: grid; gap: .55rem; }
 .biz-checks li { padding-left: 1.8rem; position: relative; font-weight: 500; }
-.biz-checks li::before { content: "✓"; position: absolute; left: 0; top: -.05rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--clear-bg); color: var(--clear); font-size: .8rem; display: grid; place-items: center; font-weight: 800; }
+.biz-checks li::before { content: "✓"; position: absolute; left: 0; top: -.05rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--done-bg); color: var(--done); font-size: .8rem; display: grid; place-items: center; font-weight: 800; }
 
 /* ---- getting started ---- */
 .biz-start { padding: 1.1rem 1.3rem 1.2rem; margin-bottom: 1.25rem; }
@@ -47,13 +42,15 @@ tr.click:hover td { background: var(--bg); }
 .biz-start li a { font-weight: 700; text-decoration: none; }
 .biz-start li.ok a { color: var(--ink-3); text-decoration: line-through; }
 .biz-start .check { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: .75rem; font-weight: 800; }
-.biz-start li.ok .check { background: var(--clear); border-color: var(--clear); color: #fff; }
+.biz-start li.ok .check { background: var(--done); border-color: var(--done); color: #fff; }
 
 /* ---- stats ---- */
 .biz-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
 .biz-stat { text-decoration: none; color: inherit; min-height: 118px; }
-.biz-stat .value { color: var(--c); }
-.biz-stat.s-ready .value { color: var(--ink); }
+.biz-stat { text-decoration: none; }
+.biz-stat .v { color: var(--sc); }
+.biz-stat.st-ready .v { color: var(--ink); }
+.biz-stat .hint { display: block; }
 .biz-mini { display: flex; flex-direction: column; gap: .15rem; }
 .biz-mini .label { color: var(--ink-2); font-weight: 600; font-size: .85rem; }
 .biz-mini strong { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
@@ -87,8 +84,8 @@ tr.click:hover td { background: var(--bg); }
 .biz-order:hover { background: var(--bg); }
 .biz-order-no { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 4.5rem; }
 .biz-order-who { display: flex; flex-direction: column; }
-.biz-next { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: .9rem 1.1rem; border-radius: var(--radius); margin-bottom: 1rem; background: var(--bg-s); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
-.biz-next strong { color: var(--c); }
+.biz-next { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: .9rem 1.1rem; border-radius: var(--r); margin-bottom: 1rem; background: var(--sbg); border: 1px solid color-mix(in srgb, var(--sc) 30%, transparent); }
+.biz-next strong { color: var(--sc); }
 .biz-addr { line-height: 1.55; }
 .biz-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px 120px auto; gap: .5rem; margin-bottom: .5rem; align-items: center; }
 .biz-line select, .biz-line input { width: 100%; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
@@ -127,8 +124,7 @@ tr.click:hover td { background: var(--bg); }
 .biz-moves td { padding: .5rem 1.1rem; }
 
 /* ---- print views ---- */
-body.biz-print .sidebar, body.biz-print .layout > nav { display: none; }
-body.biz-print .layout { grid-template-columns: 1fr; }
+body[data-page="business-print"] main { padding: 1.5rem; }
 .biz-print-bar { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
 .biz-sheets { display: flex; flex-wrap: wrap; gap: 1rem; }
 .biz-label { width: 100mm; height: 150mm; background: #fff; color: #000; border: 1px solid #ccc; padding: 6mm; display: flex; flex-direction: column; gap: 4mm; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
@@ -168,8 +164,6 @@ body.biz-print .layout { grid-template-columns: 1fr; }
   .biz-cols { grid-template-columns: 1fr; }
   .biz-three { grid-template-columns: 1fr 1fr; }
   .biz-line { grid-template-columns: 1fr 90px; }
-  .biz-nav { flex-direction: row; margin-top: 0; }
-  .biz-nav .nav-label { display: none; }
 }
 .biz-unit input { padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
 .biz-time .biz-unit { min-width: 0; }
@@ -180,3 +174,17 @@ body.biz-print .layout { grid-template-columns: 1fr; }
   .biz-three { grid-template-columns: 1fr; }
 }
 .biz-scan input { padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 240px; }
+
+/* ---- business tabs (redesign) ---- */
+.biz-tabs { margin-bottom: 1.2rem; flex-wrap: wrap; }
+.biz-tabs button .i { width: 1.05em; height: 1.05em; }
+.biz-gap { margin-bottom: 1.25rem; }
+.toolbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+#biz-page .page-head { align-items: center; }
+#biz-page .page-head h1 { margin: 0; }
+.biz-block-head h2, .biz-h2 { font-size: 1.08rem; }
+.biz-start .check .i { width: 14px; height: 14px; stroke-width: 3; }
+.biz-run .bar, .biz-run-card .bar { --sc: var(--printing); }
+.biz-run .bar.st-paused, .biz-run-card .bar.st-paused { --sc: var(--paused); }
+@media (max-width: 720px) { .biz-tabs button span { display: none; } }
+.biz-stat .v, .biz-stat .l { display: block; }

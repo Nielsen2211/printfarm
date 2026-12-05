@@ -22,7 +22,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 
 ### Forretning (valgfrit)
 
-Sælger du dine print, kan du slå forretningsmodulet til under **+ Forretning** i menuen. Det er slået fra som standard, så en hobbybruger ser en enkel app.
+Sælger du dine print, kan du slå **Forretning** til under Indstillinger → Funktioner (eller vælge profilen Lille forretning / Print farm i opsætningsguiden). For en hobbybruger er det slået fra, så appen forbliver enkel.
 
 - **Produkter** med stk. pr. plade, printtid, filament, pris, kostpris og dækningsbidrag.
 - **Produktionsserier** (fx 470 / 500 stk.) med forventet færdigtid og deadline. De tæller selv op, når et print med produktets filnavn bliver færdigt, eller når printkøen melder en plade færdig.
