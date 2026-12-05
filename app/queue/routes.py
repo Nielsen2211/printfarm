@@ -214,6 +214,10 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     def plan(hours: int = 48):
         return queue.plan(max(1, min(hours, 24 * 7)))
 
+    @r.get("/api/queue/upcoming")
+    def upcoming(hours: int = 24, limit: int = 5):
+        return queue.upcoming(max(1, min(hours, 24 * 7)), max(1, min(limit, 50)))
+
     @r.get("/api/queue/status")
     def status():
         items = queue.items("active")

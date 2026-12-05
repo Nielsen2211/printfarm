@@ -12,14 +12,20 @@
 //     render(printer) { return "<div class='dsec'>…</div>"; },  // HTML, called on every redraw of the printer drawer: keep it fast and synchronous
 //     bind(el, printer) { ... },                                 // optional: wire up buttons after the HTML is in place
 //   });
+//
+//   registerPrinterCardNote({
+//     id: "queue", order: 10, module: "queue",
+//     render(printer) { return "<div class='…'>…</div>" },  // one short line under the job on a printer card; "" for none
+//   });                                                      // only the first non-empty note is shown
 import { moduleOn } from "./store.js";
 
-const dash = [], printer = [];
+const dash = [], printer = [], cardNotes = [];
 const on = (s) => !s.module || moduleOn(s.module);
 const add = (list, s) => { list.push({ order: 100, ...s }); list.sort((a, b) => a.order - b.order); };
 
 export const registerDashboardSection = (s) => add(dash, s);
 export const registerPrinterSection = (s) => add(printer, s);
+export const registerPrinterCardNote = (s) => add(cardNotes, s);
 
 /** Draw every dashboard section into el; returns a cleanup function. */
 export function renderDashboardSections(el) {
@@ -39,4 +45,12 @@ export const printerSectionsHtml = (p) => printer.filter(on).map((s) => {
 
 export function bindPrinterSections(el, p) {
   printer.filter(on).forEach((s) => { try { s.bind?.(el, p); } catch (e) { console.error(e); } });
+}
+
+/** The first non-empty card note for printer p (HTML), or "". */
+export function printerCardNote(p) {
+  for (const s of cardNotes.filter(on)) {
+    try { const html = s.render(p); if (html) return html; } catch (e) { console.error(e); }
+  }
+  return "";
 }

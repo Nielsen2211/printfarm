@@ -33,6 +33,7 @@ q.remove_item(item_id)          # copies already printing finish normally
 q.cancel_by_tag("business_run:12") -> int
 q.add_matcher(fn)               # fn(printer_view, item) -> (ok, reason_in_danish)
 q.plan(hours=48)                # same as GET /api/queue/plan
+q.upcoming(hours=24, limit=5)   # same as GET /api/queue/upcoming
 
 lib = app.state.library
 lib.list(q="", folder=None); lib.get(file_id); lib.path(file_dict)
@@ -70,3 +71,4 @@ Queue
 - `GET /api/queue/status` (settings, counts, recent log) · `PUT /api/queue/settings` `{auto, schedule, max_failures}`
 - `PUT /api/queue/printers/{id}` `{auto}` · `POST /api/queue/dispatch` · `GET /api/queue/runs`
 - `GET /api/queue/plan?hours=48` → `{rounds: [{at, plates[], starts[], filament[]}], timeline: [per printer], eta: {item_id: unix|null}, next_round, avg_wait_s}`
+- `GET /api/queue/upcoming?hours=24&limit=5` → `{auto, mode, next_round, counts: {items, copies_left, held, printing}, starts: [first starts overall], printers: {id: {next: {item_id, name, start, end, thumbnail_url, colors, filament_type} | null, reason, auto}}}`. `reason` is only set when something waits in the queue but this printer gets nothing. Used by the dashboard section, printer cards and the printer drawer (`static/queue-extras.js`).
