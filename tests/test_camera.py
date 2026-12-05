@@ -89,7 +89,7 @@ def test_bambu_camera_choice(monkeypatch):
     cam = bambu_camera(cfg, "X1C", {"rtsp_url": "disable"})
     assert not cam.available and "LAN Mode Liveview" in cam.reason
     cam = bambu_camera(cfg, "H2D", {}, connected=False)
-    assert not cam.available and "ikke forbundet" in cam.reason
+    assert not cam.available and "not connected" in cam.reason
     monkeypatch.setattr("app.camera.service.ffmpeg_path", lambda: None)
     cam = bambu_camera(cfg, "X1C", {"rtsp_url": "rtsps://10.0.0.5/streaming/live/1"})
     assert not cam.available and "ffmpeg" in cam.reason
@@ -182,7 +182,7 @@ def test_http_source_mjpeg_snapshot_and_errors(mjpeg_server):
     assert asyncio.run(take(HttpSource(f"{mjpeg_server}/snap", snapshot_interval=0.01), 2)) == [JPEG] * 2
     with pytest.raises(CameraError, match="login"):
         asyncio.run(take(HttpSource(f"{mjpeg_server}/secret"), 1))
-    with pytest.raises(CameraError, match="forbinde"):
+    with pytest.raises(CameraError, match="connect"):
         asyncio.run(take(HttpSource("http://127.0.0.1:1/"), 1))
 
 
@@ -246,7 +246,7 @@ class CountingSource:
     async def frames(self):
         self.opened += 1
         if self.fail:
-            raise CameraError("Kameraet er væk")
+            raise CameraError("The camera is gone")
         i = 0
         while True:
             i += 1
@@ -285,9 +285,9 @@ def test_hub_reports_errors(monkeypatch):
 
     async def run():
         hub = CameraHub(lambda: CountingSource(fail=True), idle_grace=0.05)
-        with pytest.raises(CameraError, match="væk"):
+        with pytest.raises(CameraError, match="gone"):
             await hub.snapshot(timeout=2)
-        with pytest.raises(CameraError, match="væk"):
+        with pytest.raises(CameraError, match="gone"):
             async for _ in hub.stream():
                 pass
         await hub.close()
@@ -316,7 +316,7 @@ def test_demo_camera_snapshot_and_stream(client):
 def test_camera_settings(client, mjpeg_server):
     pid = add_sim(client)
     r = client.put(f"/api/camera/{pid}", json={"mode": "off"})
-    assert r.status_code == 200 and not r.json()["available"] and "slået fra" in r.json()["reason"]
+    assert r.status_code == 200 and not r.json()["available"] and "turned off" in r.json()["reason"]
     assert client.get(f"/api/camera/{pid}/snapshot").status_code == 409
 
     assert client.put(f"/api/camera/{pid}", json={"rotate": 45}).status_code == 400
@@ -342,7 +342,7 @@ def test_camera_settings(client, mjpeg_server):
     # a dead camera answers with a readable error instead of an empty stream
     client.put(f"/api/camera/{pid}", json={"url": "http://127.0.0.1:1/?action=stream"})
     r = client.get(f"/api/camera/{pid}/stream")
-    assert r.status_code == 503 and "forbinde" in r.json()["detail"]
+    assert r.status_code == 503 and "connect" in r.json()["detail"]
 
     assert client.put("/api/camera", json={"dashboard": False}).json() == {"dashboard": False}
 
@@ -362,13 +362,25 @@ def test_camera_follows_printer_changes(client):
                                            "config": {"host": "", "serial": "X", "access_code": "12345678"}})
     pid = r.json()["id"]
     cam = client.get(f"/api/camera/{pid}").json()
-    assert not cam["available"] and "IP-adresse" in cam["reason"]
+    assert not cam["available"] and "IP address" in cam["reason"]
     client.put(f"/api/printers/{pid}", json={"name": "B", "kind": "bambu", "model": "P1S", "enabled": False,
                                              "config": {"host": "127.0.0.1", "serial": "X", "access_code": MASK}})
     cam = client.get(f"/api/camera/{pid}").json()
-    assert not cam["available"] and "slået fra" in cam["reason"]
+    assert not cam["available"] and "turned off" in cam["reason"]
     client.put(f"/api/printers/{pid}", json={"name": "B", "kind": "bambu", "model": "P1S", "enabled": True,
                                              "config": {"host": "127.0.0.1", "serial": "X", "access_code": MASK}})
     cam = client.get(f"/api/camera/{pid}").json()
     assert cam["available"] and cam["kind"] == "bambu-jpeg"
     assert client.app.state.camera.cams[pid].source.code == "12345678"  # the masked code was kept
+
+
+def test_camera_texts_in_danish(client):
+    pid = add_sim(client)
+    client.put(f"/api/camera/{pid}", json={"mode": "off"})
+    r = client.get(f"/api/camera/{pid}", headers={"X-Lang": "da"})
+    assert r.json()["reason"] == "Kameraet er slået fra for denne printer."
+    r = client.get(f"/api/camera/{pid}/snapshot", headers={"X-Lang": "da"})
+    assert r.status_code == 409 and "slået fra" in r.json()["detail"]
+    r = client.put(f"/api/camera/{pid}", json={"rotate": 45}, headers={"X-Lang": "da"})
+    assert "Drejning" in r.json()["detail"]
+    assert client.get(f"/api/camera/{pid}").json()["reason"].startswith("The camera is turned off")

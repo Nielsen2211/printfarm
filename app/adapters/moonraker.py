@@ -53,6 +53,7 @@ class MoonrakerAdapter(PollingAdapter):
     kind = "moonraker"
     default_port = 7125
     accepts = (".gcode",)
+    capabilities = PollingAdapter.capabilities | {"gcode"}
     secret_keys = ("api_key",)
 
     def headers(self):
@@ -76,6 +77,10 @@ class MoonrakerAdapter(PollingAdapter):
         with open(path, "rb") as fh:
             await self.request("POST", "/server/files/upload", files={"file": (filename, fh)},
                                data={"print": "true"}, timeout=300)
+
+    async def send_gcode(self, script):
+        # Moonraker answers when the script (e.g. a plate-swap macro) has finished running.
+        await self.request("POST", "/printer/gcode/script", json={"script": script}, timeout=900)
 
     async def describe(self):
         try:

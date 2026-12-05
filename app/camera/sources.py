@@ -18,12 +18,21 @@ from typing import AsyncIterator, Callable
 
 import httpx
 
+from ..i18n import tr
+
 MAX_FRAME = 8 * 1024 * 1024
 JPEG_SOI, JPEG_EOI = b"\xff\xd8", b"\xff\xd9"
 
 
 class CameraError(Exception):
-    """A camera problem; the message is Danish and shown to the user."""
+    """A camera problem shown to the user. ``text`` is English with {placeholders}; ``local()`` translates it."""
+
+    def __init__(self, text: str, **vars):
+        self.text, self.vars = text, vars
+        super().__init__(text.format(**vars) if vars else text)
+
+    def local(self) -> str:
+        return tr(self.text, **self.vars)
 
 
 # ---------------------------------------------------------------------------- MJPEG over HTTP
@@ -124,15 +133,15 @@ def http_error(e: Exception) -> CameraError:
     if isinstance(e, httpx.HTTPStatusError):
         code = e.response.status_code
         if code in (401, 403):
-            return CameraError("Kameraet kræver login. Skriv brugernavn og kode i adressen (http://bruger:kode@…).")
+            return CameraError("The camera needs a login. Put the user name and password in the address (http://user:password@…).")
         if code == 404:
-            return CameraError("Kameraet blev ikke fundet på den adresse (404).")
-        return CameraError(f"Kameraet svarede med fejl {code}.")
+            return CameraError("No camera at that address (404).")
+        return CameraError("The camera answered with error {code}.", code=code)
     if isinstance(e, httpx.TimeoutException):
-        return CameraError("Kameraet svarer ikke (tidsgrænse).")
+        return CameraError("The camera does not answer (timed out).")
     if isinstance(e, httpx.HTTPError):
-        return CameraError("Kan ikke forbinde til kameraet. Tjek adressen, og at kameraet er tændt.")
-    return CameraError(f"Kamerafejl: {e}")
+        return CameraError("Cannot connect to the camera. Check the address and that the camera is on.")
+    return CameraError("Camera error: {error}", error=str(e))
 
 
 class HttpSource:
@@ -156,9 +165,9 @@ class HttpSource:
                         async for chunk in r.aiter_bytes():
                             for f in parser.feed(chunk):
                                 yield f
-                        raise CameraError("Kameraet stoppede strømmen.")
+                        raise CameraError("The camera stopped the stream.")
                     if not ctype.lower().startswith("image/") and not ctype.startswith("application/octet"):
-                        raise CameraError("Adressen er ikke et kamerabillede. Brug adressen til selve strømmen eller et stillbillede.")
+                        raise CameraError("That address is not a camera picture. Use the address of the stream itself or of a still image.")
                     self.mime = ctype.split(";")[0].strip() or "image/jpeg"
                     yield await r.aread()
                 # a still image: keep fetching it
@@ -195,7 +204,7 @@ class BambuJpegSource:
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port, ssl=ctx), 8)
         except (OSError, asyncio.TimeoutError) as e:
-            raise CameraError("Kan ikke forbinde til printerens kamera. Er printeren tændt og på netværket?") from e
+            raise CameraError("Cannot connect to the printer's camera. Is the printer on and on the network?") from e
         try:
             writer.write(bambu_auth_packet(self.code))
             await writer.drain()
@@ -203,17 +212,17 @@ class BambuJpegSource:
                 try:
                     header = await asyncio.wait_for(reader.readexactly(16), 15)
                 except asyncio.IncompleteReadError as e:
-                    raise CameraError("Printeren afviste kameraet. Tjek Access Code.") from e
+                    raise CameraError("The printer refused the camera. Check the Access Code.") from e
                 except asyncio.TimeoutError as e:
-                    raise CameraError("Printerens kamera sender ingen billeder.") from e
+                    raise CameraError("The printer's camera sends no pictures.") from e
                 size = int.from_bytes(header[0:3], "little")
                 if not 0 < size < MAX_FRAME:
-                    raise CameraError("Uventede data fra printerens kamera.")
+                    raise CameraError("Unexpected data from the printer's camera.")
                 img = await asyncio.wait_for(reader.readexactly(size), 15)
                 if img[:2] == JPEG_SOI:
                     yield img
         except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError) as e:
-            raise CameraError("Forbindelsen til printerens kamera blev afbrudt.") from e
+            raise CameraError("The connection to the printer's camera was lost.") from e
         finally:
             writer.close()
 
@@ -240,7 +249,7 @@ class FfmpegSource:
     async def frames(self) -> AsyncIterator[bytes]:
         exe = ffmpeg_path()
         if not exe:
-            raise CameraError("Dette kamera kræver programmet ffmpeg. Installer det (fx sudo apt install ffmpeg) og prøv igen.")
+            raise CameraError("This camera needs the program ffmpeg. Install it (e.g. sudo apt install ffmpeg) and try again.")
         proc = await asyncio.create_subprocess_exec(exe, *ffmpeg_args(self.url, self.fps),
                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         scanner = JpegScanner()
@@ -250,7 +259,7 @@ class FfmpegSource:
                 try:
                     chunk = await asyncio.wait_for(proc.stdout.read(65536), 20)
                 except asyncio.TimeoutError as e:
-                    raise CameraError("Kameraet sender ingen billeder.") from e
+                    raise CameraError("The camera sends no pictures.") from e
                 if not chunk:
                     break
                 for f in scanner.feed(chunk):
@@ -259,10 +268,10 @@ class FfmpegSource:
             err = (await proc.stderr.read()).decode("utf-8", "replace").strip().splitlines()
             msg = err[-1] if err else ""
             if "401" in msg or "Unauthorized" in msg:
-                raise CameraError("Kameraet afviste login. Tjek Access Code / kode.")
+                raise CameraError("The camera refused the login. Check the Access Code or password.")
             if not got:
-                raise CameraError("Kan ikke åbne kamerastrømmen." + (f" ({msg[:120]})" if msg else ""))
-            raise CameraError("Kamerastrømmen stoppede.")
+                raise CameraError("Cannot open the camera stream. ({detail})", detail=msg[:120]) if msg else CameraError("Cannot open the camera stream.")
+            raise CameraError("The camera stream stopped.")
         finally:
             if proc.returncode is None:
                 proc.kill()

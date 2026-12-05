@@ -16,6 +16,7 @@ app/
   manager.py         PrinterManager: runs adapters, farm logic (plate clearing, job history), EventBus, live push
   db.py              SQLite + append-only MIGRATIONS list
   main.py            REST API, WebSocket /ws, static files
+  i18n.py            tr(): server-side texts in the request's language
   settings.py        Settings (key/value), profiles hobby/business/farm, MODULES registry
   discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, PrusaLink, OctoPrint), identify(host) for a typed IP, DiscoveryCache
   static/
@@ -27,7 +28,8 @@ app/
     setup.js         first-run wizard + registerSetupStep()
     extensions.js    registerDashboardSection() / registerPrinterSection() / registerPrinterCardNote()
     pages/           one file per page; pages/index.js imports them
-    i18n.js          all texts (Danish), statuses, profiles, printer types
+    i18n.js          t(), language switch, statuses, profiles, printer types
+    lang/da/         Danish dictionaries: core.js + one file per feature
     style.css        design system — see DESIGN.md
 tests/               pytest; API tests drive simulated printers end to end
 ```
@@ -48,12 +50,19 @@ tests/               pytest; API tests drive simulated printers end to end
    ```python
    manager.events.subscribe(handler)  # handler(event, printer_id, data); may be async
    ```
-   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
+   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared` {auto} (auto: a plate changer did it), `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
    Feature events on the same bus: `filament_low` {spool_id,label,remaining_g,slot_label}, `drying_done` {spool_id,label} (printer_id 0).
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
+   Two more hooks let a module take part in farm decisions without editing the manager:
+   `manager.add_start_guard(fn)` with `fn(printer_id) -> reason | None` keeps a printer from starting new prints (the queue,
+   "Start print" and the plan all respect it; the reason is in the view as `hold_reason`, a fixed English text the browser
+   translates with `t()`), and `manager.add_view_extra(key, fn)` adds `fn(printer_id)` to every printer view under `key`,
+   pushed live to the browsers (keep it cheap: cache, and call `manager.touch(pid)` when it changes).
+   Adapters that can run G-code or macros list `"gcode"` in `capabilities` and implement `send_gcode(script)`
+   (`manager.send_gcode(pid, script)`).
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
-4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with a Danish `detail` message (shown to the user as-is). Raise `AdapterError` for printer problems.
-5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t()` in Danish. Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
+4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with `detail=tr("English message")` (shown to the user as-is, in their language). Raise `AdapterError` for printer problems.
+5. **UI**: one file per page in `app/static/pages/<feature>.js` that calls `registerPage({...})` (see the comment at the top of `router.js`), plus one import line in `pages/index.js`. Set `module: "<id>"` so the page only appears when the module is on. Build with the components in [DESIGN.md](DESIGN.md); all text via `t("English")` with Danish in `lang/da/<feature>.js` (see Language below). Use `store` / `subscribe()` from `store.js` for live printer data and `deferWhileTouching(draw)` for live redraws.
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
@@ -65,25 +74,34 @@ tests/               pytest; API tests drive simulated printers end to end
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
-- `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
-- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
-
-## Feature modules
-
-- `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
-- `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist.
+- `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
+  whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
+  Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).
+  Print hours come from `print_jobs` (cancelled prints don't count) plus `hours_offset` for hours before PrintFarm.
+  A start guard keeps a printer in maintenance mode (and, if the setting `maintenance.block_overdue` is on, one with an
+  overdue task) out of the queue. Event `maintenance_due` {task_id, name} once per task; view extra `maintenance`.
+  UI: `static/pages/maintenance.js` (page, dashboard section, drawer section, card line), Danish in `lang/da/maintenance.js`.
+- `app/plateswap/` (module `plateswap`): automatic plate changers. Per printer (`plateswap_printers`): device (SwapMod,
+  Chitu PlateCycler, 3D-Printomat, AutoFarm3D, push-off end G-code, Klipper macro, other), method `in_file` (the swap
+  code is in the slicer's end G-code; we only free the printer) or `command` (we send a macro/G-code after the print),
+  plates in the stack (`capacity`, 0 = plate reused) and a wait. After a *successful* print it calls
+  `manager.clear_plate(pid, auto=True)`, so the queue starts the next job; failed prints keep "Clear the plate". With no
+  empty plates left a start guard stops new prints until "Refilled". A minute loop recovers swaps missed by a restart
+  (`in_file` only). View extra `plate_swap` is read by the planner (`planner.swaps_left`): such printers don't wait for
+  the owner's day, until the stack runs out. Events `plate_swapped`, `plates_empty`, `plate_swap_failed`. UI:
+  `static/plateswap.js` (drawer section with set-up dialog, card line, dashboard to-do), Danish in `lang/da/plateswap.js`.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
 ## Camera module (`app/camera/`)
 
-Module id `camera` (on by default). `GET /api/camera` lists every printer's camera (`available`, `kind`, `reason` in Danish, rotation/mirroring, settings with the password masked); `GET /api/camera/{id}/stream` is multipart MJPEG for a plain `<img>`, `/snapshot` one image, `PUT /api/camera/{id}` the per-printer settings (`mode` auto | url | off, `url`, `rotate`, `flip_h`, `flip_v`), `POST /api/camera/test` tries an address.
+Module id `camera` (on by default). `GET /api/camera` lists every printer's camera (`available`, `kind`, `reason` translated with `tr()`, rotation/mirroring, settings with the password masked); `GET /api/camera/{id}/stream` is multipart MJPEG for a plain `<img>`, `/snapshot` one image, `PUT /api/camera/{id}` the per-printer settings (`mode` auto | url | off, `url`, `rotate`, `flip_h`, `flip_v`), `POST /api/camera/test` tries an address.
 
 - `sources.py`: `HttpSource` (MJPEG or a still image fetched again), `BambuJpegSource` (P1/A1: TLS port 6000, 80-byte login, 16-byte header + JPEG per frame), `FfmpegSource` (RTSP(S), e.g. X1/H2/P2S on `rtsps://bblp:<code>@<ip>:322/streaming/live/1`; needs `ffmpeg` on the PATH), `DemoSource` (drawn PNG for simulator printers).
 - `hub.py`: `CameraHub`, one upstream connection per camera shared by every viewer; opened on demand, closed `IDLE_GRACE_S` after the last viewer, reconnects with backoff.
 - `service.py`: finds the camera per brand. Bambu decides by `state.extra["rtsp_url"]` (from the printer's `ipcam` report) and the model; Klipper reads `/server/webcams/list` (URLs relative to port 80); OctoPrint reads `/api/settings` (classic webcam). Settings live in settings key `camera.printers` (via `Prefs`), so there is no migration.
+- Texts: `CameraError(text, **vars)` and `Camera.reason` hold English and are translated per request (`.local()`, `tr()`); Danish in `app/camera/da.py` and `static/lang/da/camera.js`.
 - UI: `static/camera.js` (`CamView`, full screen, settings dialog), `static/pages/cameras.js` (page `#/cameras`, dashboard strip of busy printers, printer window section) and `static/camera.css`. The printer window moves one persistent `CamView` element into each redraw so the live stream is not restarted. Streams pause while the tab is hidden.
 
 ## Business module (`app/business/`, optional)
@@ -110,9 +128,63 @@ and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixe
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer.
 
+## Language (English first, Danish second)
+
+English is the main language and the source language. Danish is the second language. Every browser picks its own
+language (Settings → Language, or the first step of the setup wizard); the choice is kept in `localStorage` and the
+page reloads. The app-wide setting `language` (default `en`) is used for phone notifications and as the start value
+for a browser that has never chosen.
+
+**Browser.** Write every user-facing text in English inside `t()`; placeholders in `{curly}` braces:
+
+```js
+import { t } from "../i18n.js";
+t("Clear the plate");  t("{n} printers", { n: 3 });
+```
+
+Put the Danish in a dictionary file for your feature, `app/static/lang/da/<feature>.js`, and register it from the
+feature's entry file as its **first import** (so it is loaded before any of your code runs):
+
+```js
+// app/static/lang/da/system.js
+import { addTranslations } from "../../i18n.js";
+addTranslations("da", {
+  "Back up now": "Tag backup nu",
+  "{n} printers": "{n} printere",
+});
+
+// app/static/pages/system.js
+import "../lang/da/system.js";
+import { registerPage } from "../router.js";
+```
+
+The key is the exact English text, including `<b>` tags and placeholders. A missing entry shows English, never breaks.
+Do not edit other features' dictionaries; core texts live in `lang/da/core.js`. Format numbers and dates with
+`LOCALE` from `i18n.js` (`n.toLocaleString(LOCALE)`, `a.localeCompare(b, LOCALE)`), never a fixed `"da-DK"`.
+Texts that come from the server and are fixed (module names, labels in API data) can be passed through `t()` in
+the browser; put their Danish in your JS dictionary.
+
+**Server.** Texts made on the server (error `detail`s, notification titles and bodies, anything with variables) use
+`tr()` from `app/i18n.py`, in English, and register Danish once at import time:
+
+```python
+from ..i18n import add_translations, tr
+add_translations("da", {
+    "Printer not found": "Printeren findes ikke",
+    "{name} is ready again": "{name} er klar igen",
+})
+raise HTTPException(404, tr("Printer not found"))
+```
+
+Inside a request `tr()` uses the browser's language (`api()` sends an `X-Lang` header; links can add `?lang=da`);
+outside a request (notifications, background tasks) it uses the app-wide `language` setting. Put the dict in your
+feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in English.
+
+**Tone** for both languages: see DESIGN.md (plain words, talk to the user, say what to do next).
+
 ## Conventions
 
 - Python 3.11+, type hints, standard library first. New dependencies only when clearly worth it (must run on a Raspberry Pi).
-- Code and comments in English; everything the user sees in Danish.
+- Code, comments and source texts in English. The UI is English by default with Danish as the second language: see Language.
 - Secrets (access codes, API keys) are listed in the adapter's `secret_keys` and are masked in API responses.
 - Work on a branch per feature and open a pull request to `main`; CI runs the tests.

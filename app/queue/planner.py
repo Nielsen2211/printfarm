@@ -37,6 +37,18 @@ def wait_after(schedule: Schedule, start: float, duration: float) -> float:
     return schedule.next_available(end) - end
 
 
+def swaps_left(printer: dict) -> int:
+    """Automatic plate swaps a printer can still do: -1 = unlimited, 0 = none (a person clears the plate).
+    ``printer["plate_swap"]`` comes from the plate changer module (printer_view); the simulation keeps its own
+    count in ``printer["_swaps"]``."""
+    if "_swaps" in printer:
+        return printer["_swaps"]
+    sw = printer.get("plate_swap")
+    if not sw:
+        return 0
+    return -1 if not sw.get("capacity") else int(sw.get("plates_left") or 0)
+
+
 def pick(printer: dict, items: list[dict], now: float, schedule: Schedule, fits: Fits,
          remaining: dict[int, int] | None = None) -> dict | None:
     """Pick the queue item ``printer`` should start at ``now``. ``items`` must be in queue order."""
@@ -48,8 +60,9 @@ def pick(printer: dict, items: list[dict], now: float, schedule: Schedule, fits:
     top = max(it["priority"] for it in ok)
     window = [it for it in ok if it["priority"] == top][:WINDOW]
     best, best_score = None, None
+    auto = swaps_left(printer) != 0  # a plate changer frees the printer: nobody has to be there when it ends
     for i, it in enumerate(window):
-        score = wait_after(schedule, now, item_duration(it)) + i * SKIP_PENALTY_S
+        score = (0 if auto else wait_after(schedule, now, item_duration(it))) + i * SKIP_PENALTY_S
         if best_score is None or score < best_score:
             best, best_score = it, score
     return best
@@ -76,7 +89,22 @@ def simulate(now: float, printers: list[dict], items: list[dict], schedule: Sche
     plan = Plan(now=now, horizon_s=horizon_s)
     end_limit = now + horizon_s
     heap: list[tuple[float, int]] = []
-    by_id = {p["id"]: p for p in printers}
+    by_id = {p["id"]: dict(p) for p in printers}
+    printers = list(by_id.values())
+
+    def after_print(p: dict, end: float) -> float:
+        """When the printer can start again after a print that ends at ``end``."""
+        left = swaps_left(p)
+        if left == 0:
+            if p.get("plate_swap"):  # out of plates: a person refills, then the changer runs again
+                cap = int(p["plate_swap"].get("capacity") or 0)
+                p["_swaps"] = cap if cap else -1
+            return schedule.next_available(end)
+        wait = float((p.get("plate_swap") or {}).get("wait_s") or 0)
+        if left > 0:
+            p["_swaps"] = left - 1
+        return end + wait
+
     for p in printers:
         st = p["plan_state"]
         if st == "off":
@@ -86,9 +114,16 @@ def simulate(now: float, printers: list[dict], items: list[dict], schedule: Sche
             heapq.heappush(heap, (now, p["id"]))
             continue
         finished = p["free_at"] if st == "busy" else now
-        clear = schedule.next_available(max(finished, now))
+        swapping = st == "plate" and (p.get("plate_swap") or {}).get("swapping")
+        auto = (st == "busy" and swaps_left(p) != 0) or bool(swapping)
+        if st == "busy":
+            clear = after_print(p, finished)
+        elif swapping:
+            clear = now + float(p["plate_swap"].get("wait_s") or 0)
+        else:
+            clear = schedule.next_available(now)
         plan.clears.append({"printer_id": p["id"], "at": clear, "finished_at": finished,
-                            "name": p.get("job_name"), "item_id": p.get("item_id"), "current": True})
+                            "name": p.get("job_name"), "item_id": p.get("item_id"), "current": True, "auto": auto})
         heapq.heappush(heap, (clear, p["id"]))
 
     remaining = {it["id"]: it["remaining"] for it in items}
@@ -108,9 +143,10 @@ def simulate(now: float, printers: list[dict], items: list[dict], schedule: Sche
         last_end[it["id"]] = max(last_end[it["id"]], end)
         plan.assignments.append({"printer_id": pid, "item_id": it["id"], "start": t, "end": end,
                                  "name": it["name"], "estimated": not it.get("est_time_s")})
-        clear = schedule.next_available(end)
+        auto = swaps_left(p) != 0
+        clear = after_print(p, end)
         plan.clears.append({"printer_id": pid, "at": clear, "finished_at": end, "name": it["name"],
-                            "item_id": it["id"], "current": False})
+                            "item_id": it["id"], "current": False, "auto": auto})
         heapq.heappush(heap, (clear, pid))
 
     for it in items:

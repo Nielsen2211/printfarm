@@ -55,7 +55,7 @@ def test_demo_add_and_remove(client):
     client.post("/api/printers", json={"name": "Real", "kind": "moonraker", "enabled": False, "config": {"host": "x"}})
     assert client.post("/api/demo", json={"count": 10}).json()["added"] == 10
     ps = client.get("/api/printers").json()
-    assert len(ps) == 11 and {p["group"] for p in ps if p["kind"] == "simulator"} == {"Værksted", "Garage"}
+    assert len(ps) == 11 and {p["group"] for p in ps if p["kind"] == "simulator"} == {"Workshop", "Garage"}
     assert client.delete("/api/demo").status_code == 204
     assert [p["name"] for p in client.get("/api/printers").json()] == ["Real"]
 

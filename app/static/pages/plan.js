@@ -1,4 +1,5 @@
-// Plan page (#/plan): when to come by, what happens then, a timeline of the coming hours and "Din dag".
+// Plan page (#/plan): when to come by, what happens then, a timeline of the coming hours and "Your day".
+import "../lang/da/queue.js";
 import { registerPage } from "../router.js";
 import { t } from "../i18n.js";
 import { $, act, api, deferWhileTouching, esc, fmtClock, fmtDur, icon, pageHead, toast } from "../ui.js";
@@ -11,17 +12,17 @@ registerPage({
   id: "plan", title: "Plan", icon: "clock", order: 24, module: "queue",
   match: /^plan$/,
   render(main) {
-    main.innerHTML = pageHead(t("Plan"), t("Hvornår du skal forbi printerne, og hvad der sker de næste timer.")) + `
+    main.innerHTML = pageHead(t("Plan"), t("When to come by the printers, and what happens in the next hours.")) + `
       <div class="card pad-lg q-next" id="pl-next"><span class="spinner"></span></div>
-      <div class="card q-tl-card"><div class="section-head" style="margin-top:0"><h2>${t("De næste timer")}</h2><span class="spacer"></span>
+      <div class="card q-tl-card"><div class="section-head" style="margin-top:0"><h2>${t("The next hours")}</h2><span class="spacer"></span>
         <span class="segmented" id="pl-h">${[12, 24, 48].map((h) => `<button data-h="${h}" aria-pressed="${h === hours}">${h} t</button>`).join("")}</span></div>
         <div class="q-tl" id="pl-tl"></div>
-        <div class="q-legend"><span><i class="q-l-now"></i>${t("Printer nu")}</span><span><i class="q-l-plan"></i>${t("Planlagt fra køen")}</span>
-          <span><i class="q-l-wait"></i>${t("Færdig, venter på at blive tømt")}</span><span id="pl-legend-extra"></span></div></div>
-      <div class="q-layout"><div class="card"><h3 class="q-h3">${t("Kommende besøg ved printerne")}</h3><div id="pl-rounds"></div></div>
-        <aside class="q-side"><form class="card" id="pl-day"><h3 class="q-h3">${t("Din dag")}</h3>
-          <p class="hint">${t("Køen vælger print, så de bliver færdige, når du er der til at tømme pladen.")}</p>
-          <div id="pl-day-form"></div><div class="btn-row end" style="margin-top:1rem"><button class="btn primary" type="submit">${t("Gem")}</button></div></form></aside></div>`;
+        <div class="q-legend"><span><i class="q-l-now"></i>${t("Printing now")}</span><span><i class="q-l-plan"></i>${t("Planned from the queue")}</span>
+          <span><i class="q-l-wait"></i>${t("Done, waiting to be cleared")}</span><span id="pl-legend-extra"></span></div></div>
+      <div class="q-layout"><div class="card"><h3 class="q-h3">${t("Upcoming visits to the printers")}</h3><div id="pl-rounds"></div></div>
+        <aside class="q-side"><form class="card" id="pl-day"><h3 class="q-h3">${t("Your day")}</h3>
+          <p class="hint">${t("The queue picks prints so they finish when you're there to clear the plate.")}</p>
+          <div id="pl-day-form"></div><div class="btn-row end" style="margin-top:1rem"><button class="btn primary" type="submit">${t("Save")}</button></div></form></aside></div>`;
     main.querySelectorAll("#pl-h button").forEach((b) => b.onclick = () => {
       hours = +b.dataset.h;
       main.querySelectorAll("#pl-h button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -44,7 +45,7 @@ registerPage({
     $("#pl-day").onsubmit = async (e) => {
       e.preventDefault();
       form.sync();
-      if (await act(() => api("/api/queue/settings", { method: "PUT", body: { schedule: dayState } }), t("Gemt. Planen er opdateret."))) load();
+      if (await act(() => api("/api/queue/settings", { method: "PUT", body: { schedule: dayState } }), t("Saved. The plan is updated."))) load();
     };
     load();
     return live(load, { printersEvery: 15000 });
@@ -54,22 +55,22 @@ registerPage({
 function drawNext(plan) {
   const r = plan.rounds.find((x) => x.plates.length || x.starts.length);
   const el = $("#pl-next");
-  const head = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Næste runde") : t("Næste gang du skal forbi")}</h3>`;
+  const head = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Next round") : t("Next time you come by")}</h3>`;
   if (!r) {
-    el.innerHTML = `${head}<div class="q-when">${t("Intet planlagt")}</div>
-      <p class="hint">${t("Når printerne printer, eller der ligger noget i køen, kan du se her, hvornår du skal tømme plader.")}</p>`;
+    el.innerHTML = `${head}<div class="q-when">${t("Nothing planned")}</div>
+      <p class="hint">${t("When the printers are printing or something is in the queue, you can see here when to clear plates.")}</p>`;
     return;
   }
   const now = isNow(r.at);
   const li = (ic, a, b, c) => `<li>${icon(ic)}<strong>${esc(a)}</strong><span>${esc(b || "")}</span><small>${esc(c)}</small></li>`;
-  const plates = r.plates.map((p) => li("check", p.printer, p.job, p.finished_at > plan.now ? `${t("færdig")} ${fmtClock(new Date(p.finished_at * 1000))}` : t("venter"))).join("");
-  const starts = r.starts.map((s) => li("play", s.printer, s.name, `${t("til")} ${fmtAt(s.end)}`)).join("");
-  const fil = r.filament.filter((f) => f.grams > 0).map((f) => `<li>${swatches([f.color].filter(Boolean))}<strong>${esc(f.type || t("Ukendt"))}</strong><span></span><small>${fmtGrams(f.grams)}</small></li>`).join("");
-  el.innerHTML = `${head}<div class="q-when">${now ? t("Nu") : esc(fmtAt(r.at))}${now ? "" : ` <span class="hint">${t("om")} ${fmtDur(r.at - plan.now)}</span>`}</div>
+  const plates = r.plates.map((p) => li("check", p.printer, p.job, p.finished_at > plan.now ? `${t("complete")} ${fmtClock(new Date(p.finished_at * 1000))}` : t("waiting"))).join("");
+  const starts = r.starts.map((s) => li("play", s.printer, s.name, `${t("until")} ${fmtAt(s.end)}`)).join("");
+  const fil = r.filament.filter((f) => f.grams > 0).map((f) => `<li>${swatches([f.color].filter(Boolean))}<strong>${esc(f.type || t("Unknown"))}</strong><span></span><small>${fmtGrams(f.grams)}</small></li>`).join("");
+  el.innerHTML = `${head}<div class="q-when">${now ? t("Now") : esc(fmtAt(r.at))}${now ? "" : ` <span class="hint">${t("in")} ${fmtDur(r.at - plan.now)}</span>`}</div>
     <div class="q-round-cols">
-      <div><h4>${t("Tøm plader")} (${r.plates.length})</h4><ul>${plates || `<li class="hint">${t("Ingen")}</li>`}</ul></div>
-      <div><h4>${t("Starter derefter")} (${r.starts.length})</h4><ul>${starts || `<li class="hint">${t("Intet fra køen")}</li>`}</ul></div>
-      <div><h4>${t("Filament der bruges")}</h4><ul>${fil || `<li class="hint">–</li>`}</ul></div></div>`;
+      <div><h4>${t("Clear plates")} (${r.plates.length})</h4><ul>${plates || `<li class="hint">${t("None")}</li>`}</ul></div>
+      <div><h4>${t("Then starts")} (${r.starts.length})</h4><ul>${starts || `<li class="hint">${t("Nothing from the queue")}</li>`}</ul></div>
+      <div><h4>${t("Filament used")}</h4><ul>${fil || `<li class="hint">–</li>`}</ul></div></div>`;
 }
 
 function drawTimeline(plan, sched) {
@@ -89,26 +90,26 @@ function drawTimeline(plan, sched) {
       const wake = new Date(day); wake.setDate(day.getDate() + i); wake.setHours(ah, am);
       if (wake <= sleep) wake.setDate(wake.getDate() + 1);
       const a = sleep / 1000, b = wake / 1000;
-      if (b > t0 && a < t1) overlays.push(`<div class="q-tl-night" style="left:${pos(a)}%;width:${len(a, b)}%" title="${t("Ingen hjemme")}"></div>`);
+      if (b > t0 && a < t1) overlays.push(`<div class="q-tl-night" style="left:${pos(a)}%;width:${len(a, b)}%" title="${t("Nobody home")}"></div>`);
     }
-    $("#pl-legend-extra").innerHTML = `<i class="q-l-night"></i>${t("Ingen hjemme")}`;
+    $("#pl-legend-extra").innerHTML = `<i class="q-l-night"></i>${t("Nobody home")}`;
   } else {
     plan.rounds.filter((r) => r.at > t0 && r.at < t1).forEach((r) =>
-      overlays.push(`<div class="q-tl-mark" style="left:${pos(r.at)}%" title="${t("Runde")} ${fmtClock(new Date(r.at * 1000))}"></div>`));
-    $("#pl-legend-extra").innerHTML = `<i class="q-l-round"></i>${t("Runde")}`;
+      overlays.push(`<div class="q-tl-mark" style="left:${pos(r.at)}%" title="${t("Round")} ${fmtClock(new Date(r.at * 1000))}"></div>`));
+    $("#pl-legend-extra").innerHTML = `<i class="q-l-round"></i>${t("Round")}`;
   }
   const bar = (cls, a, b, label, title) => `<div class="q-tl-bar ${cls}" style="left:${pos(a)}%;width:${len(a, b)}%" title="${esc(title || label)}">${esc(label || "")}</div>`;
   const rows = plan.timeline.map((p) => {
-    let lane = p.state === "off" ? `<span class="q-tl-off">${esc(p.reason || "")}</span>` : "";
+    let lane = p.state === "off" ? `<span class="q-tl-off">${esc(p.reason ? t(p.reason) : "")}</span>` : "";
     if (p.current) lane += bar("now", t0, p.current.end, p.current.name || "");
-    p.clears.forEach((c) => { if (c.at - c.finished_at > 300 && c.finished_at < t1) lane += bar("wait", c.finished_at, c.at, "", `${t("Venter")} ${fmtDur(c.at - c.finished_at)}`); });
+    p.clears.forEach((c) => { if (c.at - c.finished_at > 300 && c.finished_at < t1) lane += bar("wait", c.finished_at, c.at, "", `${t("Waiting")} ${fmtDur(c.at - c.finished_at)}`); });
     p.jobs.filter((j) => j.start < t1).forEach((j) => { lane += bar("plan", j.start, j.end, j.name, `${j.name} · ${fmtAt(j.start)} – ${fmtAt(j.end)}`); });
     return `<div class="q-tl-row"><span class="who" title="${esc(p.printer)}">${esc(p.printer)}</span><div class="lane">${lane}</div></div>`;
   }).join("");
   $("#pl-tl").innerHTML = plan.timeline.length ? `<div class="q-tl-inner">
     <div class="q-tl-row q-tl-axis"><span></span><div class="lane">${ticks.map((ts) => `<span style="left:${pos(ts)}%">${fmtClock(new Date(ts * 1000))}</span>`).join("")}</div></div>
     ${rows}<div class="q-tl-row q-tl-over"><span></span><div class="lane">${overlays.join("")}</div></div></div>`
-    : `<p class="hint">${t("Tilføj printere for at se planen.")}</p>`;
+    : `<p class="hint">${t("Add printers to see the plan.")}</p>`;
 }
 
 // Without fixed rounds every finish is its own visit; group them per hour so the list stays short.
@@ -130,13 +131,13 @@ function drawRounds(plan) {
   const list = all.filter((r) => r.plates.length || r.starts.length || plan.mode === "rounds").slice(0, 30);
   $("#pl-rounds").innerHTML = (list.length ? list.map((r) => {
     const g = r.filament.reduce((n, f) => n + f.grams, 0);
-    const what = [r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("plade") : t("plader")}` : "",
-      r.starts.length ? `${r.starts.length} ${t("nye print")}` : ""].filter(Boolean).join(" · ");
+    const what = [r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("bed") : t("plates")}` : "",
+      r.starts.length ? `${r.starts.length} ${t("new prints")}` : ""].filter(Boolean).join(" · ");
     const names = [...new Set(r.plates.map((p) => p.printer))];
-    const when = isNow(r.at) && !r.end ? t("Nu") : r.end ? `${fmtAt(r.at)}–${fmtClock(new Date(r.end * 1000))}` : fmtAt(r.at);
+    const when = isNow(r.at) && !r.end ? t("Now") : r.end ? `${fmtAt(r.at)}–${fmtClock(new Date(r.end * 1000))}` : fmtAt(r.at);
     return `<div class="q-round-line"><time>${esc(when)}</time>
-      <span>${what || `<span class="hint">${t("Intet at gøre")}</span>`}${names.length ? `<br><span class="hint">${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? " …" : ""}</span>` : ""}</span>
+      <span>${what || `<span class="hint">${t("Nothing to do")}</span>`}${names.length ? `<br><span class="hint">${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? " …" : ""}</span>` : ""}</span>
       <span class="hint">${g ? fmtGrams(g) : ""}</span></div>`;
-  }).join("") : `<p class="hint">${t("Intet planlagt de næste døgn.")}</p>`)
-  + (plan.avg_wait_s ? `<p class="hint" style="margin-top:.8rem">${t("Med denne plan venter et færdigt print i gennemsnit {d}, før det bliver tømt.", { d: fmtDur(plan.avg_wait_s) })}</p>` : "");
+  }).join("") : `<p class="hint">${t("Nothing planned for the next days.")}</p>`)
+  + (plan.avg_wait_s ? `<p class="hint" style="margin-top:.8rem">${t("With this plan, a finished print waits {d} on average before it's cleared.", { d: fmtDur(plan.avg_wait_s) })}</p>` : "");
 }

@@ -1,25 +1,26 @@
 // Print queue page (#/queue) and the dialogs to add / edit / print now (used by the library too).
+import "../lang/da/queue.js";
 import { registerPage, go } from "../router.js";
-import { t } from "../i18n.js";
+import { t, LOCALE } from "../i18n.js";
 import { $, act, api, confirmModal, deferWhileTouching, emptyState, esc, fmtDur, icon, pageHead, toast } from "../ui.js";
 import { printersList } from "../store.js";
 import { PRIORITY, counter, facts, fmtAt, fmtGrams, isNow, live, openModal, segmented, thumb, wireCounters, wireSegmented } from "../queue-common.js";
 
 registerPage({
-  id: "queue", title: "Printkø", icon: "layers", order: 20, module: "queue",
+  id: "queue", title: "Print queue", icon: "layers", order: 20, module: "queue",
   match: /^queue$/,
   render(main) {
-    main.innerHTML = pageHead(t("Printkø"), t("Det, der skal printes. Næste print starter af sig selv, når en printer er klar."),
-      `<label class="q-auto" title="${t("Automatisk start")}"><span class="switch"><input type="checkbox" id="q-auto"><span></span></span><span id="q-auto-t"></span></label>
-       <a class="btn ghost" href="#/library">${icon("upload")}${t("Bibliotek")}</a>
-       <button class="btn primary" id="q-add">${icon("plus")}${t("Læg i kø")}</button>`) + `
+    main.innerHTML = pageHead(t("Print queue"), t("What needs printing. The next print starts by itself when a printer is ready."),
+      `<label class="q-auto" title="${t("Auto start")}"><span class="switch"><input type="checkbox" id="q-auto"><span></span></span><span id="q-auto-t"></span></label>
+       <a class="btn ghost" href="#/library">${icon("upload")}${t("Library")}</a>
+       <button class="btn primary" id="q-add">${icon("plus")}${t("Add to queue")}</button>`) + `
       <div class="stats q-stats" id="q-stats"></div>
       <div class="q-layout"><div><div class="q-list" id="q-list"><div class="empty"><span class="spinner"></span></div></div><div id="q-done"></div></div>
         <aside class="q-side"><div class="card" id="q-next"></div>
-          <div class="card"><h3 class="q-h3">${t("Seneste hændelser")}</h3><div class="q-log" id="q-log"></div></div></aside></div>`;
+          <div class="card"><h3 class="q-h3">${t("Recent events")}</h3><div class="q-log" id="q-log"></div></div></aside></div>`;
     $("#q-add").onclick = () => addDialog();
     $("#q-auto").onchange = (e) => act(() => api("/api/queue/settings", { method: "PUT", body: { auto: e.target.checked } }),
-      e.target.checked ? t("Køen starter print af sig selv igen") : t("Automatisk start er sat på pause"));
+      e.target.checked ? t("The queue starts prints by itself again") : t("Auto start is paused"));
     const load = deferWhileTouching(async () => {
       try {
         const [items, status, done, plan] = await Promise.all([
@@ -37,25 +38,25 @@ const stat = (st, ic, v, l, id = "") => `<div class="card stat st-${st}" style="
 
 function draw(items, status, done, plan) {
   $("#q-auto").checked = status.auto;
-  $("#q-auto-t").textContent = status.auto ? t("Automatisk start") : t("Sat på pause");
+  $("#q-auto-t").textContent = status.auto ? t("Auto start") : t("Paused");
   const left = items.reduce((n, i) => n + i.remaining, 0);
   const printing = items.reduce((n, i) => n + i.printing, 0);
   const etas = items.filter((i) => (i.status === "queued" && !i.held) || i.printing).map((i) => i.eta);
-  const eta = !etas.length ? "–" : etas.some((e) => e == null) ? t("Over 2 døgn") : fmtAt(Math.max(...etas));
+  const eta = !etas.length ? "–" : etas.some((e) => e == null) ? t("Over 2 days") : fmtAt(Math.max(...etas));
   const next = plan.rounds.find((r) => r.plates.length || r.starts.length);
   $("#q-stats").innerHTML =
-    stat("ready", "layers", left, left === 1 ? t("print venter") : t("print venter i køen")) +
-    stat("printing", "printer", printing, t("printer nu fra køen")) +
-    stat("success", "check", `<span class="q-small">${esc(eta)}</span>`, t("er alt i køen færdigt")) +
-    stat("paused", "hand", `<span class="q-small">${next ? (isNow(next.at) ? t("Nu") : esc(fmtAt(next.at))) : "–"}</span>`,
-      plan.mode === "rounds" ? t("næste runde") : t("skal du forbi næste gang"));
+    stat("ready", "layers", left, left === 1 ? t("prints waiting") : t("prints waiting in the queue")) +
+    stat("printing", "printer", printing, t("printing from the queue now")) +
+    stat("success", "check", `<span class="q-small">${esc(eta)}</span>`, t("everything in the queue is done")) +
+    stat("paused", "hand", `<span class="q-small">${next ? (isNow(next.at) ? t("Now") : esc(fmtAt(next.at))) : "–"}</span>`,
+      plan.mode === "rounds" ? t("next round") : t("is your next visit"));
 
   const list = $("#q-list");
   if (dragId == null) {
     if (!items.length) {
-      list.innerHTML = `<div class="panel">${emptyState({ art: "layers", title: t("Køen er tom"),
-        text: t("Læg filer i køen, så starter PrintFarm dem selv, så snart en printer er klar. Du kan lægge flere kopier i på én gang."),
-        actions: `<button class="btn primary" id="q-empty-add">${icon("plus")}${t("Læg i kø")}</button><a class="btn ghost" href="#/library">${icon("upload")}${t("Upload filer")}</a>` })}</div>`;
+      list.innerHTML = `<div class="panel">${emptyState({ art: "layers", title: t("The queue is empty"),
+        text: t("Add files to the queue and PrintFarm starts them as soon as a printer is ready. You can add several copies at once."),
+        actions: `<button class="btn primary" id="q-empty-add">${icon("plus")}${t("Add to queue")}</button><a class="btn ghost" href="#/library">${icon("upload")}${t("Upload files")}</a>` })}</div>`;
       $("#q-empty-add").onclick = () => addDialog();
     } else {
       list.innerHTML = items.map(itemCard).join("");
@@ -63,57 +64,57 @@ function draw(items, status, done, plan) {
     }
   }
 
-  $("#q-done").innerHTML = done.length ? `<details class="q-done-list"><summary>${t("Færdige")} (${done.length})</summary>
+  $("#q-done").innerHTML = done.length ? `<details class="q-done-list"><summary>${t("Done")} (${done.length})</summary>
     <div class="panel">${done.slice(0, 50).map((d) => `<div class="q-done-row">${thumb(d.thumbnail_url)}
-      <span><strong>${esc(d.name)}</strong> · ${d.done} ${t("stk")}${d.failed ? ` · ${d.failed} ${t("fejlede undervejs")}` : ""}</span>
+      <span><strong>${esc(d.name)}</strong> · ${d.done} ${t("pcs")}${d.failed ? ` · ${d.failed} ${t("failed along the way")}` : ""}</span>
       <time>${esc(fmtAt(d.finished_at))}</time></div>`).join("")}
-    <div class="btn-row" style="padding:.7rem 1rem"><button class="btn sm ghost" id="q-clear">${icon("trash")}${t("Ryd listen")}</button></div></div></details>` : "";
+    <div class="btn-row" style="padding:.7rem 1rem"><button class="btn sm ghost" id="q-clear">${icon("trash")}${t("Clear the list")}</button></div></div></details>` : "";
   const clr = $("#q-clear");
   if (clr) clr.onclick = () => act(() => api("/api/queue/clear-done", { method: "POST" }));
 
-  $("#q-next").innerHTML = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Næste runde") : t("Næste gang du skal forbi")}</h3>` + (next
-    ? `<div class="q-when">${isNow(next.at) ? t("Nu") : esc(fmtAt(next.at))}</div>
-       <p class="hint">${[next.plates.length ? `${next.plates.length} ${next.plates.length === 1 ? t("plade at tømme") : t("plader at tømme")}` : "",
-         next.starts.length ? `${next.starts.length} ${t("nye print starter")}` : ""].filter(Boolean).join(" · ")}</p>
-       <a class="btn sm" href="#/plan">${icon("clock")}${t("Se planen")}</a>`
-    : `<p class="hint">${t("Intet planlagt endnu.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Din dag")}</a>`);
+  $("#q-next").innerHTML = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Next round") : t("Next time you come by")}</h3>` + (next
+    ? `<div class="q-when">${isNow(next.at) ? t("Now") : esc(fmtAt(next.at))}</div>
+       <p class="hint">${[next.plates.length ? `${next.plates.length} ${next.plates.length === 1 ? t("plate to clear") : t("plates to clear")}` : "",
+         next.starts.length ? `${next.starts.length} ${t("new prints start")}` : ""].filter(Boolean).join(" · ")}</p>
+       <a class="btn sm" href="#/plan">${icon("clock")}${t("See the plan")}</a>`
+    : `<p class="hint">${t("Nothing planned yet.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Your day")}</a>`);
 
   $("#q-log").innerHTML = status.log.length ? status.log.slice(0, 25).map((l) =>
-    `<div class="q-log-${esc(l.kind)}"><time>${esc(new Date(l.at * 1000).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }).replace(".", ":"))}</time><span>${esc(l.text)}</span></div>`).join("")
-    : `<p class="hint">${t("Her kan du se, hvad køen har startet, og hvis noget går galt.")}</p>`;
+    `<div class="q-log-${esc(l.kind)}"><time>${esc(new Date(l.at * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }).replace(".", ":"))}</time><span>${esc(l.text)}</span></div>`).join("")
+    : `<p class="hint">${t("Here you can see what the queue has started, and if something goes wrong.")}</p>`;
 }
 
-const CALM = [t("Venter på tur"), t("Venter på en ledig printer"), t("Venter på, at en plade bliver tømt")];
+const CALM = [t("Waiting for its turn"), t("Waiting for a free printer"), t("Waiting for a plate to be cleared")];
 
 function itemCard(i) {
   const tags = [];
   if (i.priority === 2) tags.push(`<span class="badge st-failed">${icon("alert")}${esc(PRIORITY[2])}</span>`);
   if (i.priority === 1) tags.push(`<span class="badge st-paused">${esc(PRIORITY[1])}</span>`);
   if (i.priority === -1) tags.push(`<span class="tag">${esc(PRIORITY[-1])}</span>`);
-  if (i.held) tags.push(`<span class="badge st-paused">${icon("pause")}${t("På hold")}</span>`);
+  if (i.held) tags.push(`<span class="badge st-paused">${icon("pause")}${t("On hold")}</span>`);
   if (i.printer_name) tags.push(`<span class="tag">${icon("printer")}${esc(i.printer_name)}</span>`);
   if (i.group) tags.push(`<span class="tag">${icon("pin")}${esc(i.group)}</span>`);
-  if (i.status === "cancelled") tags.push(`<span class="tag">${t("Fjernet, printer færdig")}</span>`);
+  if (i.status === "cancelled") tags.push(`<span class="tag">${t("Removed, printer done")}</span>`);
   const meta = facts(i);
-  if (i.est_time_s && i.copies > 1) meta[0] = `<span>${icon("clock")}${fmtDur(i.est_time_s)} ${t("pr. stk")}</span>`;
-  if (i.eta) meta.push(`<span>${t("Færdig")} <strong>${esc(fmtAt(i.eta))}</strong></span>`);
+  if (i.est_time_s && i.copies > 1) meta[0] = `<span>${icon("clock")}${fmtDur(i.est_time_s)} ${t("per piece")}</span>`;
+  if (i.eta) meta.push(`<span>${t("Finished")} <strong>${esc(fmtAt(i.eta))}</strong></span>`);
   if (i.note) meta.push(`<span><em>${esc(i.note)}</em></span>`);
   const pDone = (i.done / i.copies) * 100, pRun = (i.printing / i.copies) * 100;
   const prog = i.copies > 1 || i.done ? `<div class="q-progress"><div class="q-bar"><i class="d" style="width:${pDone}%"></i><i class="r" style="width:${pRun}%"></i></div>
-    <span>${i.done} ${t("af")} ${i.copies} ${t("færdige")}${i.failed ? ` · ${i.failed} ${t("fejlede")}` : ""}</span></div>` : "";
+    <span>${i.done} ${t("of")} ${i.copies} ${t("done")}${i.failed ? ` · ${i.failed} ${t("failed")}` : ""}</span></div>` : "";
   const runs = i.runs.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing">${icon("play")}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}</div>` : "";
   const calm = CALM.includes(i.waiting);
   const wait = i.waiting && i.remaining ? `<div class="q-wait ${calm ? "" : "warn"}">${calm ? "" : icon("alert")}${esc(i.waiting)}</div>` : "";
   const queued = i.status === "queued";
   return `<div class="q-item ${i.held ? "held" : ""} ${i.printing ? "printing" : ""}" data-id="${i.id}" ${queued ? 'draggable="true"' : ""}>
-    <div class="q-handle">${queued ? `<button data-mv="-1" aria-label="${t("Flyt op")}">▲</button><span class="grip" aria-hidden="true">⋮⋮</span><button data-mv="1" aria-label="${t("Flyt ned")}">▼</button>` : ""}</div>
+    <div class="q-handle">${queued ? `<button data-mv="-1" aria-label="${t("Move up")}">▲</button><span class="grip" aria-hidden="true">⋮⋮</span><button data-mv="1" aria-label="${t("Move down")}">▼</button>` : ""}</div>
     ${thumb(i.thumbnail_url)}
     <div class="q-main"><div class="q-title"><strong>${esc(i.name)}</strong>${i.copies > 1 ? `<span class="tag">× ${i.copies}</span>` : ""}${tags.join("")}</div>
       ${prog}<div class="q-meta">${meta.join("")}</div>${runs}${wait}</div>
     <div class="q-actions">${queued ? `
-      ${i.remaining ? `<button class="btn sm" data-a="now">${icon("play")}${t("Print nu")}</button>` : ""}
-      <button class="btn sm ghost" data-a="hold">${i.held ? icon("play") + t("Fortsæt") : icon("pause") + t("Hold")}</button>
-      <button class="btn sm ghost" data-a="edit">${icon("edit")}${t("Rediger")}</button>` : ""}</div>
+      ${i.remaining ? `<button class="btn sm" data-a="now">${icon("play")}${t("Print now")}</button>` : ""}
+      <button class="btn sm ghost" data-a="hold">${i.held ? icon("play") + t("Resume") : icon("pause") + t("Hold")}</button>
+      <button class="btn sm ghost" data-a="edit">${icon("edit")}${t("Edit")}</button>` : ""}</div>
   </div>`;
 }
 
@@ -127,7 +128,7 @@ function wireList(list, items) {
       if (b.dataset.a === "edit") editDialog(it);
       if (b.dataset.a === "now") printNowDialog(it);
       if (b.dataset.a === "hold") act(() => api(`/api/queue/items/${it.id}`, { method: "PATCH", body: { held: !it.held } }),
-        it.held ? t("Taget af hold") : t("Sat på hold"));
+        it.held ? t("Released from hold") : t("Now on hold"));
     });
     el.querySelectorAll("[data-mv]").forEach((b) => b.onclick = () => {
       const ids = queuedIds(), i = ids.indexOf(it.id), j = i + +b.dataset.mv;
@@ -162,26 +163,26 @@ function optionsForm(it, file) {
   const plates = file && file.plates && file.plates.length > 1 && it.id == null;
   return `
     <div class="two">
-      <div class="field"><label for="f-copies">${t("Antal")}</label>${counter("f-copies", it.copies || 1)}<span class="hint" id="f-total"></span></div>
-      <div class="field"><label>${t("Prioritet")}</label>${segmented("prio", [[2, PRIORITY[2]], [1, PRIORITY[1]], [0, PRIORITY[0]], [-1, PRIORITY[-1]]], it.priority ?? 0)}</div>
+      <div class="field"><label for="f-copies">${t("Quantity")}</label>${counter("f-copies", it.copies || 1)}<span class="hint" id="f-total"></span></div>
+      <div class="field"><label>${t("Priority")}</label>${segmented("prio", [[2, PRIORITY[2]], [1, PRIORITY[1]], [0, PRIORITY[0]], [-1, PRIORITY[-1]]], it.priority ?? 0)}</div>
     </div>
-    ${plates ? `<div class="field"><label for="f-plate">${t("Plader")}</label><select id="f-plate">
-      <option value="0">${t("Alle {n} plader", { n: file.plates.length })}</option>
-      ${file.plates.map((p) => `<option value="${p.index}">${t("Plade")} ${p.index}${p.est_time_s ? ` · ${fmtDur(p.est_time_s)}` : ""}</option>`).join("")}</select></div>` : ""}
-    ${printers.length > 1 ? `<div class="field"><label for="f-pin">${t("Hvilke printere må printe den?")}</label><select id="f-pin">
-      <option value="">${t("Alle printere, der passer")}</option>
-      ${groups.length > 1 ? `<optgroup label="${t("Placering")}">${groups.map((g) => `<option value="g:${esc(g)}" ${pin === `g:${g}` ? "selected" : ""}>${esc(g)}</option>`).join("")}</optgroup>` : ""}
+    ${plates ? `<div class="field"><label for="f-plate">${t("Plates")}</label><select id="f-plate">
+      <option value="0">${t("All {n} plates", { n: file.plates.length })}</option>
+      ${file.plates.map((p) => `<option value="${p.index}">${t("Bed")} ${p.index}${p.est_time_s ? ` · ${fmtDur(p.est_time_s)}` : ""}</option>`).join("")}</select></div>` : ""}
+    ${printers.length > 1 ? `<div class="field"><label for="f-pin">${t("Which printers may print it?")}</label><select id="f-pin">
+      <option value="">${t("All printers that fit")}</option>
+      ${groups.length > 1 ? `<optgroup label="${t("Placement")}">${groups.map((g) => `<option value="g:${esc(g)}" ${pin === `g:${g}` ? "selected" : ""}>${esc(g)}</option>`).join("")}</optgroup>` : ""}
       <optgroup label="${t("Printer")}">${printers.map((p) => `<option value="p:${p.id}" ${pin === `p:${p.id}` ? "selected" : ""}>${esc(p.name)}${p.model ? ` (${esc(p.model)})` : ""}</option>`).join("")}</optgroup>
     </select></div>` : `<input type="hidden" id="f-pin" value="${esc(pin)}">`}
-    <div class="field"><label for="f-note">${t("Note")} <span class="hint">(${t("valgfri")})</span></label>
-      <input id="f-note" maxlength="200" value="${esc(it.note || "")}" placeholder="${t("Fx ordre 1042 eller rød farve")}"></div>
-    <details class="q-more"><summary>${t("Flere valg")}</summary><div class="form">
-      <label class="q-check"><input type="checkbox" id="f-any" ${it.options?.any_model ? "checked" : ""}><span>${t("Må printes på alle printermodeller")}
-        <small>${t("Normalt sendes en fil kun til den printermodel, den er slicet til.")}</small></span></label>
-      <label class="q-check"><input type="checkbox" id="f-color" ${it.options?.match_color ? "checked" : ""}><span>${t("Farven skal passe")}
-        <small>${t("Kun printere med den rigtige farve i AMS får jobbet.")}</small></span></label>
-      <label class="q-check"><input type="checkbox" id="f-held" ${it.held ? "checked" : ""}><span>${t("Sæt på hold")}
-        <small>${t("Ligger i køen, men starter ikke før du tager den af hold.")}</small></span></label>
+    <div class="field"><label for="f-note">${t("Note")} <span class="hint">(${t("optional")})</span></label>
+      <input id="f-note" maxlength="200" value="${esc(it.note || "")}" placeholder="${t("E.g. order 1042 or red colour")}"></div>
+    <details class="q-more"><summary>${t("More options")}</summary><div class="form">
+      <label class="q-check"><input type="checkbox" id="f-any" ${it.options?.any_model ? "checked" : ""}><span>${t("May print on any printer model")}
+        <small>${t("Normally a file is only sent to the printer model it was sliced for.")}</small></span></label>
+      <label class="q-check"><input type="checkbox" id="f-color" ${it.options?.match_color ? "checked" : ""}><span>${t("Colour must match")}
+        <small>${t("Only printers with the right colour in the AMS get the job.")}</small></span></label>
+      <label class="q-check"><input type="checkbox" id="f-held" ${it.held ? "checked" : ""}><span>${t("Put on hold")}
+        <small>${t("Stays in the queue but doesn't start until you release it.")}</small></span></label>
     </div></details>`;
 }
 
@@ -209,9 +210,9 @@ function wireTotal(el, file) {
       grams = ps.reduce((a, p) => a + (p.filament_g || 0), 0);
     }
     const parts = [];
-    if (time) parts.push(`${fmtDur(time * n)} ${t("printtid")}`);
+    if (time) parts.push(`${fmtDur(time * n)} ${t("print time")}`);
     if (grams) parts.push(fmtGrams(grams * n));
-    el.querySelector("#f-total").textContent = (n > 1 || plateSel) && parts.length ? `${t("I alt")} ${parts.join(" · ")}` : "";
+    el.querySelector("#f-total").textContent = (n > 1 || plateSel) && parts.length ? `${t("Total")} ${parts.join(" · ")}` : "";
   };
   el.querySelector("#f-copies").addEventListener("input", upd);
   el.querySelector("#f-plate")?.addEventListener("change", upd);
@@ -221,18 +222,18 @@ function wireTotal(el, file) {
 export async function addDialog(file = null) {
   if (!file) {
     const files = await act(() => api("/api/library/files")) || [];
-    const { el, close } = openModal(`<h2>${t("Læg i kø")}</h2>
-      <p>${t("Vælg en fil fra dit bibliotek.")}</p>
-      <div class="field"><input id="pk-q" type="search" placeholder="${t("Søg…")}"></div>
+    const { el, close } = openModal(`<h2>${t("Add to queue")}</h2>
+      <p>${t("Choose a file from your library.")}</p>
+      <div class="field"><input id="pk-q" type="search" placeholder="${t("Search…")}"></div>
       <div class="q-pick" id="pk-list"></div>
-      <div class="btn-row"><a class="btn ghost" href="#/library" id="pk-up">${icon("upload")}${t("Upload nye filer")}</a></div>`, { wide: true });
+      <div class="btn-row"><a class="btn ghost" href="#/library" id="pk-up">${icon("upload")}${t("Upload new files")}</a></div>`, { wide: true });
     const drawList = () => {
       const q = el.querySelector("#pk-q").value.toLowerCase();
       const shown = files.filter((f) => f.name.toLowerCase().includes(q));
       el.querySelector("#pk-list").innerHTML = shown.length ? shown.map((f) => `<button data-id="${f.id}">${thumb(f.thumbnail_url)}
         <span><strong>${esc(f.name)}</strong><span class="q-meta">${facts(f).join("")}</span></span>
-        <small>${f.print_count ? `${t("printet")} ${f.print_count}×` : ""}</small></button>`).join("")
-        : `<p class="hint">${files.length ? t("Ingen filer matcher.") : t("Biblioteket er tomt. Upload dine .gcode- eller .3mf-filer først.")}</p>`;
+        <small>${f.print_count ? `${t("printed")} ${f.print_count}×` : ""}</small></button>`).join("")
+        : `<p class="hint">${files.length ? t("No files match.") : t("The library is empty. Upload your .gcode or .3mf files first.")}</p>`;
       el.querySelectorAll("#pk-list button").forEach((b) => b.onclick = () => { close(); addDialog(files.find((f) => f.id === +b.dataset.id)); });
     };
     el.querySelector("#pk-q").oninput = drawList;
@@ -241,12 +242,12 @@ export async function addDialog(file = null) {
     el.querySelector("#pk-q").focus();
     return;
   }
-  const { el, close } = openModal(`<h2>${t("Læg i kø")}</h2>
+  const { el, close } = openModal(`<h2>${t("Add to queue")}</h2>
     <div class="q-file-line">${thumb(file.thumbnail_url)}<div><strong>${esc(file.name)}</strong><div class="q-meta">${facts(file).join("")}</div></div></div>
-    ${!file.sliced && file.ext === ".3mf" ? `<div class="alert warn">${icon("alert")}<span>${t("Filen er ikke slicet. Åbn den i Bambu Studio eller OrcaSlicer, slice den og gem den som .gcode.3mf, så printeren kan bruge den.")}</span></div>` : ""}
+    ${!file.sliced && file.ext === ".3mf" ? `<div class="alert warn">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf so the printer can use it.")}</span></div>` : ""}
     <form class="form" id="f">${optionsForm({ copies: 1, priority: 0 }, file)}
-      <div class="btn-row end"><button type="button" class="btn ghost" id="f-cancel">${t("Annuller")}</button>
-      <button class="btn primary" type="submit">${icon("plus")}${t("Læg i kø")}</button></div></form>`, { wide: true });
+      <div class="btn-row end"><button type="button" class="btn ghost" id="f-cancel">${t("Cancel")}</button>
+      <button class="btn primary" type="submit">${icon("plus")}${t("Add to queue")}</button></div></form>`, { wide: true });
   wireCounters(el);
   const getPrio = wireSegmented(el, "prio");
   wireTotal(el, file);
@@ -256,7 +257,7 @@ export async function addDialog(file = null) {
     const body = { file_id: file.id, plate: el.querySelector("#f-plate") ? +el.querySelector("#f-plate").value : 1, ...readOptions(el, getPrio) };
     if (await act(() => api("/api/queue/items", { method: "POST", body }))) {
       close();
-      toast(t("{name} er lagt i køen", { name: file.name }), "ok");
+      toast(t("{name} was added to the queue", { name: file.name }), "ok");
       if (!location.hash.startsWith("#/queue")) go("queue");
     }
   };
@@ -265,24 +266,24 @@ export async function addDialog(file = null) {
 export async function editDialog(it) {
   const { el, close } = openModal(`<h2>${esc(it.name)}</h2>
     <form class="form" id="f">${optionsForm(it, null)}
-    <div class="btn-row"><button type="button" class="btn danger-ghost" id="f-del">${icon("trash")}${t("Fjern fra køen")}</button><span class="spacer"></span>
-      <button type="button" class="btn ghost" id="f-top">${t("Flyt øverst")}</button>
-      <button class="btn primary" type="submit">${t("Gem")}</button></div></form>`, { wide: true });
+    <div class="btn-row"><button type="button" class="btn danger-ghost" id="f-del">${icon("trash")}${t("Remove from queue")}</button><span class="spacer"></span>
+      <button type="button" class="btn ghost" id="f-top">${t("Move to top")}</button>
+      <button class="btn primary" type="submit">${t("Save")}</button></div></form>`, { wide: true });
   wireCounters(el);
   const getPrio = wireSegmented(el, "prio");
   wireTotal(el, it);
   el.querySelector("#f").onsubmit = async (e) => {
     e.preventDefault();
-    if (await act(() => api(`/api/queue/items/${it.id}`, { method: "PATCH", body: readOptions(el, getPrio) }), t("Gemt"))) close();
+    if (await act(() => api(`/api/queue/items/${it.id}`, { method: "PATCH", body: readOptions(el, getPrio) }), t("Saved"))) close();
   };
   el.querySelector("#f-top").onclick = async () => {
-    if (await act(() => api("/api/queue/order", { method: "POST", body: { ids: [it.id] } }), t("Flyttet øverst"))) close();
+    if (await act(() => api("/api/queue/order", { method: "POST", body: { ids: [it.id] } }), t("Moved to top"))) close();
   };
   el.querySelector("#f-del").onclick = async () => {
     close();
-    const extra = it.printing ? " " + t("Det, der printer lige nu, bliver færdigt.") : "";
-    if (await confirmModal(t("Fjern {name} fra køen?", { name: it.name }), t("Filen bliver i biblioteket.") + extra, t("Fjern"), true))
-      act(() => api(`/api/queue/items/${it.id}`, { method: "DELETE" }), t("Fjernet fra køen"));
+    const extra = it.printing ? " " + t("What's printing right now will finish.") : "";
+    if (await confirmModal(t("Remove {name} from the queue?", { name: it.name }), t("The file stays in the library.") + extra, t("Remove"), true))
+      act(() => api(`/api/queue/items/${it.id}`, { method: "DELETE" }), t("Removed from the queue"));
   };
 }
 
@@ -293,16 +294,16 @@ export async function printNowDialog(it, file = null) {
   if (it) fits = new Map(((await act(() => api(`/api/queue/items/${it.id}`)))?.fits || []).map((f) => [f.printer_id, f]));
   const ext = it ? it.ext : file.ext;
   const reason = (p) => {
-    if (!p.can_start) return p.needs === "clear_plate" || p.needs === "failed" ? t("Pladen skal tømmes") : p.display_status === "offline" ? t("Offline") : t("Optaget");
+    if (!p.can_start) return p.needs === "clear_plate" || p.needs === "failed" ? t("The plate needs clearing") : p.display_status === "offline" ? t("Offline") : t("Busy");
     if (fits && fits.get(p.id) && !fits.get(p.id).ok) return fits.get(p.id).reason;
-    if (!p.accepts.includes(ext)) return t("Tager ikke {ext}", { ext });
+    if (!p.accepts.includes(ext)) return t("Doesn't take {ext}", { ext });
     return null;
   };
-  const { el, close } = openModal(`<h2>${t("Print {name} nu", { name: it ? it.name : file.name })}</h2>
-    <p>${t("Vælg en ledig printer. Printet starter med det samme.")}</p>
+  const { el, close } = openModal(`<h2>${t("Print {name} now", { name: it ? it.name : file.name })}</h2>
+    <p>${t("Choose a free printer. The print starts right away.")}</p>
     <div class="q-printer-pick">${printers.map((p) => { const why = reason(p); return `<button data-id="${p.id}" ${why ? "disabled" : ""}>
-      <strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Klar")}${p.model ? ` · ${esc(p.model)}` : ""}`}</small></button>`; }).join("")
-      || `<p class="hint">${t("Du har ingen printere endnu.")}</p>`}</div>`, { wide: true });
+      <strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Ready")}${p.model ? ` · ${esc(p.model)}` : ""}`}</small></button>`; }).join("")
+      || `<p class="hint">${t("You don't have any printers yet.")}</p>`}</div>`, { wide: true });
   el.querySelectorAll(".q-printer-pick button:not(:disabled)").forEach((b) => b.onclick = async () => {
     const pid = +b.dataset.id;
     b.disabled = true;
@@ -312,7 +313,7 @@ export async function printNowDialog(it, file = null) {
       if (!r) return close();
       item = r[0];
     }
-    const ok = await act(() => api(`/api/queue/items/${item.id}/start`, { method: "POST", body: { printer_id: pid } }), t("Printet er startet"));
+    const ok = await act(() => api(`/api/queue/items/${item.id}/start`, { method: "POST", body: { printer_id: pid } }), t("The print has started"));
     if (!ok && !it) api(`/api/queue/items/${item.id}`, { method: "DELETE" }).catch(() => {});
     close();
   });

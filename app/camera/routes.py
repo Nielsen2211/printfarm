@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field
 from ..settings import Module, register_module
 from .service import CameraService, source_for_url
 from .sources import CameraError
+from ..i18n import tr
 from .hub import CameraHub
 
-register_module(Module("camera", "Kameraer", "Se live billeder fra printernes kameraer, også på telefonen.",
+register_module(Module("camera", "Cameras", "Watch your printers live through their cameras, on your phone too.",
                        ("hobby", "business", "farm"), ready=True, order=25, icon="camera"))
 
 BOUNDARY = "pfframe"
@@ -45,13 +46,13 @@ def create_router(app, db, manager) -> APIRouter:
     async def cam_or_404(pid: int, refresh: bool = False):
         cam = await svc.camera(pid, refresh)
         if cam is None:
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         return cam
 
     def public(pid, cam):
         out = cam.public(pid, svc.printer_settings(pid))
         hub = svc.hubs.get(pid)
-        out["error"] = hub.error if hub else None
+        out["error"] = hub.error.local() if hub and hub.error else None
         out["viewers"] = len(hub.viewers) if hub else 0
         return out
 
@@ -77,15 +78,15 @@ def create_router(app, db, manager) -> APIRouter:
         try:
             src, kind = source_for_url(url)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, tr(str(e)))
         hub = CameraHub(lambda: src, idle_grace=15)
         try:
             frame = await hub.snapshot(timeout=12)
         except CameraError as e:
-            return {"ok": False, "message": str(e)}
+            return {"ok": False, "message": e.local()}
         finally:
             await hub.close()
-        return {"ok": True, "kind": kind, "bytes": len(frame.data), "message": "Kameraet virker."}
+        return {"ok": True, "kind": kind, "bytes": len(frame.data), "message": tr("The camera works.")}
 
     @r.get("/{pid}")
     async def get_camera(pid: int, refresh: bool = False):
@@ -94,17 +95,17 @@ def create_router(app, db, manager) -> APIRouter:
     @r.put("/{pid}")
     async def put_camera(pid: int, body: CameraIn):
         if not db.get_printer(pid):
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         values = body.model_dump(exclude_none=True)
         if "rotate" in values and values["rotate"] not in (0, 90, 180, 270):
-            raise HTTPException(400, "Drejning skal være 0, 90, 180 eller 270 grader")
+            raise HTTPException(400, tr("Rotation must be 0, 90, 180 or 270 degrees"))
         if values.get("mode") == "url" or (values.get("url") and svc.printer_settings(pid)["mode"] == "url"):
             url = values.get("url", svc.printer_settings(pid)["url"]).strip()
             if url:
                 try:
                     source_for_url(url.replace("••••••", "x"))
                 except ValueError as e:
-                    raise HTTPException(400, str(e))
+                    raise HTTPException(400, tr(str(e)))
         svc.set_printer_settings(pid, values)
         manager.broadcast({"type": "camera.update", "printer_id": pid})
         return public(pid, await cam_or_404(pid, True))
@@ -113,11 +114,11 @@ def create_router(app, db, manager) -> APIRouter:
     async def snapshot(pid: int):
         cam = await cam_or_404(pid)
         if not cam.available:
-            raise HTTPException(409, cam.reason)
+            raise HTTPException(409, cam.public(pid, {})["reason"])
         try:
             frame = await svc.hub(pid, cam).snapshot()
         except CameraError as e:
-            raise HTTPException(503, str(e))
+            raise HTTPException(503, e.local())
         return Response(frame.data, media_type=frame.mime, headers=NO_CACHE)
 
     @r.get("/{pid}/stream")
@@ -125,12 +126,12 @@ def create_router(app, db, manager) -> APIRouter:
         """Live picture as multipart/x-mixed-replace (works in a plain <img>). frames=N stops after N frames."""
         cam = await cam_or_404(pid)
         if not cam.available:
-            raise HTTPException(409, cam.reason)
+            raise HTTPException(409, cam.public(pid, {})["reason"])
         hub = svc.hub(pid, cam)
         try:  # fail with a readable error (the <img> gets onerror) instead of an empty stream
             await hub.snapshot(max_age=10, timeout=15)
         except CameraError as e:
-            raise HTTPException(503, str(e))
+            raise HTTPException(503, e.local())
 
         async def body():
             sent = 0

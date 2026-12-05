@@ -4,7 +4,7 @@ Everything lives in `app/static/style.css` (tokens and components) and `app/stat
 
 ## Tone
 
-- Friendly, plain Danish. Talk to the user ("Tøm pladen", "Venter på dig"), not about the system.
+- Friendly, plain English (main language) and Danish (second language, see ARCHITECTURE.md "Language"). Talk to the user ("Clear the plate", "Waiting for you"), not about the system.
 - Say what to do next. Every empty state has a button; every error says how to fix it.
 - Hobby users see a simple app. Farm features show up only when their module is on (`module:` on the page) or the profile is `business`/`farm` (`profile()` in `store.js`).
 

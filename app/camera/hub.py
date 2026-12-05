@@ -30,7 +30,7 @@ class CameraHub:
         self.make_source = make_source
         self.idle_grace = idle_grace
         self.latest: Frame | None = None
-        self.error: str | None = None
+        self.error: CameraError | None = None
         self.viewers: set[asyncio.Queue] = set()
         self._task: asyncio.Task | None = None
         self._last_wanted = time.monotonic()
@@ -70,10 +70,10 @@ class CameraHub:
             except asyncio.CancelledError:
                 raise
             except CameraError as e:
-                self.error = str(e)
+                self.error = e
             except Exception as e:  # noqa: BLE001
                 log.exception("camera failed")
-                self.error = f"Kamerafejl: {e}"
+                self.error = CameraError("Camera error: {error}", error=str(e))
             finally:
                 with contextlib.suppress(Exception):
                     await gen.aclose()
@@ -99,7 +99,7 @@ class CameraHub:
             while True:
                 frame = await q.get()
                 if frame is None:
-                    raise CameraError(self.error or "Kameraet svarer ikke.")
+                    raise self.error or CameraError("The camera does not answer.")
                 yield frame
         finally:
             self.viewers.discard(q)
@@ -120,11 +120,11 @@ class CameraHub:
             if self.latest and time.time() - self.latest.at <= max_age:
                 return self.latest
             if self.error:
-                raise CameraError(self.error)
-        raise CameraError(self.error or "Kameraet sendte ikke et billede i tide.")
+                raise self.error
+        raise self.error or CameraError("The camera did not send a picture in time.")
 
     async def close(self):
-        self.error = self.error or "Kameraet blev genstartet."
+        self.error = self.error or CameraError("The camera was restarted.")
         for q in list(self.viewers):  # wake viewers so their streams end
             with contextlib.suppress(asyncio.QueueEmpty):
                 q.get_nowait()
