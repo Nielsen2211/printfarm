@@ -23,8 +23,8 @@ function list(main) {
 }
 
 function add(main) {
-  main.innerHTML = pageHead(t("Tilføj printer"), t("Find den på netværket, eller vælg din printertype.")) + `<div id="flow"></div>`;
-  addPrinterFlow($("#flow", main), { onAdded: () => go("printers"), onCancel: () => go("printers") });
+  main.innerHTML = pageHead(t("Tilføj printer"), t("Vi leder efter printere på dit netværk. Tryk Tilføj, så er du færdig.")) + `<div id="flow" style="max-width:880px"></div>`;
+  addPrinterFlow($("#flow", main), { onDone: () => go("printers"), onCancel: () => go("printers") });
 }
 
 function edit(main, id) {

@@ -19,7 +19,9 @@ from . import __version__
 from .adapters import ADAPTERS
 from .business.routes import register as register_business
 from .db import Database
-from .discovery import discover
+from .adapters.octoprint import OctoPrintAuthorizer
+from . import discovery as discovery_mod
+from .discovery import NEEDS, DiscoveryCache
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
@@ -55,6 +57,10 @@ class SetupIn(BaseModel):
     done: bool = True
 
 
+class HostIn(BaseModel):
+    host: str = Field(min_length=1, max_length=200)
+
+
 class DemoIn(BaseModel):
     count: int = Field(6, ge=1, le=60)
 
@@ -71,16 +77,31 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     manager = PrinterManager(db)
     settings = Settings(db)
 
+    discovery = DiscoveryCache()
+    octo_auth = OctoPrintAuthorizer()
+
     @asynccontextmanager
     async def lifespan(app):
         await manager.start()
+        bg = None
+        if not os.environ.get("PRINTFARM_NO_DISCOVERY"):
+            async def first_scan():
+                await asyncio.sleep(3)
+                try:
+                    await discovery.refresh(force=True)
+                except Exception:  # noqa: BLE001 - discovery is best effort
+                    pass
+            bg = asyncio.create_task(first_scan())
         yield
+        if bg:
+            bg.cancel()
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
     app.state.db = db
     app.state.manager = manager
     app.state.settings = settings
+    app.state.discovery = discovery
     register_business(app, db, manager)
     app.include_router(create_queue_router(app, data_dir))
 
@@ -209,13 +230,50 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                     config[k] = row["config"].get(k, "")
         return await manager.test_connection(body.kind, config)
 
+    def mark_known(items: list[dict]) -> list[dict]:
+        rows = db.list_printers()
+        hosts = {(r["config"].get("host") or "").split(":")[0].lower() for r in rows}
+        serials = {(r["config"].get("serial") or "").upper() for r in rows} - {""}
+        out = []
+        for f in items:
+            f = {k: v for k, v in f.items() if k != "seen_at"}
+            f["known"] = f["host"].split(":")[0].lower() in hosts or (f.get("serial") or "").upper() in serials
+            f["needs"] = NEEDS.get(f["kind"], [])
+            out.append(f)
+        order = {"bambu": 0, "prusalink": 1, "moonraker": 2, "octoprint": 3}
+        return sorted(out, key=lambda f: (f["known"], order.get(f["kind"], 9), f.get("name") or f["host"]))
+
     @app.get("/api/discover")
     async def discover_printers():
-        known = {(r["config"].get("host") or "").split(":")[0] for r in db.list_printers()}
-        found = await discover()
-        for f in found:
-            f["known"] = f["host"].split(":")[0] in known
-        return found
+        """Scan the network now (takes ~4 s)."""
+        return mark_known(await discovery.refresh(force=True))
+
+    @app.get("/api/discovered")
+    async def discovered(refresh: bool = False):
+        """Printers seen on the network that are not added yet (from the last scan; refresh=1 rescans if stale)."""
+        items = await discovery.refresh() if refresh else list(discovery.items.values())
+        return [f for f in mark_known(items) if not f["known"]]
+
+    @app.post("/api/printers/identify")
+    async def identify_printer(body: HostIn):
+        found = await discovery_mod.identify(body.host)
+        if not found:
+            raise HTTPException(404, "Vi fandt ingen printer på den adresse. Tjek at den er tændt og på samme netværk.")
+        return mark_known([found])[0]
+
+    @app.post("/api/octoprint/authorize")
+    async def octoprint_authorize(body: HostIn):
+        try:
+            return await octo_auth.start(body.host)
+        except AdapterError as e:
+            fail(e)
+
+    @app.get("/api/octoprint/authorize/{sid}")
+    def octoprint_authorize_status(sid: str):
+        st = octo_auth.status(sid)
+        if not st:
+            raise HTTPException(404, "Ukendt godkendelse")
+        return st
 
     # ---- settings, modules and the setup wizard --------------------
     @app.get("/api/settings")

@@ -1,0 +1,303 @@
+// "Add printer" in as few clicks as possible:
+//   1. printers found on the network are listed, each with at most one field (Bambu: Access Code,
+//      Prusa: password) or none at all (Klipper), or a button that asks OctoPrint for a key;
+//   2. typing just an IP address works out the printer type by itself;
+//   3. picking the type by hand is the fallback.
+// Every add tests the connection first and fills in name and model from the printer.
+//
+//   addPrinterFlow(el, { onAdded(printer), onDone(), compact })
+import { $, $$, act, api, esc, icon } from "./ui.js";
+import { KIND_INFO, t } from "./i18n.js";
+import { placements, profile, store } from "./store.js";
+
+const FIELD = {
+  access_code: { label: () => t("Access Code"), placeholder: "12345678", type: "password", help: "bambu", maxlength: 8 },
+  password: { label: () => t("Adgangskode"), type: "password", help: "prusalink" },
+  api_key: { label: () => t("API-nøgle"), placeholder: "", type: "password", help: "octoprint" },
+};
+
+const HELP = {
+  bambu: () => t("På printerens skærm: <b>Indstillinger → Netværk</b>. Slå <b>LAN Only Mode</b> og <b>Developer Mode</b> til. Access Code står på samme skærm (8 tegn)."),
+  prusalink: () => t("På printerens skærm: <b>Indstillinger → Netværk → PrusaLink</b>. Brugeren er <b>maker</b>; adgangskoden står lige under."),
+  octoprint: () => t("Tryk på knappen, og vælg <b>Allow</b> i OctoPrint-vinduet, der åbner."),
+  moonraker: () => t("Klipper-printere kræver normalt ingen kode."),
+};
+
+/** A friendly unique name: what the printer calls itself, else brand + model, numbered if taken. */
+export function uniqueName(base) {
+  const names = new Set([...store.printers.values()].map((p) => p.name.toLowerCase()));
+  if (!names.has(base.toLowerCase())) return base;
+  let n = 2;
+  while (names.has(`${base} ${n}`.toLowerCase())) n++;
+  return `${base} ${n}`;
+}
+
+function niceName(kind, info = {}, found = {}) {
+  const raw = (info.name || found.name || "").trim();
+  const generic = !raw || /^3DP-/i.test(raw) || /^(octopi|mainsail|fluidd|prusa|localhost|default)$/i.test(raw);
+  if (!generic) return uniqueName(raw);
+  const model = info.model || found.model || "";
+  const brand = { bambu: "Bambu", prusalink: "Prusa", moonraker: "", octoprint: "" }[kind] ?? "";
+  const base = model && !["Klipper", "OctoPrint", "Prusa"].includes(model) ? `${brand} ${model}`.trim() : (KIND_INFO[kind]?.label || "Printer");
+  return uniqueName(base);
+}
+
+export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false } = {}) {
+  const st = { found: null, scanning: false, rows: new Map(), manual: null, extra: [] };
+  const key = (f) => f.serial || f.host;
+
+  el.innerHTML = `
+    <section class="card pad-lg">
+      <div class="row" style="align-items:flex-start;gap:1rem">
+        <span class="ti-lg">${icon("wifi")}</span>
+        <div style="flex:1;min-width:0">
+          <div class="row" style="flex-wrap:wrap"><h2 style="flex:1">${t("Printere på dit netværk")}</h2>
+            <button class="btn ghost sm" id="rescan">${icon("search")}${t("Søg igen")}</button></div>
+          <p class="muted" style="margin:.25rem 0 1rem">${t("Tænd printeren og sæt den på samme netværk som denne computer. Så dukker den op her.")}</p>
+          <div id="found"></div>
+          ${profile() !== "hobby" || placements().length ? `<div class="row" style="margin-top:1rem;flex-wrap:wrap">
+            <label for="place" class="label" style="white-space:nowrap">${icon("pin")} ${t("Placér nye printere i")}</label>
+            <input id="place" class="input" style="max-width:240px" maxlength="40" list="places" placeholder="${t("Fx Værksted (valgfri)")}">
+            <datalist id="places">${placements().map((g) => `<option value="${esc(g)}">`).join("")}</datalist></div>` : ""}
+        </div></div>
+    </section>
+    <section class="card pad-lg" style="margin-top:1rem">
+      <h3>${t("Kender du printerens IP-adresse?")}</h3>
+      <p class="muted" style="margin:.25rem 0 .8rem">${t("Skriv den, så finder vi selv ud af, hvilken printer det er.")}</p>
+      <form class="row" id="idform" style="flex-wrap:wrap"><input id="ip" class="input" style="max-width:280px" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" inputmode="decimal">
+        <button class="btn" id="idbtn">${icon("search")}${t("Find printeren")}</button></form>
+      <div id="idres" style="margin-top:.8rem"></div>
+    </section>
+    <details class="card pad-lg" style="margin-top:1rem" id="manual-box">
+      <summary style="cursor:pointer;font-weight:650">${t("Vælg printertypen selv")}</summary>
+      <div id="manual" style="margin-top:1rem"></div>
+    </details>
+    <div class="btn-row" style="margin-top:1.2rem">${onCancel && !compact ? `<button class="btn ghost" id="cancel">${t("Annuller")}</button>` : ""}
+      <span class="spacer"></span>${onDone && !compact ? `<button class="btn primary" id="done">${t("Færdig")}</button>` : ""}</div>`;
+
+  $("#rescan", el).onclick = () => scan(true);
+  if ($("#cancel", el)) $("#cancel", el).onclick = onCancel;
+  if ($("#done", el)) $("#done", el).onclick = onDone;
+  $("#idform", el).onsubmit = (e) => { e.preventDefault(); identifyHost(); };
+  drawManualPick();
+
+  // ---------------------------------------------------------------- found list
+  async function scan(force = false) {
+    st.scanning = true; drawFound();
+    try { st.found = await api(force ? "/api/discover" : "/api/discovered?refresh=1"); }
+    catch { st.found = []; }
+    if (!force && !st.found.length) { try { st.found = await api("/api/discover"); } catch { st.found = []; } }
+    st.scanning = false; drawFound();
+  }
+
+  function allRows() {
+    const seen = new Set();
+    return [...st.extra, ...(st.found || [])].filter((f) => !seen.has(key(f)) && seen.add(key(f)));
+  }
+
+  function drawFound() {
+    const box = $("#found", el);
+    if (!box) return;
+    const list = allRows();
+    if (st.scanning && !list.length) {
+      box.innerHTML = `<div class="row muted"><span class="spinner"></span>${t("Søger efter printere… det tager et par sekunder.")}</div>`;
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = `<div class="alert info">${icon("info")}<span>${t("Vi fandt ingen printere endnu. Tjek at printeren er tændt og på samme netværk, eller skriv dens IP-adresse herunder.")}</span></div>`;
+      return;
+    }
+    const easy = list.filter((f) => !f.known && !f.needs.length && !rowState(f).added);
+    const act0 = document.activeElement, focusRow = act0?.closest?.("[data-row]")?.dataset.row, caret = act0?.selectionStart;
+    box.innerHTML = `<div class="found">${list.map(rowHtml).join("")}</div>
+      ${easy.length > 1 ? `<button class="btn sm" id="addall" style="margin-top:.7rem">${icon("plus")}${t("Tilføj alle {n} uden kode", { n: easy.length })}</button>` : ""}
+      ${st.scanning ? `<div class="row muted" style="margin-top:.6rem"><span class="spinner" style="width:16px;height:16px;border-width:2px"></span>${t("Søger stadig…")}</div>` : ""}`;
+    $$("[data-row]", box).forEach((r) => bindRow(r, list.find((f) => key(f) === r.dataset.row)));
+    if (focusRow && act0?.matches("input")) {
+      const again = $(`[data-row="${CSS.escape(focusRow)}"] input`, box);
+      if (again) { again.focus(); try { again.setSelectionRange(caret, caret); } catch {} }
+    }
+    if ($("#addall", box)) $("#addall", box).onclick = async () => { for (const f of easy) await add(f, {}); };
+  }
+
+  const rowState = (f) => st.rows.get(key(f)) || {};
+  const setRow = (f, patch) => { st.rows.set(key(f), { ...rowState(f), ...patch }); drawFound(); };
+
+  function rowHtml(f) {
+    const rs = rowState(f), info = KIND_INFO[f.kind] || {};
+    const title = f.name && !/^3DP-/i.test(f.name) ? f.name : [info.label, f.model && f.model !== info.label ? f.model : ""].filter(Boolean).join(" ");
+    const sub = [info.label, f.model, f.host].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ");
+    let right = "";
+    if (f.known) right = `<span class="tag">${t("Allerede tilføjet")}</span>`;
+    else if (rs.added) right = `<span class="badge st-success">${icon("check")}${t("Tilføjet")}</span>`;
+    else if (rs.busy) right = `<span class="row muted"><span class="spinner" style="width:18px;height:18px;border-width:2px"></span>${esc(rs.busy)}</span>`;
+    else if (f.kind === "octoprint") right = `<button class="btn primary sm" data-octo>${icon("check")}${t("Godkend i OctoPrint")}</button>`;
+    else if (!f.needs.length) right = `<button class="btn primary sm" data-add>${icon("plus")}${t("Tilføj")}</button>`;
+    const field = !f.known && !rs.added && !rs.busy && f.needs.length && f.kind !== "octoprint" ? FIELD[f.needs[0]] : null;
+    return `<div class="found-row ${rs.added ? "done" : ""}" data-row="${esc(key(f))}">
+      <div class="found-main"><span class="ti">${icon(rs.added ? "check" : info.icon || "printer")}</span>
+        <div style="flex:1;min-width:0"><strong>${esc(rs.added ? rs.added : title)}</strong><div class="hint">${esc(sub)}</div></div>${right}</div>
+      ${field ? `<form class="found-field" data-form>
+        <input class="input" data-k="${f.needs[0]}" type="${field.type}" ${field.maxlength ? `maxlength="${field.maxlength}"` : ""} placeholder="${esc(field.label())}${field.placeholder ? ` · ${esc(field.placeholder)}` : ""}" autocomplete="off" spellcheck="false" aria-label="${esc(field.label())}" value="${esc(rs.value || "")}">
+        <button class="btn primary">${icon("plus")}${t("Tilføj")}</button>
+        <button type="button" class="btn ghost sm" data-help>${t("Hvor finder jeg den?")}</button></form>` : ""}
+      ${rs.help && HELP[f.kind] ? `<div class="hint found-help">${HELP[f.kind]()}</div>` : ""}
+      ${rs.octo ? `<div class="alert info found-help">${icon("info")}<span>${t("Vi har åbnet OctoPrint i en ny fane. Tryk <b>Allow</b> dér, så tilføjes printeren af sig selv.")}
+        <a href="${esc(rs.octo)}" target="_blank" rel="noopener">${t("Åbn OctoPrint igen")}</a></span></div>` : ""}
+      ${rs.error ? `<div class="alert found-help">${icon("alert")}<div>${esc(rs.error)}${(KIND_INFO[f.kind]?.tips || []).length ? `<ul>${KIND_INFO[f.kind].tips.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div></div>` : ""}
+    </div>`;
+  }
+
+  function bindRow(r, f) {
+    if (!f) return;
+    const form = $("[data-form]", r);
+    if (form) {
+      const inp = $("input", form);
+      inp.oninput = () => { st.rows.set(key(f), { ...rowState(f), value: inp.value }); };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const v = inp.value.replace(/\s+/g, "");
+        if (!v) { inp.focus(); return; }
+        add(f, { [inp.dataset.k]: v });
+      };
+      $("[data-help]", form).onclick = () => setRow(f, { help: !rowState(f).help });
+    }
+    if ($("[data-add]", r)) $("[data-add]", r).onclick = () => add(f, {});
+    if ($("[data-octo]", r)) $("[data-octo]", r).onclick = () => octo(f);
+  }
+
+  async function add(f, extra) {
+    const config = { host: f.host, ...(f.serial ? { serial: f.serial } : {}), ...extra };
+    setRow(f, { busy: t("Forbinder…"), error: null });
+    let res;
+    try { res = await api("/api/printers/test", { method: "POST", body: { kind: f.kind, config } }); }
+    catch (e) { res = { ok: false, error: e.message }; }
+    if (!res.ok) { setRow(f, { busy: null, error: res.error || t("Kunne ikke forbinde") }); return; }
+    const info = res.info || {};
+    const body = { name: niceName(f.kind, info, f), kind: f.kind, model: info.model || (["Klipper", "OctoPrint", "Prusa"].includes(f.model) ? "" : f.model) || "",
+      group: ($("#place", el)?.value || "").trim(), position: store.printers.size, config };
+    try {
+      const p = await api("/api/printers", { method: "POST", body });
+      store.printers.set(p.id, p);
+      setRow(f, { busy: null, added: p.name });
+      onAdded?.(p);
+    } catch (e) { setRow(f, { busy: null, error: e.message }); }
+  }
+
+  async function octo(f) {
+    let s;
+    try { s = await api("/api/octoprint/authorize", { method: "POST", body: { host: f.host } }); }
+    catch (e) {
+      // no one-click support: fall back to typing the API key
+      f.needs = ["api_key"];
+      f.kind = "octoprint";
+      setRow(f, { error: e.message });
+      return;
+    }
+    window.open(s.auth_dialog, "_blank", "noopener");
+    setRow(f, { busy: t("Venter på at du trykker Allow…"), octo: s.auth_dialog });
+    for (let i = 0; i < 200; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      let r;
+      try { r = await api(`/api/octoprint/authorize/${s.id}`); } catch { continue; }
+      if (r.status === "granted") { setRow(f, { octo: null }); return add(f, { api_key: r.api_key }); }
+      if (r.status !== "pending") {
+        setRow(f, { busy: null, octo: null, error: r.status === "denied" ? t("OctoPrint sagde nej. Prøv igen og tryk Allow.") : t("Det tog for lang tid. Prøv igen.") });
+        return;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- type an IP
+  async function identifyHost() {
+    const host = $("#ip", el).value.trim();
+    const res = $("#idres", el);
+    if (!host) { $("#ip", el).focus(); return; }
+    res.innerHTML = `<div class="row muted"><span class="spinner"></span>${t("Undersøger {host}…", { host: esc(host) })}</div>`;
+    $("#idbtn", el).disabled = true;
+    try {
+      const f = await api("/api/printers/identify", { method: "POST", body: { host } });
+      st.extra = [f, ...st.extra.filter((x) => key(x) !== key(f))];
+      res.innerHTML = `<div class="alert ok">${icon("check")}<span>${t("Fundet: {kind}. Den står nu øverst i listen.", { kind: esc(KIND_INFO[f.kind]?.label || f.kind) })}</span></div>`;
+      drawFound();
+      $(`[data-row="${CSS.escape(key(f))}"] input`, el)?.focus();
+    } catch (e) {
+      res.innerHTML = `<div class="alert warn">${icon("alert")}<span>${esc(e.message)} ${t("Du kan også vælge printertypen selv herunder.")}</span></div>`;
+      $("#manual-box", el).open = true;
+    }
+    $("#idbtn", el).disabled = false;
+  }
+
+  // ---------------------------------------------------------------- manual
+  function drawManualPick() {
+    $("#manual", el).innerHTML = `<div class="choices">${Object.entries(KIND_INFO).map(([k, i]) => `
+      <button class="choice" data-kind="${k}"><span class="choice-icon">${icon(i.icon)}</span><strong>${esc(i.label)}</strong><p>${esc(i.examples)}</p></button>`).join("")}</div>`;
+    $$("[data-kind]", el).forEach((b) => b.onclick = () => drawManual(b.dataset.kind));
+  }
+
+  function drawManual(kind) {
+    const info = KIND_INFO[kind];
+    const box = $("#manual", el);
+    box.innerHTML = `<button class="btn ghost sm" id="mback" style="margin-bottom:.8rem">${icon("back")}${t("Andre typer")}</button>
+      <div class="two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:1.4rem">
+      <form class="form" id="mf" novalidate>
+        <h3>${esc(info.label)}</h3>
+        ${info.fields.map((f) => `<div class="field"><label for="m-${f.key}">${esc(f.label)}${f.required ? "" : ` <span class="faint">(${t("valgfri")})</span>`}</label>
+          <div class="row"><input id="m-${f.key}" data-key="${f.key}" type="${f.secret ? "password" : f.type || "text"}" ${f.required ? "required" : ""} autocomplete="off" spellcheck="false"
+            value="${esc(f.default ?? "")}" placeholder="${esc(f.placeholder || "")}">
+          ${kind === "octoprint" && f.key === "api_key" ? `<button type="button" class="btn sm" id="m-octo">${t("Hent automatisk")}</button>` : ""}</div>
+          ${f.hint ? `<span class="hint">${f.hint}</span>` : ""}</div>`).join("")}
+        <div class="field"><label for="m-name">${t("Navn")}</label><input id="m-name" maxlength="60" placeholder="${esc(uniqueName(info.label))}">
+          <span class="hint">${t("Lad feltet stå tomt, så bruger vi printerens eget navn.")}</span></div>
+        <div id="mtest"></div>
+        <div class="btn-row end"><button class="btn primary">${icon("wifi")}${t("Forbind og tilføj")}</button></div>
+      </form>
+      ${info.steps.length ? `<aside class="card" style="background:var(--bg-2);box-shadow:none"><h3 style="margin-bottom:.7rem">${icon("info")} ${t("Sådan finder du oplysningerne")}</h3>
+        <ol style="margin:0;padding-left:1.2rem;display:grid;gap:.55rem;color:var(--ink-2)">${info.steps.map((s) => `<li>${s}</li>`).join("")}</ol></aside>` : "<div></div>"}</div>`;
+    $("#mback", box).onclick = drawManualPick;
+    const cfg = () => Object.fromEntries($$("[data-key]", box).filter((i) => i.value.trim() !== "").map((i) => [i.dataset.key, i.type === "number" ? Number(i.value) : i.value.trim()]));
+    if ($("#m-octo", box)) $("#m-octo", box).onclick = async () => {
+      const host = $("#m-host", box).value.trim();
+      if (!host) { $("#m-host", box).focus(); return; }
+      const s = await act(() => api("/api/octoprint/authorize", { method: "POST", body: { host } }));
+      if (!s?.id) return;
+      window.open(s.auth_dialog, "_blank", "noopener");
+      $("#mtest", box).innerHTML = `<div class="test-box"><span class="spinner"></span>${t("Tryk Allow i OctoPrint…")}</div>`;
+      for (let i = 0; i < 200; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const r = await api(`/api/octoprint/authorize/${s.id}`).catch(() => null);
+        if (r?.status === "granted") { $("#m-api_key", box).value = r.api_key; $("#mtest", box).innerHTML = ""; return; }
+        if (r && r.status !== "pending") { $("#mtest", box).innerHTML = `<div class="test-box err">${icon("alert")}${t("Ikke godkendt")}</div>`; return; }
+      }
+    };
+    $("#mf", box).onsubmit = async (e) => {
+      e.preventDefault();
+      if (!e.target.reportValidity()) return;
+      const config = cfg();
+      const tb = $("#mtest", box);
+      tb.innerHTML = `<div class="test-box"><span class="spinner"></span><div>${t("Forbinder til printeren…")}<div class="hint">${t("Det kan tage op til 10 sekunder.")}</div></div></div>`;
+      let r;
+      try { r = await api("/api/printers/test", { method: "POST", body: { kind, config } }); } catch (err) { r = { ok: false, error: err.message }; }
+      const save = async () => {
+        const info2 = r.info || {};
+        const body = { name: $("#m-name", box).value.trim() || niceName(kind, info2, {}), kind, model: info2.model || "",
+          group: ($("#place", el)?.value || "").trim(), position: store.printers.size, config };
+        const p = await act(() => api("/api/printers", { method: "POST", body }), t("{name} er tilføjet", { name: body.name }));
+        if (p?.id) {
+          store.printers.set(p.id, p);
+          st.extra.unshift({ kind, host: config.host || p.name, serial: config.serial, name: p.name, model: p.model, needs: [], known: true });
+          st.rows.set(config.serial || config.host || p.name, { added: p.name });
+          drawFound(); drawManualPick(); $("#manual-box", el).open = false;
+          onAdded?.(p);
+        }
+      };
+      if (r.ok) { tb.innerHTML = `<div class="test-box ok">${icon("check")}${t("Forbundet!")}</div>`; await save(); return; }
+      tb.innerHTML = `<div class="test-box err">${icon("alert")}<div>${esc(r.error || t("Kunne ikke forbinde"))}
+        ${info.tips.length ? `<ul>${info.tips.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}
+        <div class="btn-row" style="margin-top:.7rem"><button type="button" class="btn sm ghost" id="anyway">${t("Tilføj alligevel")}</button></div></div></div>`;
+      $("#anyway", tb).onclick = save;
+    };
+  }
+
+  scan(false);
+}

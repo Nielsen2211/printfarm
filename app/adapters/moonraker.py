@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..models import PrinterState, Status
+from ..models import AdapterError, PrinterState, Status
 from .polling import PollingAdapter
 
 STATES = {
@@ -76,3 +76,10 @@ class MoonrakerAdapter(PollingAdapter):
         with open(path, "rb") as fh:
             await self.request("POST", "/server/files/upload", files={"file": (filename, fh)},
                                data={"print": "true"}, timeout=300)
+
+    async def describe(self):
+        try:
+            info = (await self.request("GET", "/printer/info")).json()["result"]
+            return {"name": info.get("hostname") or ""}
+        except (AdapterError, ValueError, KeyError):
+            return {}
