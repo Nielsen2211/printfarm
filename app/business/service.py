@@ -14,6 +14,7 @@ from pathlib import PurePath
 from ..db import Database
 from ..settings import Settings
 from . import packing
+from ..i18n import tr
 
 RUN_OPEN = ("planned", "active", "paused")
 ORDER_STATUSES = ("open", "packed", "shipped", "cancelled")
@@ -99,14 +100,14 @@ class BusinessService:
 
     def _check_product(self, f: dict, pid: int | None = None):
         if "name" in f and not str(f["name"]).strip():
-            raise BusinessError("Produktet skal have et navn", 400)
+            raise BusinessError(tr("The product needs a name"), 400)
         if f.get("units_per_plate") is not None and f["units_per_plate"] < 1:
-            raise BusinessError("Der skal være mindst 1 stk. pr. plade", 400)
+            raise BusinessError(tr("There must be at least 1 piece per plate"), 400)
         sku = (f.get("sku") or "").strip()
         if sku:
             dup = self.db.one("SELECT id FROM business_products WHERE sku = ? AND id != ?", (sku, pid or 0))
             if dup:
-                raise BusinessError(f"Varenummeret {sku} bruges allerede", 400)
+                raise BusinessError(tr("SKU {sku} is already used", sku=sku), 400)
 
     def _library_name(self, file_id) -> str:
         lib = getattr(self.app_state, "library", None) if self.app_state is not None else None
@@ -155,14 +156,14 @@ class BusinessService:
         used = self.db.one("SELECT (SELECT COUNT(*) FROM business_order_lines WHERE product_id = :p) + "
                            "(SELECT COUNT(*) FROM business_runs WHERE product_id = :p) AS n", {"p": pid})
         if used["n"]:
-            raise BusinessError("Produktet bruges i ordrer eller produktionsserier. Arkivér det i stedet.")
+            raise BusinessError(tr("The product is used in orders or production runs. Archive it instead."))
         self.db.execute("DELETE FROM business_products WHERE id = ?", (pid,))
         self.changed()
 
     def _get_product(self, pid: int) -> dict:
         p = self.db.one("SELECT * FROM business_products WHERE id = ?", (pid,))
         if not p:
-            raise BusinessError("Produktet findes ikke", 404)
+            raise BusinessError(tr("Product not found"), 404)
         return p
 
     def unit_cost(self, p: dict) -> float:
@@ -223,13 +224,13 @@ class BusinessService:
         p = self.product(product_id)
         if set_to is not None:
             if set_to < 0:
-                raise BusinessError("Lageret kan ikke være negativt", 400)
+                raise BusinessError(tr("Stock can't be negative"), 400)
             qty = set_to - p["on_hand"]
         if not qty:
             return p
         if p["on_hand"] + qty < 0:
-            raise BusinessError(f"Der er kun {p['on_hand']} stk. på lager", 400)
-        self.move(product_id, qty, "adjust", note=note or ("Optælling" if set_to is not None else ""))
+            raise BusinessError(tr("There are only {n} pcs in stock", n=p['on_hand']), 400)
+        self.move(product_id, qty, "adjust", note=note or (tr("Stock count") if set_to is not None else ""))
         self.changed()
         return self.product(product_id)
 
@@ -245,9 +246,9 @@ class BusinessService:
                 note: str = "", order_id: int | None = None, status: str = "active", send_to_queue: bool = False) -> dict:
         self._get_product(product_id)
         if target < 1:
-            raise BusinessError("Antal skal være mindst 1", 400)
+            raise BusinessError(tr("Quantity must be at least 1"), 400)
         if status not in ("planned", "active"):
-            raise BusinessError("Ugyldig status", 400)
+            raise BusinessError(tr("Invalid status"), 400)
         rid = self.db.execute(
             "INSERT INTO business_runs (product_id, order_id, target, printers, status, due_date, note, created_at, started_at) "
             "VALUES (?,?,?,?,?,?,?,?,?)",
@@ -261,17 +262,17 @@ class BusinessService:
     def _get_run(self, rid: int) -> dict:
         r = self.db.one("SELECT * FROM business_runs WHERE id = ?", (rid,))
         if not r:
-            raise BusinessError("Produktionsserien findes ikke", 404)
+            raise BusinessError(tr("Production run not found"), 404)
         return r
 
     def update_run(self, rid: int, **f) -> dict:
         r = self._get_run(rid)
         f = {k: v for k, v in f.items() if k in ("target", "printers", "due_date", "note", "status") and v is not None}
         if "target" in f and f["target"] < 1:
-            raise BusinessError("Antal skal være mindst 1", 400)
+            raise BusinessError(tr("Quantity must be at least 1"), 400)
         if "status" in f:
             if f["status"] not in ("planned", "active", "paused", "done", "cancelled"):
-                raise BusinessError("Ugyldig status", 400)
+                raise BusinessError(tr("Invalid status"), 400)
             if f["status"] == "active" and not r["started_at"]:
                 f["started_at"] = _now()
             if f["status"] in ("done", "cancelled"):
@@ -289,7 +290,7 @@ class BusinessService:
     def delete_run(self, rid: int):
         r = self._get_run(rid)
         if r["good"] or r["scrap"]:
-            raise BusinessError("Serien har allerede produceret emner. Afslut eller annuller den i stedet.")
+            raise BusinessError(tr("The run has already produced items. Close or cancel it instead."))
         if r["queued"]:
             self._cancel_queue(rid)
         self.db.execute("DELETE FROM business_runs WHERE id = ?", (rid,))
@@ -300,13 +301,13 @@ class BusinessService:
         """Count units for a run. Good units go on stock; scrap is only counted for quality stats."""
         r = self._get_run(rid)
         if r["status"] in ("done", "cancelled") and (good > 0 or plates_ok > 0):
-            raise BusinessError("Serien er afsluttet")
+            raise BusinessError(tr("The run is closed"))
         if r["good"] + good < 0 or r["scrap"] + scrap < 0:
-            raise BusinessError("Kan ikke trække flere fra, end der er registreret", 400)
+            raise BusinessError(tr("Can't subtract more than has been recorded"), 400)
         if good < 0:
             p = self.product(r["product_id"])
             if p["on_hand"] + good < 0:
-                raise BusinessError("Enhederne er allerede taget fra lageret", 400)
+                raise BusinessError(tr("The units have already been taken from stock"), 400)
         self.db.execute("UPDATE business_runs SET good = good + ?, scrap = scrap + ?, plates_ok = plates_ok + ?, "
                         "plates_failed = plates_failed + ?, status = CASE WHEN status = 'planned' THEN 'active' ELSE status END, "
                         "started_at = COALESCE(started_at, ?) WHERE id = ?",
@@ -399,17 +400,17 @@ class BusinessService:
     def send_run_to_queue(self, rid: int, priority: int = 0) -> dict:
         q = self.queue
         if not q:
-            raise BusinessError("Printkøen er ikke installeret")
+            raise BusinessError(tr("The print queue isn't installed"))
         r = self.run(rid)
         p = self._get_product(r["product_id"])
         if not p["file_id"]:
-            raise BusinessError("Vælg først en printfil til produktet")
+            raise BusinessError(tr("Choose a print file for the product first"))
         if r["status"] in ("done", "cancelled"):
-            raise BusinessError("Serien er afsluttet")
+            raise BusinessError(tr("The run is closed"))
         already = r["queue_remaining"] + r["queue_printing"] if r["queued"] else 0
         plates = r["plates_left"] - already
         if plates <= 0:
-            raise BusinessError("Alle plader i serien er allerede i køen")
+            raise BusinessError(tr("All plates in the run are already in the queue"))
         try:
             q.add_item(file_id=p["file_id"], copies=plates, priority=priority, tag=f"business_run:{rid}",
                        note=f"{p['name']}: {r['target']} stk.")
@@ -463,13 +464,13 @@ class BusinessService:
     def _get_order(self, oid: int) -> dict:
         o = self.db.one("SELECT * FROM business_orders WHERE id = ?", (oid,))
         if not o:
-            raise BusinessError("Ordren findes ikke", 404)
+            raise BusinessError(tr("Order not found"), 404)
         return o
 
     def _set_lines(self, oid: int, lines: list[dict]):
         clean = [ln for ln in lines if ln.get("qty", 0) > 0]
         if not clean:
-            raise BusinessError("Ordren skal have mindst én vare", 400)
+            raise BusinessError(tr("The order needs at least one item"), 400)
         for ln in clean:
             self._get_product(ln["product_id"])
         self.db.execute("DELETE FROM business_order_lines WHERE order_id = ?", (oid,))
@@ -490,9 +491,9 @@ class BusinessService:
             f["number"] = f"{s['order_prefix']}{n}"
             self.update_settings({"next_order_number": n + 1})
         elif self.db.one("SELECT 1 FROM business_orders WHERE number = ?", (f["number"],)):
-            raise BusinessError(f"Ordrenummer {f['number']} findes allerede", 400)
+            raise BusinessError(tr("Order number {number} already exists", number=f['number']), 400)
         if not lines:
-            raise BusinessError("Ordren skal have mindst én vare", 400)
+            raise BusinessError(tr("The order needs at least one item"), 400)
         cols = list(f) + ["created_at"]
         oid = self.db.execute(f"INSERT INTO business_orders ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                               (*f.values(), _now()))
@@ -509,12 +510,12 @@ class BusinessService:
         f = {k: (v.strip() if isinstance(v, str) else v) for k, v in f.items() if k in self.ORDER_FIELDS and v is not None}
         if "number" in f:
             if not f["number"]:
-                raise BusinessError("Ordren skal have et nummer", 400)
+                raise BusinessError(tr("The order needs a number"), 400)
             if self.db.one("SELECT 1 FROM business_orders WHERE number = ? AND id != ?", (f["number"], oid)):
-                raise BusinessError(f"Ordrenummer {f['number']} findes allerede", 400)
+                raise BusinessError(tr("Order number {number} already exists", number=f['number']), 400)
         if lines is not None:
             if o["status"] != "open":
-                raise BusinessError("Varerne kan kun ændres, før ordren er pakket")
+                raise BusinessError(tr("Items can only be changed before the order is packed"))
             self._set_lines(oid, lines)
         if f:
             self.db.execute(f"UPDATE business_orders SET {', '.join(f'{k} = ?' for k in f)} WHERE id = ?", (*f.values(), oid))
@@ -524,7 +525,7 @@ class BusinessService:
     def delete_order(self, oid: int):
         o = self._get_order(oid)
         if o["status"] in ("packed", "shipped"):
-            raise BusinessError("En pakket eller sendt ordre kan ikke slettes. Annuller den i stedet.")
+            raise BusinessError(tr("A packed or shipped order can't be deleted. Cancel it instead."))
         self.db.execute("DELETE FROM business_orders WHERE id = ?", (oid,))
         self.changed()
 
@@ -597,7 +598,7 @@ class BusinessService:
         """Start production runs for whatever an open order is missing (whole plates)."""
         o = self.order(oid)
         if o["status"] != "open":
-            raise BusinessError("Ordren er ikke åben")
+            raise BusinessError(tr("The order isn't open"))
         made = []
         for ln in o["lines"]:
             short = ln["missing"] - ln["in_production"]
@@ -608,7 +609,7 @@ class BusinessService:
             made.append(self.add_run(ln["product_id"], target, due_date=o["due_date"], order_id=oid,
                                      note=f"Ordre {o['number']}", send_to_queue=send_to_queue and self.queue is not None))
         if not made:
-            raise BusinessError("Der mangler ikke noget, eller det er allerede i produktion")
+            raise BusinessError(tr("Nothing is missing, or it's already in production"))
         return made
 
     # ---- boxes and packing -------------------------------------------
@@ -624,10 +625,10 @@ class BusinessService:
 
     def _check_box(self, f: dict):
         if "name" in f and not str(f["name"]).strip():
-            raise BusinessError("Kassen skal have et navn", 400)
+            raise BusinessError(tr("The box needs a name"), 400)
         for k in ("length_mm", "width_mm", "height_mm"):
             if k in f and (f[k] is None or f[k] <= 0):
-                raise BusinessError("Angiv kassens indvendige mål i mm", 400)
+                raise BusinessError(tr("Enter the box's inside size in mm"), 400)
 
     def add_box(self, **f) -> dict:
         f = {k: v for k, v in f.items() if k in self.BOX_FIELDS}
@@ -640,7 +641,7 @@ class BusinessService:
 
     def update_box(self, bid: int, **f) -> dict:
         if not self.db.one("SELECT 1 FROM business_boxes WHERE id = ?", (bid,)):
-            raise BusinessError("Kassen findes ikke", 404)
+            raise BusinessError(tr("Box not found"), 404)
         f = {k: v for k, v in f.items() if k in self.BOX_FIELDS}
         self._check_box(f)
         if "archived" in f:
@@ -662,7 +663,7 @@ class BusinessService:
         """lines: [{product_id, qty}] -> packing.plan result."""
         boxes = self._box_objs()
         if not boxes:
-            raise BusinessError("Opret først mindst én kassestørrelse under Forsendelse")
+            raise BusinessError(tr("First create at least one box size under Shipping"))
         items = []
         for ln in lines:
             p = self._get_product(ln["product_id"])
@@ -690,9 +691,9 @@ class BusinessService:
         """Mark an order packed: take its units off stock and record the packages."""
         o = self.order(oid)
         if o["status"] != "open":
-            raise BusinessError("Ordren er allerede pakket eller lukket")
+            raise BusinessError(tr("The order is already packed or closed"))
         if o["missing_units"] and not force:
-            raise BusinessError(f"Der mangler {o['missing_units']} stk. på lager til ordren")
+            raise BusinessError(tr("{n} pcs are missing in stock for the order", n=o['missing_units']))
         if packages is None:
             plan = self.box_plan([{"product_id": ln["product_id"], "qty": ln["qty"]} for ln in o["lines"]]) \
                 if self.boxes() else {"packages": []}
@@ -716,7 +717,7 @@ class BusinessService:
     def unpack(self, oid: int) -> dict:
         o = self.order(oid)
         if o["status"] != "packed":
-            raise BusinessError("Ordren er ikke pakket")
+            raise BusinessError(tr("The order isn't packed"))
         for ln in o["lines"]:
             self.move(ln["product_id"], ln["qty"], "unpacked", order_id=oid)
         for pk in o["packages"]:
@@ -730,7 +731,7 @@ class BusinessService:
     def ship(self, oid: int, carrier: str = "", tracking: str = "") -> dict:
         o = self._get_order(oid)
         if o["status"] != "packed":
-            raise BusinessError("Pak ordren, før den sendes")
+            raise BusinessError(tr("Pack the order before shipping it"))
         self.db.execute("UPDATE business_orders SET status = 'shipped', shipped_at = ?, carrier = ?, tracking = ? WHERE id = ?",
                         (_now(), carrier.strip() or o["carrier"], tracking.strip() or o["tracking"], oid))
         self.changed()
@@ -739,7 +740,7 @@ class BusinessService:
     def cancel_order(self, oid: int) -> dict:
         o = self._get_order(oid)
         if o["status"] == "shipped":
-            raise BusinessError("Ordren er allerede sendt")
+            raise BusinessError(tr("The order has already been shipped"))
         if o["status"] == "packed":
             self.unpack(oid)
         self.db.execute("UPDATE business_orders SET status = 'cancelled' WHERE id = ?", (oid,))
@@ -749,7 +750,7 @@ class BusinessService:
     def reopen_order(self, oid: int) -> dict:
         o = self._get_order(oid)
         if o["status"] != "cancelled":
-            raise BusinessError("Kun annullerede ordrer kan genåbnes")
+            raise BusinessError(tr("Only cancelled orders can be reopened"))
         self.db.execute("UPDATE business_orders SET status = 'open' WHERE id = ?", (oid,))
         self.changed()
         return self.order(oid)

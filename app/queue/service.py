@@ -29,10 +29,11 @@ from . import planner
 from .library import Library
 from .metadata import clean_model
 from .schedule import Schedule
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
-PRIORITIES = {2: "Haster", 1: "Høj", 0: "Normal", -1: "Lav"}
+PRIORITIES = {2: "Urgent", 1: "High", 0: "Normal", -1: "Low"}
 START_TIMEOUT_S = 6 * 60      # printer must report printing this long after we sent the file
 COOLDOWN_S = 5 * 60           # don't retry a printer that refused a job right away
 TICK_S = 5.0
@@ -113,7 +114,7 @@ class QueueService:
                 self._finish_run(run, job["outcome"] or "failed")
             else:
                 self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
-                                (time.time(), "Afbrudt da PrintFarm genstartede", run["id"]))
+                                (time.time(), tr("Interrupted when PrintFarm restarted"), run["id"]))
 
     async def _loop(self):
         while True:
@@ -173,7 +174,7 @@ class QueueService:
             self._set_setting("queue.schedule", Schedule.from_dict(schedule).to_dict())
         if auto is not None:
             self._set_setting("queue.auto", bool(auto))
-            self.note("info", "Automatisk start er slået til" if auto else "Automatisk start er sat på pause")
+            self.note("info", tr("Auto start is on") if auto else tr("Auto start is paused"))
         if max_failures is not None:
             self._set_setting("queue.max_failures", max(1, int(max_failures)))
         self.changed()
@@ -198,15 +199,15 @@ class QueueService:
                  options: dict | None = None, held: bool = False, top: bool = False) -> int:
         f = self.library.get(file_id)
         if not f:
-            raise ValueError("Filen findes ikke i biblioteket")
+            raise ValueError(tr("The file isn't in the library"))
         if copies < 1 or copies > 10000:
-            raise ValueError("Antal skal være mellem 1 og 10000")
+            raise ValueError(tr("Quantity must be between 1 and 10000"))
         if priority not in PRIORITIES:
-            raise ValueError("Ukendt prioritet")
+            raise ValueError(tr("Unknown priority"))
         if f["plates"] and plate not in [p["index"] for p in f["plates"]]:
-            raise ValueError(f"Filen har ingen plade {plate}")
+            raise ValueError(tr("The file has no plate {plate}", plate=plate))
         if printer_id is not None and not self.db.get_printer(printer_id):
-            raise ValueError("Printeren findes ikke")
+            raise ValueError(tr("Printer not found"))
         pos = self.db.one("SELECT MIN(position) AS lo, MAX(position) AS hi FROM queue_items WHERE status = 'queued'")
         position = ((pos["lo"] or 0) - 1) if top else ((pos["hi"] or 0) + 1)
         iid = self.db.execute(
@@ -226,14 +227,14 @@ class QueueService:
         if "copies" in fields and fields["copies"] is not None:
             c = int(fields["copies"])
             if c < 1 or c > 10000:
-                raise ValueError("Antal skal være mellem 1 og 10000")
+                raise ValueError(tr("Quantity must be between 1 and 10000"))
             cols["copies"] = c
             done_now = it["done"] >= c
             cols["status"] = "done" if done_now and it["status"] != "cancelled" else "queued"
             cols["finished_at"] = (it["finished_at"] or time.time()) if done_now else None
         if fields.get("priority") is not None:
             if fields["priority"] not in PRIORITIES:
-                raise ValueError("Ukendt prioritet")
+                raise ValueError(tr("Unknown priority"))
             cols["priority"] = fields["priority"]
         if "held" in fields and fields["held"] is not None:
             cols["held"] = int(bool(fields["held"]))
@@ -369,29 +370,29 @@ class QueueService:
     def fits(self, pv: dict, it: dict) -> tuple[bool, str | None]:
         """Can printer ``pv`` (manager.printer_view) print queue item ``it`` (item view)?"""
         if it["held"]:
-            return False, "Sat på hold"
+            return False, tr("On hold")
         if it["printer_id"] is not None and it["printer_id"] != pv["id"]:
-            return False, f"Kun til {it.get('printer_name') or 'en anden printer'}"
+            return False, tr("Only for {printer}", printer=it.get('printer_name') or tr("another printer"))
         if it["group"] and it["group"] != pv["group"]:
-            return False, f"Kun til gruppen {it['group']}"
+            return False, tr("Only for the group {group}", group=it['group'])
         if "print" not in pv["capabilities"]:
-            return False, "Printeren kan ikke starte print"
+            return False, tr("The printer can't start prints")
         if it["ext"] not in pv["accepts"]:
-            return False, f"Printeren tager ikke {it['ext']}-filer"
+            return False, tr("The printer doesn't take {ext} files", ext=it['ext'])
         if it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
-            return False, "Filen er ikke slicet"
+            return False, tr("The file isn't sliced")
         opts = it.get("options") or {}
         want, have = clean_model(it.get("printer_model") or "").lower(), clean_model(pv.get("model") or "").lower()
         if want and have and not opts.get("any_model") and want not in have and have not in want:
-            return False, f"Slicet til {it['printer_model']}"
+            return False, tr("Sliced for {model}", model=it['printer_model'])
         ams = (pv["state"].get("extra") or {}).get("ams") or []
         if ams and it["filaments"]:
             for f in it["filaments"]:
                 if f.get("type") and not any(same_type(a.get("type"), f["type"]) for a in ams):
-                    return False, f"Mangler {f['type']} i AMS"
+                    return False, tr("Missing {type} in the AMS", type=f['type'])
                 if opts.get("match_color") and f.get("color") and not any(
                         same_type(a.get("type"), f["type"]) and color_distance(a.get("color", ""), f["color"]) < 60 for a in ams):
-                    return False, f"Mangler farven {f['color']} i AMS"
+                    return False, tr("Missing the colour {color} in the AMS", color=f['color'])
         for m in self.matchers:
             try:
                 ok, why = m(pv, it)
@@ -405,25 +406,28 @@ class QueueService:
     def why_waiting(self, it: dict, views: list[dict] | None = None) -> str | None:
         """Short Danish reason why an item is not printing now, for the UI."""
         if it["held"]:
-            return it["hold_reason"] or "Sat på hold"
+            return it["hold_reason"] or tr("On hold")
         if it["remaining"] == 0:
             return None
         views = views if views is not None else self.manager.all_views()
         fitting = [v for v in views if self.fits(v, it)[0]]
         if not views:
-            return "Ingen printere tilføjet"
+            return tr("No printers added")
         if not fitting:
-            return self.fits(views[0], it)[1] if len(views) == 1 else "Ingen printer passer: " + (
+            return self.fits(views[0], it)[1] if len(views) == 1 else tr("No printer fits: ") + (
                 self.fits(views[0], it)[1] or "")
         if not self.auto:
-            return "Automatisk start er på pause"
+            return tr("Auto start is paused")
         if not any(self.printer_auto(v["id"]) for v in fitting):
-            return "Automatisk start er slået fra på de printere, der passer"
+            return tr("Auto start is off on the printers that fit")
         if not any(v["can_start"] for v in fitting):
+            holds = [v["hold_reason"] for v in fitting if v.get("hold_reason")]
+            if holds and len(holds) == len(fitting):
+                return tr(holds[0])
             if any(v["plate_clear_pending"] and v["state"]["status"] in ("finished", "failed") for v in fitting):
-                return "Venter på, at en plade bliver tømt"
-            return "Venter på en ledig printer"
-        return "Venter på tur"
+                return tr("Waiting for a plate to be cleared")
+            return tr("Waiting for a free printer")
+        return tr("Waiting for its turn")
 
     # ---------------------------------------------------------------- dispatch
     def _queued(self) -> list[dict]:
@@ -459,7 +463,7 @@ class QueueService:
         if not it or not pv:
             raise ValueError("Findes ikke")
         if it["remaining"] < 1:
-            raise ValueError("Alle kopier er allerede startet")
+            raise ValueError(tr("All copies have already started"))
         ok, why = self.manager.can_start(pid)
         if not ok:
             raise AdapterError(why)
@@ -468,9 +472,9 @@ class QueueService:
             raise AdapterError(why)
         async with self._lock:
             if pid in self._pending:
-                raise AdapterError("Printeren er ved at starte et andet print")
+                raise AdapterError(tr("The printer is starting another print"))
             if not await self._start_on(pv, it, raise_errors=True):
-                raise AdapterError("Printet kunne ikke startes")
+                raise AdapterError(tr("The print couldn't be started"))
         self.changed()
 
     async def _start_on(self, pv: dict, it: dict, raise_errors: bool = False) -> bool:
@@ -479,8 +483,8 @@ class QueueService:
         path = self.library.path(f) if f else None
         if not path or not path.exists():
             self.db.execute("UPDATE queue_items SET held = 1, hold_reason = ? WHERE id = ?",
-                            ("Filen mangler på disken", it["id"]))
-            self.note("error", f"{it['name']}: filen mangler på disken", pid, it["id"])
+                            (tr("The file is missing on disk"), it["id"]))
+            self.note("error", tr("{name}: the file is missing on disk", name=it['name']), pid, it["id"])
             return False
         opts = {"plate": it["plate"], **(it.get("options") or {})}
         if it.get("est_time_s"):
@@ -500,12 +504,12 @@ class QueueService:
             self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
                             (time.time(), msg, run_id))
             self._cooldown[pid] = time.time() + COOLDOWN_S
-            self.note("error", f"Kunne ikke starte {it['name']} på {pv['name']}: {msg}", pid, it["id"])
+            self.note("error", tr("Couldn't start {name} on {printer}: {msg}", name=it['name'], printer=pv['name'], msg=msg), pid, it["id"])
             log.warning("queue start failed on %s: %s", pid, msg)
             if raise_errors:
                 raise AdapterError(msg) from e
             return False
-        self.note("start", f"{it['name']} startet på {pv['name']}", pid, it["id"])
+        self.note("start", tr("{name} started on {printer}", name=it['name'], printer=pv['name']), pid, it["id"])
         # Fast printers (simulator) already reported job_started inside start_print.
         return True
 
@@ -519,10 +523,10 @@ class QueueService:
             if now - run["started_at"] > START_TIMEOUT_S:
                 self._pending.pop(pid, None)
                 self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
-                                (now, "Printeren begyndte ikke at printe", run_id))
+                                (now, tr("The printer didn't start printing"), run_id))
                 self._cooldown[pid] = now + COOLDOWN_S
                 pv = self.manager.printer_view(pid)
-                self.note("error", f"{pv['name'] if pv else 'Printeren'} begyndte ikke at printe. Prøver igen om lidt.", pid, run["item_id"])
+                self.note("error", tr("{printer} didn't start printing. Trying again shortly.", printer=pv['name'] if pv else tr("The printer")), pid, run["item_id"])
                 self.changed()
 
     # ---------------------------------------------------------------- printer events
@@ -563,16 +567,16 @@ class QueueService:
                             (done, "done" if finished and it["status"] == "queued" else it["status"],
                              now if finished else None, it["id"]))
             self.library.mark_printed(it["file_id"])
-            self.note("done", f"{name} færdig ({done}/{it['copies']})", pid, it["id"])
+            self.note("done", tr("{name} done ({done}/{copies})", name=name, done=done, copies=it['copies']), pid, it["id"])
         else:
             streak = it["fail_streak"] + (1 if outcome == "failed" else 0)
             hold = outcome == "failed" and streak >= self.max_failures and it["status"] == "queued"
             self.db.execute("UPDATE queue_items SET failed = failed + 1, fail_streak = ?, held = ?, hold_reason = ? WHERE id = ?",
                             (streak, int(hold or it["held"]),
-                             f"Fejlede {streak} gange i træk. Tjek filen og printeren, og tag den af hold igen." if hold else it["hold_reason"],
+                             tr("Failed {n} times in a row. Check the file and the printer, and release it from hold again.", n=streak) if hold else it["hold_reason"],
                              it["id"]))
-            what = "fejlede" if outcome == "failed" else "blev stoppet"
-            self.note("failed", f"{name} {what}. Kopien er lagt tilbage i køen." + (" Sat på hold efter gentagne fejl." if hold else ""),
+            what = tr("failed") if outcome == "failed" else tr("was stopped")
+            self.note("failed", tr("{name} {what}. The copy was put back in the queue.", name=name, what=what) + (" " + tr("Put on hold after repeated failures.") if hold else ""),
                       pid, it["id"])
         self.manager.events.emit("queue_item_finished", pid, {"item_id": it["id"], "run_id": run["id"], "tag": it["tag"],
                                                               "file_id": it["file_id"], "outcome": outcome})
@@ -605,7 +609,7 @@ class QueueService:
             else:
                 reason = None
                 if waiting:
-                    reason = row["reason"] or ("Intet i køen passer til printeren" if row["state"] != "off" else None)
+                    reason = row["reason"] or ("Nothing in the queue fits the printer" if row["state"] != "off" else None)
                 printers[pid] = {"next": None, "reason": reason, "auto": self.printer_auto(pid)}
         starts.sort(key=lambda a: a["start"])
         return {
@@ -632,18 +636,25 @@ class QueueService:
             if not v["enabled"] or st == "offline":
                 p.update(plan_state="off", plan_reason="Offline")
             elif st == "error":
-                p.update(plan_state="off", plan_reason="Fejl på printeren")
+                p.update(plan_state="off", plan_reason="Printer error")
             elif st == "paused":
-                p.update(plan_state="off", plan_reason="På pause")
+                p.update(plan_state="off", plan_reason="Paused")
             elif st in ("printing", "preparing"):
                 p.update(plan_state="busy", free_at=now + (v["state"].get("remaining_s") or 0))
             elif v["plate_clear_pending"]:
                 p.update(plan_state="plate")
+            elif v.get("hold_reason"):
+                p.update(plan_state="off", plan_reason=v["hold_reason"])
             elif not self.printer_auto(v["id"]) or not self.auto:
-                p.update(plan_state="off", plan_reason="Automatisk start slået fra")
+                p.update(plan_state="off", plan_reason="Auto start turned off")
             else:
                 p.update(plan_state="free")
             if p["plan_state"] in ("busy", "plate") and (not self.printer_auto(v["id"]) or not self.auto):
+                p["no_restart"] = True
+            swap = v.get("plate_swap")
+            if swap and not (v.get("maintenance") or {}).get("mode"):
+                p["plate_swap"] = swap  # plates are changed by a machine: plan without waiting for a person
+            if v.get("hold_reason") and p["plan_state"] in ("busy", "plate"):
                 p["no_restart"] = True
             printers.append(p)
         # printers that must not get new jobs still have plates to clear: plan the clear, then stop
@@ -658,6 +669,8 @@ class QueueService:
         # Group the plate changes: in rounds mode by round, otherwise by the hour they happen.
         rounds: dict[float, dict] = {}
         for c in plan.clears:
+            if c.get("auto"):
+                continue  # a plate changer does it: nothing for a person to clear
             key = c["at"]
             if sched.mode != "rounds":
                 key = max(now, c["at"])
@@ -690,7 +703,7 @@ class QueueService:
                     out_rounds.append({"at": t, "plates": [], "starts": [], "filament": []})
             out_rounds.sort(key=lambda r: r["at"])
 
-        waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current")]
+        waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current") and not c.get("auto")]
         return {
             "now": now, "hours": hours, "mode": sched.mode,
             "next_round": sched.next_round(now) if sched.mode == "rounds" else None,
@@ -700,7 +713,7 @@ class QueueService:
                           "current": ({"name": p["job_name"], "end": p["free_at"]} if p["plan_state"] == "busy" else None),
                           "jobs": [{"item_id": a["item_id"], "name": a["name"], "start": a["start"], "end": a["end"],
                                     "estimated": a["estimated"]} for a in plan.assignments if a["printer_id"] == p["id"]],
-                          "clears": [{"at": c["at"], "finished_at": c["finished_at"]} for c in plan.clears if c["printer_id"] == p["id"]]}
+                          "clears": [{"at": c["at"], "finished_at": c["finished_at"], "auto": bool(c.get("auto"))} for c in plan.clears if c["printer_id"] == p["id"]]}
                          for p in printers],
             "eta": plan.eta,
             "avg_wait_s": (sum(waits) / len(waits)) if waits else 0,

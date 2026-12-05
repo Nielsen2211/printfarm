@@ -1,5 +1,6 @@
 // A modal dialog with arbitrary content (forms, details). confirmModal in ui.js covers yes/no questions.
 import { $, esc, icon } from "./ui.js";
+import { LOCALE } from "./i18n.js";
 
 let onClose = null, mine = false;
 
@@ -30,9 +31,9 @@ export const modalOpen = () => !$("#modal").hidden;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mine) closeModal(); });
 
 // Number formats used on several pages
-export const fmtG = (g) => g == null ? "–" : (Math.abs(g) >= 1000 ? `${(g / 1000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} kg` : `${Math.round(g)} g`);
-export const fmtMoney = (v, cur = "kr") => v == null ? "–" : `${v.toLocaleString("da-DK", { minimumFractionDigits: v < 100 && v % 1 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })} ${cur}`;
-export const fmtNum = (v, d = 0) => v == null ? "–" : v.toLocaleString("da-DK", { maximumFractionDigits: d });
+export const fmtG = (g) => g == null ? "–" : (Math.abs(g) >= 1000 ? `${(g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} kg` : `${Math.round(g)} g`);
+export const fmtMoney = (v, cur = "kr") => v == null ? "–" : `${v.toLocaleString(LOCALE, { minimumFractionDigits: v < 100 && v % 1 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })} ${cur}`;
+export const fmtNum = (v, d = 0) => v == null ? "–" : v.toLocaleString(LOCALE, { maximumFractionDigits: d });
 window.addEventListener("hashchange", () => closeModal());
 
 // KPI tile in the shared .stats/.stat style, with an optional sub line. attrs: e.g. 'data-go="x"' makes it a button.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="da">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,13 +10,14 @@
   <link rel="stylesheet" href="/static/business.css">
   <link rel="stylesheet" href="/static/filament.css">
   <link rel="stylesheet" href="/static/queue.css">
+  <link rel="stylesheet" href="/static/maintenance.css">
 </head>
 <body>
   <div class="layout">
-    <nav class="sidebar" aria-label="Hovedmenu">
+    <nav class="sidebar" aria-label="Main menu">
       <a class="brand" href="#/"><span class="logo"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16"/><path d="M8 16h8"/></svg></span><span id="brand-name">PrintFarm</span></a>
       <div id="nav"></div>
-      <div class="sidebar-foot"><span id="conn" class="conn" title="Forbindelse til serveren"></span><span id="version"></span></div>
+      <div class="sidebar-foot"><span id="conn" class="conn" title="Connection to the server"></span><span id="version"></span><span class="spacer"></span><button id="lang-btn" class="lang-btn" type="button"></button></div>
     </nav>
     <main id="main" tabindex="-1"></main>
   </div>

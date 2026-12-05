@@ -22,9 +22,12 @@ from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
 from .discovery import NEEDS, DiscoveryCache
+from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
+from .maintenance import routes as maintenance_routes
+from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
@@ -71,6 +74,27 @@ def safe_filename(name: str) -> str:
     return name[:120]
 
 
+class LanguageMiddleware:
+    """Use the browser's language (X-Lang header, or ?lang= for links) for texts made in this request."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        lang = dict(scope.get("headers") or []).get(b"x-lang", b"").decode() or None
+        if not lang:
+            for part in scope.get("query_string", b"").decode().split("&"):
+                if part.startswith("lang="):
+                    lang = part[5:]
+        token = use_language(lang)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_language(token)
+
+
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("PRINTFARM_DATA", "data"))
     db = Database(data_dir / "printfarm.db")
@@ -98,6 +122,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
+    app.add_middleware(LanguageMiddleware)
+    set_default_language(settings.get("language"))
     app.state.db = db
     app.state.manager = manager
     app.state.settings = settings
@@ -110,7 +136,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     def check_kind(kind: str):
         if kind not in ADAPTERS:
-            raise HTTPException(400, f"Ukendt printertype: {kind}")
+            raise HTTPException(400, tr("Unknown printer type: {kind}", kind=kind))
 
     # ---- printers --------------------------------------------------
     @app.get("/api/printers")
@@ -135,7 +161,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     async def update_printer(pid: int, p: PrinterIn):
         row = db.get_printer(pid)
         if not row:
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         check_kind(p.kind)
         config = dict(p.config)
         for k, v in config.items():
@@ -157,7 +183,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         try:
             opts = json.loads(options or "{}")
         except ValueError:
-            raise HTTPException(400, "Ugyldige indstillinger")
+            raise HTTPException(400, tr("Invalid settings"))
         name = safe_filename(file.filename or "print.gcode")
         tmpdir = Path(tempfile.mkdtemp(dir=data_dir))
         try:
@@ -179,7 +205,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             elif action in ("pause", "resume", "cancel"):
                 await manager.command(pid, action)
             else:
-                raise HTTPException(404, "Ukendt handling")
+                raise HTTPException(404, tr("Unknown action"))
         except AdapterError as e:
             fail(e)
         manager._dirty.add(pid)
@@ -194,9 +220,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         """Add simulated printers so everything can be tried without hardware."""
         import random
         states = ["printing"] * 5 + ["finished", "idle", "paused", "failed"]
-        jobs = ["Plantepind", "Kabelholder", "Krog 4-pak", "Vægbeslag", "Telefonholder", "Lampeskærm", "Benchy"]
+        jobs = [tr(j) for j in ("Plant stake", "Cable holder", "Hook 4-pack", "Wall bracket", "Phone stand", "Lamp shade")] + ["Benchy"]
         models = ["P1S", "X1C", "A1", "H2S"]
-        places = ["Værksted", "Garage", "Kælder", "Kontor"]
+        places = [tr(p) for p in ("Workshop", "Garage", "Basement", "Office")]
         seen: dict[str, int] = {}
         for i in range(d.count):
             model = models[(i * len(models)) // d.count] if d.count > 3 else models[i % len(models)]
@@ -205,7 +231,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             initial = random.choice(states) if d.count > 2 else ["printing", "finished"][i % 2]
             cfg = {"speed": 60, "initial": initial, "job_name": random.choice(jobs),
                    "duration_s": random.randint(1, 6) * 3600}
-            pid = db.add_printer(f"{model} nr. {seen[model]}" if d.count > 1 else model,
+            pid = db.add_printer(tr("{model} no. {n}", model=model, n=seen[model]) if d.count > 1 else model,
                                  "simulator", place, i, model, cfg)
             if initial in ("finished", "failed"):
                 db.update_printer(pid, plate_clear_pending=1)
@@ -258,7 +284,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     async def identify_printer(body: HostIn):
         found = await discovery_mod.identify(body.host)
         if not found:
-            raise HTTPException(404, "Vi fandt ingen printer på den adresse. Tjek at den er tændt og på samme netværk.")
+            raise HTTPException(404, tr("We found no printer at that address. Check that it's on and on the same network."))
         return mark_known([found])[0]
 
     @app.post("/api/octoprint/authorize")
@@ -272,7 +298,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     def octoprint_authorize_status(sid: str):
         st = octo_auth.status(sid)
         if not st:
-            raise HTTPException(404, "Ukendt godkendelse")
+            raise HTTPException(404, tr("Unknown approval"))
         return st
 
     # ---- settings, modules and the setup wizard --------------------
@@ -283,6 +309,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.put("/api/settings")
     def put_settings(values: dict):
         settings.update(values)
+        if "language" in values:
+            set_default_language(values["language"])
         manager.broadcast({"type": "settings", "settings": settings.all()})
         return settings.all()
 
@@ -293,7 +321,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.post("/api/setup")
     def setup(body: SetupIn):
         if body.profile not in PROFILES:
-            raise HTTPException(400, "Ukendt profil")
+            raise HTTPException(400, tr("Unknown profile"))
         settings.update({"profile": body.profile, "farm_name": body.farm_name.strip(),
                          "printer_count": body.printer_count, "setup.done": body.done})
         settings.update({f"modules.{k}": bool(v) for k, v in body.modules.items()})
@@ -308,6 +336,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(filament_routes.create_router(app, db, manager))
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
+    app.include_router(maintenance_routes.create_router(app, db, manager))
+    app.include_router(plateswap_routes.create_router(app, db, manager))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")

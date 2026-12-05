@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import httpx
 
+from ..i18n import tr
+
 TIMEOUT = 10.0
 
 # kind -> config keys; secret keys are masked in API responses
@@ -25,7 +27,7 @@ class SendError(Exception):
 
 def _check(r: httpx.Response):
     if r.status_code >= 400:
-        raise SendError(f"Tjenesten svarede {r.status_code}: {r.text[:200]}")
+        raise SendError(tr("The service answered {code}: {text}", code=r.status_code, text=r.text[:200]))
 
 
 async def send(kind: str, config: dict, msg: dict, client: httpx.AsyncClient | None = None):
@@ -65,11 +67,11 @@ async def send(kind: str, config: dict, msg: dict, client: httpx.AsyncClient | N
         elif kind == "webhook":
             _check(await client.post(config["url"], json=msg))
         else:
-            raise SendError(f"Ukendt type: {kind}")
+            raise SendError(tr("Unknown type: {kind}", kind=kind))
     except httpx.HTTPError as e:
-        raise SendError(f"Kunne ikke nå tjenesten: {e.__class__.__name__}") from e
+        raise SendError(tr("Couldn't reach the service: {error}", error=e.__class__.__name__)) from e
     except KeyError as e:
-        raise SendError(f"Mangler indstilling: {e.args[0]}") from e
+        raise SendError(tr("Missing setting: {key}", key=e.args[0])) from e
     finally:
         if own:
             await client.aclose()

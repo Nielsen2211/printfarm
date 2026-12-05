@@ -24,16 +24,16 @@ export function bigText(p) {
 
 function subline(p) {
   const st = p.state, s = shown(p);
-  if (s === "printing" && st.remaining_s != null) return `${t("Færdig")} ${fmtWhen(st.remaining_s)}`;
-  if (s === "offline") return st.error || t("Ingen forbindelse");
+  if (s === "printing" && st.remaining_s != null) return `${t("Finished")} ${fmtWhen(st.remaining_s)}`;
+  if (s === "offline") return st.error ? t(st.error) : t("No connection");
   if (p.needs) return NEEDS[p.needs].help;
-  if (s === "ready" || s === "idle") return t("Klar til næste print");
-  return st.error || "";
+  if (s === "ready" || s === "idle") return t("Ready for the next print");
+  return st.error ? t(st.error) : "";
 }
 
 /** Clear-plate quick button, used on cards, tiles and the to-do list. */
 export const clearBtn = (p, cls = "sm") =>
-  `<button class="btn success ${cls}" data-clear="${p.id}" title="${t("Pladen er tømt")}">${icon("check")}${t("Tømt")}</button>`;
+  `<button class="btn success ${cls}" data-clear="${p.id}" title="${t("The plate is cleared")}">${icon("check")}${t("Cleared")}</button>`;
 
 /** Wire up [data-clear], [data-open], [data-resume] inside el. */
 export function bindPrinterActions(el) {
@@ -56,16 +56,16 @@ export function printerCard(p) {
   const st = p.state, s = shown(p);
   const showRing = ["printing", "paused"].includes(st.status) && st.progress != null;
   const art = showRing ? ring(st.progress, 64) : `<span class="state-art">${icon(STATUS_ICON[s] || "printer")}</span>`;
-  const job = st.job_name && !["ready", "idle", "offline"].includes(s) ? st.job_name : (s === "offline" ? t("Ingen forbindelse") : t("Ingen print i gang"));
+  const job = st.job_name && !["ready", "idle", "offline"].includes(s) ? st.job_name : (s === "offline" ? t("No connection") : t("Nothing printing"));
   let action = "";
   if (canClear(p)) action = clearBtn(p);
-  else if (p.needs === "paused") action = `<button class="btn sm primary" data-resume="${p.id}">${icon("play")}${t("Fortsæt")}</button>`;
+  else if (p.needs === "paused") action = `<button class="btn sm primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`;
   return `<article class="card hover pcard st-${s}" data-open="${p.id}" tabindex="0" aria-label="${esc(p.name)}: ${esc(statusLabel(p))}">
     <div class="top"><div><div class="pname">${esc(p.name)}</div>
       <div class="pmeta">${p.model ? `<span>${esc(p.model)}</span>` : ""}${p.group ? `<span>${icon("pin")} ${esc(p.group)}</span>` : ""}</div></div>
       ${statusBadge(p)}</div>
     <div class="mid">${art}<div><div class="job">${esc(job)}</div><div class="when">${esc(subline(p))}</div>${printerCardNote(p)}</div></div>
-    <div class="foot"><span class="temps">${icon("thermo")} ${fmtTemp(st.nozzle_temp)} <span class="faint">${t("dyse")}</span> · ${fmtTemp(st.bed_temp)} <span class="faint">${t("plade")}</span></span>
+    <div class="foot"><span class="temps">${icon("thermo")} ${fmtTemp(st.nozzle_temp)} <span class="faint">${t("nozzle")}</span> · ${fmtTemp(st.bed_temp)} <span class="faint">${t("bed")}</span></span>
       <span class="spacer"></span>${action}</div>
   </article>`;
 }
@@ -73,7 +73,7 @@ export function printerCard(p) {
 export function printerTile(p) {
   const st = p.state, s = shown(p);
   const showBar = ["printing", "paused"].includes(st.status) && st.progress != null;
-  const sub = st.job_name && !["ready", "idle"].includes(s) ? st.job_name : (s === "offline" ? st.error || "" : "");
+  const sub = st.job_name && !["ready", "idle"].includes(s) ? st.job_name : (s === "offline" && st.error ? t(st.error) : "");
   return `<div class="tile st-${s}" data-open="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)}: ${esc(bigText(p))}">
     <div class="r1"><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="m">${esc(p.model)}</span></div>
     <div class="big">${esc(bigText(p))}</div>
@@ -107,10 +107,10 @@ export function closePrinter() {
 }
 
 function whyNot(p) {
-  if (canClear(p)) return t("Tøm pladen først.");
-  if (p.display_status === "offline") return t("Printeren er offline.");
-  if (isActive(p)) return t("Printeren er i gang.");
-  if (p.display_status === "error") return t("Printeren har en fejl.");
+  if (canClear(p)) return t("Clear the plate first.");
+  if (p.display_status === "offline") return t("The printer is offline.");
+  if (isActive(p)) return t("The printer is busy.");
+  if (p.display_status === "error") return t("The printer has an error.");
   return "";
 }
 
@@ -125,57 +125,57 @@ function renderDrawer() {
   const hasJob = st.job_name && !["ready", "idle", "offline"].includes(s);
   d.innerHTML = `
     <div class="drawer-hero st-${s}">
-      <button class="btn ghost icon-only close" aria-label="${t("Luk")}">${icon("x")}</button>
+      <button class="btn ghost icon-only close" aria-label="${t("Close")}">${icon("x")}</button>
       <h2>${esc(p.name)}</h2>
       <div class="row" style="margin-top:.5rem">${statusBadge(p)}<span class="faint">${esc([p.model, p.group].filter(Boolean).join(" · "))}</span></div>
       ${hasJob ? `<div class="row" style="margin-top:1.1rem;gap:1rem">${st.progress != null ? ring(st.progress, 72) : ""}
         <div style="min-width:0"><div style="font-weight:700;font-size:1.05rem">${esc(st.job_name)}</div>
-        <div class="muted">${st.remaining_s != null ? `${fmtDur(st.remaining_s)} ${t("tilbage")} · ${t("færdig")} ${fmtWhen(st.remaining_s)}` : ""}</div>
-        ${st.layer != null && st.total_layers ? `<div class="faint">${t("Lag")} ${st.layer} ${t("af")} ${st.total_layers}</div>` : ""}</div></div>` : ""}
+        <div class="muted">${st.remaining_s != null ? `${fmtDur(st.remaining_s)} ${t("left")} · ${t("complete")} ${fmtWhen(st.remaining_s)}` : ""}</div>
+        ${st.layer != null && st.total_layers ? `<div class="faint">${t("Layer")} ${st.layer} ${t("of")} ${st.total_layers}</div>` : ""}</div></div>` : ""}
     </div>
     <div class="drawer-body">
-      ${st.error ? `<div class="dsec"><div class="alert ${s === "offline" ? "warn" : ""}">${icon("alert")}<span>${esc(st.error)}</span></div></div>` : ""}
+      ${st.error ? `<div class="dsec"><div class="alert ${s === "offline" ? "warn" : ""}">${icon("alert")}<span>${esc(t(st.error))}</span></div></div>` : ""}
       ${p.needs ? `<div class="dsec"><p style="margin:0 0 .8rem">${esc(NEEDS[p.needs].help)}</p><div class="btn-row">
-        ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("Pladen er tømt")}</button>` : ""}
-        ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Fortsæt print")}</button>` : ""}
+        ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("The plate is cleared")}</button>` : ""}
+        ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Resume print")}</button>` : ""}
       </div></div>` : ""}
-      ${isActive(p) ? `<div class="dsec"><h3>${t("Styring")}</h3><div class="btn-row">
+      ${isActive(p) ? `<div class="dsec"><h3>${t("Controls")}</h3><div class="btn-row">
         ${caps.has("pause") && st.status === "printing" ? `<button class="btn" data-a="pause">${icon("pause")}${t("Pause")}</button>` : ""}
-        ${caps.has("resume") && st.status === "paused" && p.needs !== "paused" ? `<button class="btn primary" data-a="resume">${icon("play")}${t("Fortsæt")}</button>` : ""}
+        ${caps.has("resume") && st.status === "paused" && p.needs !== "paused" ? `<button class="btn primary" data-a="resume">${icon("play")}${t("Resume")}</button>` : ""}
         ${caps.has("cancel") ? `<button class="btn danger-ghost" data-a="cancel">${icon("stop")}${t("Stop print")}</button>` : ""}
       </div></div>` : ""}
-      ${caps.has("print") && !isActive(p) ? `<div class="dsec"><h3>${t("Start et print")}</h3>
+      ${caps.has("print") && !isActive(p) ? `<div class="dsec"><h3>${t("Start a print")}</h3>
         <label class="drop" id="drop"><input type="file" id="file" accept="${p.accepts.join(",")}">
-          ${icon("upload", "lg")}<strong id="drop-text">${t("Vælg en fil")}</strong><span class="hint">${t("eller træk den hertil")} · ${p.accepts.join(", ")}</span></label>
+          ${icon("upload", "lg")}<strong id="drop-text">${t("Choose a file")}</strong><span class="hint">${t("or drag it here")} · ${p.accepts.join(", ")}</span></label>
         <div class="btn-row" style="margin-top:.7rem"><button class="btn primary" id="start" disabled>${icon("play")}${t("Start print")}</button>
         <span class="hint">${esc(p.can_start ? "" : whyNot(p))}</span></div></div>` : ""}
-      <div class="dsec"><h3>${t("Temperaturer")}</h3><dl class="kv">
-        <dt>${t("Dyse")}</dt><dd>${fmtTemp(st.nozzle_temp, st.nozzle_target)}</dd>
-        <dt>${t("Plade")}</dt><dd>${fmtTemp(st.bed_temp, st.bed_target)}</dd>
-        ${st.chamber_temp != null ? `<dt>${t("Kammer")}</dt><dd>${fmtTemp(st.chamber_temp)}</dd>` : ""}</dl></div>
-      ${ams.length ? `<div class="dsec"><h3>${t("Filament i AMS")}</h3><div class="ams">${ams.map((a) =>
+      <div class="dsec"><h3>${t("Temperatures")}</h3><dl class="kv">
+        <dt>${t("Nozzle")}</dt><dd>${fmtTemp(st.nozzle_temp, st.nozzle_target)}</dd>
+        <dt>${t("Bed")}</dt><dd>${fmtTemp(st.bed_temp, st.bed_target)}</dd>
+        ${st.chamber_temp != null ? `<dt>${t("Chamber")}</dt><dd>${fmtTemp(st.chamber_temp)}</dd>` : ""}</dl></div>
+      ${ams.length ? `<div class="dsec"><h3>${t("Filament in AMS")}</h3><div class="ams">${ams.map((a) =>
         `<span class="spool"><i style="background:${esc(a.color)}"></i>${esc(a.type)}${a.remain >= 0 ? ` · ${a.remain}%` : ""}</span>`).join("")}</div></div>` : ""}
       ${printerSectionsHtml(p)}
       <div class="dsec"><h3>${t("Printer")}</h3><dl class="kv">
         <dt>${t("Type")}</dt><dd>${esc(KIND_INFO[p.kind]?.label || p.kind)}</dd>
         ${p.model ? `<dt>${t("Model")}</dt><dd>${esc(p.model)}</dd>` : ""}
-        ${p.group ? `<dt>${t("Placering")}</dt><dd>${esc(p.group)}</dd>` : ""}</dl>
-        <div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Rediger")}</a></div></div>
+        ${p.group ? `<dt>${t("Placement")}</dt><dd>${esc(p.group)}</dd>` : ""}</dl>
+        <div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Edit")}</a></div></div>
     </div>`;
 
   $(".close", d).onclick = closePrinter;
   bindPrinterSections(d, p);
   $$("[data-a]", d).forEach((b) => b.onclick = async () => {
     const a = b.dataset.a;
-    if (a === "cancel" && !(await confirmModal(t("Stop printet?"), t("Printet på {name} bliver afbrudt og kan ikke fortsættes.", { name: p.name }), t("Stop print"), true))) return;
-    act(() => api(`/api/printers/${p.id}/${a}`, { method: "POST" }), a === "clear-plate" ? t("{name} er klar igen", { name: p.name }) : null);
+    if (a === "cancel" && !(await confirmModal(t("Stop the print?"), t("The print on {name} will be stopped and can't be resumed.", { name: p.name }), t("Stop print"), true))) return;
+    act(() => api(`/api/printers/${p.id}/${a}`, { method: "POST" }), a === "clear-plate" ? t("{name} is ready again", { name: p.name }) : null);
   });
   const file = $("#file", d);
   if (file) {
     const start = $("#start", d), drop = $("#drop", d);
     const update = () => {
       start.disabled = !keptFile || !p.can_start;
-      $("#drop-text", d).textContent = keptFile ? keptFile.name : t("Vælg en fil");
+      $("#drop-text", d).textContent = keptFile ? keptFile.name : t("Choose a file");
     };
     file.onchange = () => { keptFile = file.files[0] || null; update(); };
     drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
@@ -186,8 +186,8 @@ function renderDrawer() {
       fd.append("file", keptFile);
       fd.append("options", "{}");
       start.disabled = true;
-      start.innerHTML = `<span class="spinner" style="width:16px;height:16px;border-width:2px"></span>${t("Sender til printeren…")}`;
-      const ok = await act(() => api(`/api/printers/${p.id}/print`, { method: "POST", body: fd }), t("Print startet på {name}", { name: p.name }));
+      start.innerHTML = `<span class="spinner" style="width:16px;height:16px;border-width:2px"></span>${t("Sending to the printer…")}`;
+      const ok = await act(() => api(`/api/printers/${p.id}/print`, { method: "POST", body: fd }), t("Print started on {name}", { name: p.name }));
       if (ok) keptFile = null;
       renderDrawer();
     };
@@ -206,31 +206,31 @@ export function editPrinterForm(el, p, { onDone }) {
   el.innerHTML = `<div class="two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:1.4rem">
     <form class="card pad-lg form" id="pf" novalidate>
       <div class="two">
-        <div class="field"><label for="name">${t("Navn")}</label><input id="name" required maxlength="60" value="${esc(p.name)}"></div>
+        <div class="field"><label for="name">${t("Name")}</label><input id="name" required maxlength="60" value="${esc(p.name)}"></div>
         <div class="field"><label for="model">${t("Model")}</label><input id="model" value="${esc(p.model)}" placeholder="P1S, X1C, Voron 2.4 …"></div>
       </div>
-      <div class="field"><label for="group">${t("Placering")} <span class="faint">(${t("valgfri")})</span></label>
-        <input id="group" maxlength="40" value="${esc(p.group)}" placeholder="${t("Fx Værksted, Garage eller Hylde A")}">
+      <div class="field"><label for="group">${t("Placement")} <span class="faint">(${t("optional")})</span></label>
+        <input id="group" maxlength="40" value="${esc(p.group)}" placeholder="${t("E.g. Workshop, Garage or Shelf A")}">
         ${places.length ? `<div class="place-chips">${places.map((g) => `<button type="button" class="chip" data-g="${esc(g)}">${icon("pin")}${esc(g)}</button>`).join("")}</div>` : ""}</div>
-      <h3 style="margin-top:.4rem">${t("Forbindelse")} · ${esc(info.label)}</h3>
+      <h3 style="margin-top:.4rem">${t("Connection")} · ${esc(info.label)}</h3>
       ${info.fields.map((f) => `<div class="field"><label for="cfg-${f.key}">${esc(f.label)}</label>
         <input id="cfg-${f.key}" data-key="${f.key}" type="${f.secret ? "password" : f.type || "text"}" ${f.required ? "required" : ""} autocomplete="off"
           value="${esc(p.config[f.key] ?? "")}" placeholder="${esc(f.placeholder || "")}">${f.hint ? `<span class="hint">${f.hint}</span>` : ""}</div>`).join("")}
-      <label class="row" style="cursor:pointer"><span class="switch"><input type="checkbox" id="enabled" ${p.enabled ? "checked" : ""}><span></span></span>${t("Forbundet")}</label>
+      <label class="row" style="cursor:pointer"><span class="switch"><input type="checkbox" id="enabled" ${p.enabled ? "checked" : ""}><span></span></span>${t("Connected")}</label>
       <div id="test"></div>
-      <div class="btn-row"><button type="button" class="btn danger-ghost" id="del">${icon("trash")}${t("Slet")}</button><span class="spacer"></span>
-        <button type="button" class="btn" id="testbtn">${icon("wifi")}${t("Test forbindelse")}</button>
-        <button class="btn primary" type="submit">${t("Gem")}</button></div>
+      <div class="btn-row"><button type="button" class="btn danger-ghost" id="del">${icon("trash")}${t("Delete")}</button><span class="spacer"></span>
+        <button type="button" class="btn" id="testbtn">${icon("wifi")}${t("Test connection")}</button>
+        <button class="btn primary" type="submit">${t("Save")}</button></div>
     </form><div></div></div>`;
   $$("[data-g]", el).forEach((b) => b.onclick = () => { $("#group", el).value = b.dataset.g; });
   const config = () => Object.fromEntries($$("[data-key]", el).filter((i) => i.value !== "").map((i) => [i.dataset.key, i.type === "number" ? Number(i.value) : i.value.trim()]));
   $("#testbtn", el).onclick = async () => {
     const box = $("#test", el);
-    box.innerHTML = `<div class="test-box"><span class="spinner"></span>${t("Forbinder til printeren…")}</div>`;
+    box.innerHTML = `<div class="test-box"><span class="spinner"></span>${t("Connecting to the printer…")}</div>`;
     let r;
     try { r = await api("/api/printers/test", { method: "POST", body: { kind: p.kind, config: config(), printer_id: p.id } }); }
     catch (e) { r = { ok: false, error: e.message }; }
-    box.innerHTML = r.ok ? `<div class="test-box ok">${icon("check")}${t("Forbundet!")}</div>`
+    box.innerHTML = r.ok ? `<div class="test-box ok">${icon("check")}${t("Connected!")}</div>`
       : `<div class="test-box err">${icon("alert")}<div>${esc(r.error)}${info.tips.length ? `<ul>${info.tips.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div></div>`;
   };
   $("#pf", el).onsubmit = async (e) => {
@@ -238,12 +238,12 @@ export function editPrinterForm(el, p, { onDone }) {
     if (!e.target.reportValidity()) return;
     const body = { name: $("#name", el).value, kind: p.kind, model: $("#model", el).value, group: $("#group", el).value,
       position: p.position, enabled: $("#enabled", el).checked, config: config() };
-    const r = await act(() => api(`/api/printers/${p.id}`, { method: "PUT", body }), t("Gemt"));
+    const r = await act(() => api(`/api/printers/${p.id}`, { method: "PUT", body }), t("Saved"));
     if (r?.id) { store.printers.set(r.id, r); onDone?.(); }
   };
   $("#del", el).onclick = async () => {
-    if (!(await confirmModal(t("Slet {name}?", { name: p.name }), t("Printeren og dens historik fjernes fra PrintFarm. Selve printeren påvirkes ikke."), t("Slet"), true))) return;
-    if (await act(() => api(`/api/printers/${p.id}`, { method: "DELETE" }), t("{name} er slettet", { name: p.name }))) {
+    if (!(await confirmModal(t("Delete {name}?", { name: p.name }), t("The printer and its history are removed from PrintFarm. The printer itself is not affected."), t("Delete"), true))) return;
+    if (await act(() => api(`/api/printers/${p.id}`, { method: "DELETE" }), t("{name} was deleted", { name: p.name }))) {
       store.printers.delete(p.id); onDone?.();
     }
   };
