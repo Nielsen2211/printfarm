@@ -56,6 +56,6 @@ Dark mode is automatic (`prefers-color-scheme`); only use the tokens and it work
 
 `$`, `$$`, `esc` (always escape user text), `api(path, {method, body})`, `act(fn, okMsg)`, `toast(msg, "ok"|"err")`, `confirmModal(title, text, okLabel, danger)` (never `window.confirm`), `icon(name, "lg")`, `ring(value, size)`, `pageHead()`, `emptyState()`, `fmtDur()`, `fmtClock()`, `fmtWhen(secondsFromNow)`, `fmtTemp()`, `deferWhileTouching(fn)` for live redraws.
 
-Icons: `home printer history plus check pause play stop upload alert offline thermo settings search x chevron back sparkles spool layers pin edit trash clock wifi grid rows info hand box`. Add new 24×24 stroke icons to the `P` map in `ui.js`.
+Icons: `home printer history plus check pause play stop upload alert offline thermo settings search x chevron back sparkles spool layers pin edit trash clock wifi grid rows info hand box download refresh archive shield`. Add new 24×24 stroke icons to the `P` map in `ui.js`.
 
 Printer helpers (`printer-ui.js`): `statusBadge(p)`, `printerCard(p)`, `printerTile(p)`, `openPrinter(id)`, `bindPrinterActions(el)`, `addPrinterFlow(el, {onAdded})`.
