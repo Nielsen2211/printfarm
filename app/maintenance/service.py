@@ -87,7 +87,7 @@ class MaintenanceService:
         self.db.execute("INSERT OR IGNORE INTO maint_printers (printer_id) VALUES (?)", (pid,))
         return self.db.one("SELECT * FROM maint_printers WHERE printer_id = ?", (pid,))
 
-    def seed(self, pid: int, force: bool = False) -> int:
+    def seed(self, pid: int, force: bool = False, quiet: bool = False) -> int:
         """Add the recommended tasks a printer does not have yet. Runs once per printer unless ``force``."""
         p = self.db.get_printer(pid)
         if not p:
@@ -104,7 +104,10 @@ class MaintenanceService:
             self._insert(pid, t, now)
             n += 1
         self.db.execute("UPDATE maint_printers SET seeded = 1 WHERE printer_id = ?", (pid,))
-        self.changed(pid)
+        if quiet:
+            self._cache.pop(pid, None)
+        else:
+            self.changed(pid)
         return n
 
     def seed_all(self):
@@ -210,7 +213,7 @@ class MaintenanceService:
     # ---------------------------------------------------------------- usage & status
     def usage(self, pid: int, since: float = 0.0) -> dict:
         now = time.time()
-        r = self.db.one("SELECT COALESCE(SUM(MIN(COALESCE(ended_at, ?), ?) - MAX(started_at, ?)), 0) AS secs,"
+        r = self.db.one("SELECT COALESCE(SUM(MAX(0, MIN(COALESCE(ended_at, ?), ?) - MAX(started_at, ?))), 0) AS secs,"
                         " COUNT(*) AS jobs FROM print_jobs WHERE printer_id = ? AND COALESCE(ended_at, ?) > ?"
                         " AND COALESCE(outcome, '') != 'cancelled'",
                         (now, now, since, pid, now, since))
@@ -252,6 +255,9 @@ class MaintenanceService:
 
     def summary(self, pid: int) -> dict:
         row = self.db.one("SELECT * FROM maint_printers WHERE printer_id = ?", (pid,)) or {}
+        if not row.get("seeded") and self.prefs.get("auto_add"):
+            self.seed(pid, quiet=True)  # printers added some other way (demo, restore) get their tasks on first look
+            row = self.db.one("SELECT * FROM maint_printers WHERE printer_id = ?", (pid,)) or {}
         tasks = self.tasks(pid)
         due = [t for t in tasks if t["status"] == "due"]
         soon = [t for t in tasks if t["status"] == "soon"]
@@ -276,6 +282,7 @@ class MaintenanceService:
         nxt = s["next"]
         small = {"mode": s["mode"], "mode_note": s["mode_note"], "mode_since": s["mode_since"], "due": s["due"],
                  "soon": s["soon"], "due_names": s["due_names"][:3], "hours_total": s["hours_total"],
+                 "due_tasks": [{"id": t["id"], "name": t["name"]} for t in self.tasks(pid) if t["status"] == "due"][:3],
                  "next": {k: nxt[k] for k in ("id", "name", "status", "progress", "next")} if nxt else None}
         self._cache[pid] = (now, small)
         return small
