@@ -85,6 +85,10 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
                 "remain": tray.get("remain"),
             })
     active = status in (Status.PRINTING, Status.PAUSED, Status.PREPARING)
+    extra: dict = {"ams": ams} if ams else {}
+    rtsp = (p.get("ipcam") or {}).get("rtsp_url")
+    if rtsp:  # camera kind: an rtsps:// address (X1/H2/P2S), or "disable" when LAN liveview is off
+        extra["rtsp_url"] = rtsp
     return PrinterState(
         status=status,
         progress=progress,
@@ -99,7 +103,7 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
         chamber_temp=_num(p.get("chamber_temper")),
         error=error,
         alerts=alerts,
-        extra={"ams": ams} if ams else {},
+        extra=extra,
     )
 
 

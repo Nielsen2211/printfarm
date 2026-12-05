@@ -160,6 +160,7 @@ function renderDrawer() {
         ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("The plate is cleared")}</button>` : ""}
         ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Resume print")}</button>` : ""}
       </div></div>` : ""}
+      ${printerSectionsHtml(p, true)}
       ${isActive(p) ? `<div class="dsec"><h3>${t("Controls")}</h3><div class="btn-row">
         ${caps.has("pause") && st.status === "printing" ? `<button class="btn" data-a="pause">${icon("pause")}${t("Pause")}</button>` : ""}
         ${caps.has("resume") && st.status === "paused" && p.needs !== "paused" ? `<button class="btn primary" data-a="resume">${icon("play")}${t("Resume")}</button>` : ""}

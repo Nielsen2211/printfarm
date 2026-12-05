@@ -13,6 +13,10 @@ app/
     octoprint.py     OctoPrint HTTP (polling) + OctoPrintAuthorizer (one-click Application Keys)
     prusalink.py     Prusa PrusaLink /api/v1 (polling, digest auth)
     polling.py       shared HTTP polling base
+    elegoo.py        Elegoo: SDCP WebSocket (3030, Centauri Carbon/resin) or CC2 MQTT (1883); picked from what answers
+    creality.py      stock Creality OS (K1/K2/Hi/Ender-3 V3): WebSocket push on 9999, upload POST /upload/<name> on 80
+    anycubic.py      Anycubic LAN Mode: /info + signed /ctrl on 18910 gives MQTT (TLS 9883) login; aes.py decrypts it
+    wsbase.py        shared WebSocket push base (reconnect, offline after failures)
     simulator.py     fake printer for demos and tests
   manager.py         PrinterManager: runs adapters, farm logic (plate clearing, job history), EventBus, live push
   db.py              SQLite + append-only MIGRATIONS list
@@ -96,6 +100,16 @@ tests/               pytest; API tests drive simulated printers end to end
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
+## Camera module (`app/camera/`)
+
+Module id `camera` (on by default). `GET /api/camera` lists every printer's camera (`available`, `kind`, `reason` in Danish, rotation/mirroring, settings with the password masked); `GET /api/camera/{id}/stream` is multipart MJPEG for a plain `<img>`, `/snapshot` one image, `PUT /api/camera/{id}` the per-printer settings (`mode` auto | url | off, `url`, `rotate`, `flip_h`, `flip_v`), `POST /api/camera/test` tries an address.
+
+- `sources.py`: `HttpSource` (MJPEG or a still image fetched again), `BambuJpegSource` (P1/A1: TLS port 6000, 80-byte login, 16-byte header + JPEG per frame), `FfmpegSource` (RTSP(S), e.g. X1/H2/P2S on `rtsps://bblp:<code>@<ip>:322/streaming/live/1`; needs `ffmpeg` on the PATH), `DemoSource` (drawn PNG for simulator printers).
+- `hub.py`: `CameraHub`, one upstream connection per camera shared by every viewer; opened on demand, closed `IDLE_GRACE_S` after the last viewer, reconnects with backoff.
+- `service.py`: finds the camera per brand. Bambu decides by `state.extra["rtsp_url"]` (from the printer's `ipcam` report) and the model; Klipper reads `/server/webcams/list` (URLs relative to port 80); OctoPrint reads `/api/settings` (classic webcam). Settings live in settings key `camera.printers` (via `Prefs`), so there is no migration.
+- UI: `static/camera.js` (`CamView`, full screen, settings dialog), `static/pages/cameras.js` (page `#/cameras`, dashboard strip of busy printers, printer window section) and `static/camera.css`. The printer window moves one persistent `CamView` element into each redraw so the live stream is not restarted. Streams pause while the tab is hidden.
+
+
 ## Business module (`app/business/`, optional)
 
 Module id `business` (`ready=True` set in `business/routes.py`); on by default for the business/farm profiles. Its own settings are the JSON value of settings key `business`. `routes.register(app, db, manager)` adds `/api/business/...` and `app.state.business`; printer/queue events are ignored while the module is off.
@@ -128,7 +142,7 @@ Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & 
 
 ## Adding a printer brand
 
-Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer.
+Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer. Implement `camera()` (returns `{url, format: mjpeg|ffmpeg|webpage, label}`) and the camera module shows it with no brand code of its own. Newer brands keep their UI in `static/brands.js` (KIND_INFO entries, `FOUND_FIELD`, `FOUND_HELP`, `foundNote`) with Danish in `static/lang/da/brands.js`; `discovery.needs_for(item)` says what a found printer still needs typed.
 
 ## Language (English first, Danish second)
 

@@ -66,3 +66,11 @@ class PrinterAdapter(ABC):
     async def describe(self) -> dict:
         """Optional: name/model the printer reports about itself, used to pre-fill the add-printer form."""
         return {}
+
+    async def camera(self) -> dict | None:
+        """Optional: the printer's own camera as {"url", "format": "mjpeg" | "ffmpeg" | "webpage", "label"}.
+
+        "ffmpeg" means a video stream (RTSP, FLV, ...) that must be turned into pictures with ffmpeg;
+        "webpage" is a page on the printer that shows the camera, which we can only link to.
+        """
+        return None
