@@ -62,7 +62,7 @@ export async function initBusiness() {
   ensureCss();
   B.settings = await api("/api/business/settings").catch(() => null);
   drawNav();
-  window.addEventListener("pf-message", (e) => {
+  window.addEventListener("pf:ws", (e) => {
     if (e.detail?.type === "business.update") scheduleRefresh();
   });
 }

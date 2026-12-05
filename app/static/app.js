@@ -45,7 +45,7 @@ function connect() {
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
-    window.dispatchEvent(new CustomEvent("pf-message", { detail: msg }));  // feature modules listen to this
+    window.dispatchEvent(new CustomEvent("pf:ws", {detail: msg}));
     if (msg.type === "snapshot") store.printers = new Map(msg.printers.map((p) => [p.id, p]));
     if (msg.type === "update") {
       msg.printers.forEach((p) => store.printers.set(p.id, p));
