@@ -325,8 +325,9 @@ class BusinessService:
         if r["status"] in ("active", "planned") and remaining:
             per_plate_s = p["plate_minutes"] * 60
             # once a few plates are done, the real pace beats the estimate
-            if r["started_at"] and r["plates_ok"] >= 3:
-                per_plate_s = (_now() - r["started_at"]) / r["plates_ok"] * r["printers"]
+            elapsed = _now() - r["started_at"] if r["started_at"] else 0
+            if r["plates_ok"] >= 3 and elapsed >= 2 * per_plate_s:
+                per_plate_s = elapsed / r["plates_ok"] * r["printers"]
             if per_plate_s:
                 eta = _now() + plates_left * per_plate_s / max(1, r["printers"])
         queue = self._queue_items(r["id"]) if r["queued"] else []
