@@ -2,7 +2,7 @@
 import { $, $$, act, api, confirmModal, deferWhileTouching, esc, fmtDur, fmtTemp, fmtWhen, icon, ring, toast } from "./ui.js";
 import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t } from "./i18n.js";
 import { placements, profile, store, subscribe } from "./store.js";
-import { bindPrinterSections, printerSectionsHtml } from "./extensions.js";
+import { bindPrinterSections, printerCardNote, printerSectionsHtml } from "./extensions.js";
 
 // ---------------------------------------------------------------- status helpers
 /** The status class to show: a "needs you" reason wins over the raw status. */
@@ -64,7 +64,7 @@ export function printerCard(p) {
     <div class="top"><div><div class="pname">${esc(p.name)}</div>
       <div class="pmeta">${p.model ? `<span>${esc(p.model)}</span>` : ""}${p.group ? `<span>${icon("pin")} ${esc(p.group)}</span>` : ""}</div></div>
       ${statusBadge(p)}</div>
-    <div class="mid">${art}<div><div class="job">${esc(job)}</div><div class="when">${esc(subline(p))}</div></div></div>
+    <div class="mid">${art}<div><div class="job">${esc(job)}</div><div class="when">${esc(subline(p))}</div>${printerCardNote(p)}</div></div>
     <div class="foot"><span class="temps">${icon("thermo")} ${fmtTemp(st.nozzle_temp)} <span class="faint">${t("dyse")}</span> · ${fmtTemp(st.bed_temp)} <span class="faint">${t("plade")}</span></span>
       <span class="spacer"></span>${action}</div>
   </article>`;

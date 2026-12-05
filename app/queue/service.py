@@ -580,6 +580,43 @@ class QueueService:
             self.manager.events.emit("queue_item_done", pid, {"item_id": it["id"], "tag": it["tag"], "file_id": it["file_id"]})
 
     # ---------------------------------------------------------------- plan
+    def upcoming(self, hours: int = 24, limit: int = 5) -> dict:
+        """What the queue will do next, for the dashboard and printer cards: the next job per printer
+        and the first few starts overall. Built on ``plan``, so it agrees with the plan page."""
+        plan = self.plan(hours)
+        items = {it["id"]: it for it in self.items("active")}
+        queued = [it for it in items.values() if it["status"] == "queued" and it["remaining"] > 0]
+        waiting = [it for it in queued if not it["held"]]
+
+        def job(a: dict, pid: int | None = None) -> dict:
+            it = items.get(a["item_id"]) or {}
+            return {"item_id": a["item_id"], "name": a["name"], "start": a["start"], "end": a["end"],
+                    "estimated": a["estimated"], "printer_id": pid, "thumbnail_url": it.get("thumbnail_url"),
+                    "colors": it.get("colors") or [], "filament_type": it.get("filament_type") or ""}
+
+        printers = {}
+        starts = []
+        for row in plan["timeline"]:
+            pid = row["printer_id"]
+            first = row["jobs"][0] if row["jobs"] else None
+            if first:
+                printers[pid] = {"next": job(first, pid), "reason": None, "auto": self.printer_auto(pid)}
+                starts.extend(job(a, pid) | {"printer": row["printer"]} for a in row["jobs"][:limit])
+            else:
+                reason = None
+                if waiting:
+                    reason = row["reason"] or ("Intet i køen passer til printeren" if row["state"] != "off" else None)
+                printers[pid] = {"next": None, "reason": reason, "auto": self.printer_auto(pid)}
+        starts.sort(key=lambda a: a["start"])
+        return {
+            "now": plan["now"], "auto": self.auto, "mode": plan["mode"], "next_round": plan["next_round"],
+            "counts": {"items": len(queued), "copies_left": sum(it["remaining"] for it in queued),
+                       "held": sum(1 for it in queued if it["held"]),
+                       "printing": sum(it["printing"] for it in items.values())},
+            "starts": starts[:limit],
+            "printers": printers,
+        }
+
     def plan(self, hours: int = 48) -> dict:
         now = time.time()
         sched = self.schedule

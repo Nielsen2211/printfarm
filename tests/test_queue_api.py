@@ -227,3 +227,24 @@ def test_queue_module_off_means_no_automatic_start(client):
     client.app.state.settings.set("modules.queue", True)
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 1)
     assert printer(client, pid)["state"]["status"] == "printing"
+
+
+def test_upcoming_next_job_per_printer(client):
+    pid = add_sim(client, speed=1)
+    other = add_sim(client, "S2", speed=1)
+    client.put(f"/api/queue/printers/{other}", json={"auto": False})
+    up = client.get("/api/queue/upcoming").json()
+    assert up["counts"]["items"] == 0 and up["starts"] == []
+    assert up["printers"][str(pid)] == {"next": None, "reason": None, "auto": True}   # empty queue: nothing to explain
+    f = upload(client)
+    item = client.post("/api/queue/items", json={"file_id": f["id"], "copies": 3, "printer_id": pid}).json()[0]
+    until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 1)
+    up = client.get("/api/queue/upcoming").json()
+    nxt = up["printers"][str(pid)]["next"]
+    assert nxt["item_id"] == item["id"] and nxt["start"] > up["now"] and nxt["name"] == item["name"]
+    assert up["printers"][str(other)] == {"next": None, "reason": "Automatisk start slået fra", "auto": False}
+    assert [s["printer"] for s in up["starts"]] == ["S1", "S1"]
+    assert up["counts"] == {"items": 1, "copies_left": 2, "held": 0, "printing": 1}
+    client.patch(f"/api/queue/items/{item['id']}", json={"held": True})
+    up = client.get("/api/queue/upcoming").json()
+    assert up["printers"][str(pid)]["next"] is None and up["counts"]["held"] == 1

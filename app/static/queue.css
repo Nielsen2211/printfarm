@@ -165,3 +165,19 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .q-day-choices .choice strong { padding-right: 1.6rem; }
 .q-days { order: 3; }
 .q-round-row input[type=time] { padding: .5rem .65rem; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+
+/* "next up" on the dashboard, printer cards and the printer drawer (queue-extras.js) */
+.q-thumb.sm { width: 38px; height: 38px; border-radius: 10px; }
+.q-cardnext { display: flex; align-items: center; gap: .35rem; margin-top: .3rem; color: var(--ink-3); font-size: .84rem; min-width: 0; }
+.q-cardnext .i { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.q-cardnext span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-cardnext b { color: var(--ink-2); font-weight: 650; }
+.q-next-row { display: flex; align-items: center; gap: .7rem; margin-bottom: .7rem; }
+.q-next-row .txt { min-width: 0; flex: 1; }
+.q-next-row .txt strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-next-row .txt span { color: var(--ink-2); font-size: .86rem; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.q-autorow { padding: .6rem 0 .8rem; border: 0; }
+.q-autorow .txt { flex: 1; min-width: 0; }
+.q-autorow .txt strong { display: block; }
+.q-autorow .txt span { color: var(--ink-3); font-size: .85rem; }
+.q-dashstart .q-swatches { flex: none; }
