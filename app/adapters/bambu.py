@@ -1,0 +1,281 @@
+"""Bambu Lab printers over the local network (LAN mode).
+
+The printer runs an MQTT broker on port 8883 (TLS, user ``bblp``, password =
+the printer's access code) and an implicit-TLS FTP server on port 990 for files.
+Newer firmware only allows this when *LAN Only Mode* and *Developer Mode* are
+switched on in the printer's network settings.
+"""
+from __future__ import annotations
+
+import asyncio
+import ftplib
+import json
+import logging
+import ssl
+import time
+import uuid
+from pathlib import Path
+
+import paho.mqtt.client as mqtt
+
+from ..models import AdapterError, PrinterState, Status
+from .base import PrinterAdapter
+
+log = logging.getLogger(__name__)
+
+GCODE_STATES = {
+    "IDLE": Status.IDLE,
+    "PREPARE": Status.PREPARING,
+    "SLICING": Status.PREPARING,
+    "INIT": Status.PREPARING,
+    "RUNNING": Status.PRINTING,
+    "PAUSE": Status.PAUSED,
+    "FINISH": Status.FINISHED,
+    "FAILED": Status.FAILED,
+}
+
+PUSHALL_INTERVAL_S = 300  # Bambu asks clients not to request full status more often
+
+
+def _deep_merge(dst: dict, src: dict) -> dict:
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            _deep_merge(dst[k], v)
+        else:
+            dst[k] = v
+    return dst
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_report(p: dict) -> PrinterState:
+    """Turn the merged ``print`` object of a Bambu report into a PrinterState."""
+    status = GCODE_STATES.get(str(p.get("gcode_state", "")).upper(), Status.IDLE)
+    error = None
+    code = p.get("print_error") or 0
+    try:
+        code = int(code)
+    except (TypeError, ValueError):
+        code = 0
+    if code:
+        error = f"Fejlkode {code:08X}"
+        if status not in (Status.FAILED, Status.PAUSED):
+            status = Status.ERROR
+    hms = p.get("hms") or []
+    if hms and not error:
+        error = f"{len(hms)} advarsel(er) fra printeren"
+
+    progress = _num(p.get("mc_percent"))
+    remaining = _num(p.get("mc_remaining_time"))
+    ams = []
+    for unit in (p.get("ams") or {}).get("ams") or []:
+        for tray in unit.get("tray") or []:
+            if not tray.get("tray_type"):
+                continue
+            ams.append({
+                "unit": int(unit.get("id", 0)),
+                "slot": int(tray.get("id", 0)),
+                "type": tray.get("tray_type"),
+                "color": "#" + str(tray.get("tray_color", "FFFFFFFF"))[:6],
+                "remain": tray.get("remain"),
+            })
+    active = status in (Status.PRINTING, Status.PAUSED, Status.PREPARING)
+    return PrinterState(
+        status=status,
+        progress=progress,
+        remaining_s=int(remaining * 60) if remaining is not None and active else None,
+        job_name=p.get("subtask_name") or p.get("gcode_file") or None,
+        layer=p.get("layer_num"),
+        total_layers=p.get("total_layer_num"),
+        nozzle_temp=_num(p.get("nozzle_temper")),
+        nozzle_target=_num(p.get("nozzle_target_temper")),
+        bed_temp=_num(p.get("bed_temper")),
+        bed_target=_num(p.get("bed_target_temper")),
+        chamber_temp=_num(p.get("chamber_temper")),
+        error=error,
+        extra={"ams": ams} if ams else {},
+    )
+
+
+class ImplicitFTPTLS(ftplib.FTP_TLS):
+    """FTPS with implicit TLS (port 990) and TLS session reuse, as Bambu needs."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._sock = None
+
+    @property
+    def sock(self):
+        return self._sock
+
+    @sock.setter
+    def sock(self, value):
+        if value is not None and not isinstance(value, ssl.SSLSocket):
+            value = self.context.wrap_socket(value, server_hostname=self.host)
+        self._sock = value
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+        return conn, size
+
+    def storbinary(self, cmd, fp, blocksize=32768, callback=None, rest=None):
+        # Same as ftplib's, minus conn.unwrap(): Bambu printers hang on it.
+        self.voidcmd("TYPE I")
+        with self.transfercmd(cmd, rest) as conn:
+            while buf := fp.read(blocksize):
+                conn.sendall(buf)
+                if callback:
+                    callback(buf)
+        return self.voidresp()
+
+
+def _insecure_context() -> ssl.SSLContext:
+    # The printer uses a self-signed certificate on the local network.
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+class BambuAdapter(PrinterAdapter):
+    kind = "bambu"
+    accepts = (".3mf", ".gcode")
+    secret_keys = ("access_code",)
+
+    def __init__(self, config, on_update):
+        super().__init__(config, on_update)
+        self.host = config.get("host", "").strip()
+        self.serial = config.get("serial", "").strip().upper()
+        self.code = config.get("access_code", "").strip()
+        self._raw: dict = {}
+        self._client: mqtt.Client | None = None
+        self._last_pushall = 0.0
+        self._seq = 0
+        self._task: asyncio.Task | None = None
+
+    # ---- connection -------------------------------------------------
+    async def _start(self):
+        if not (self.host and self.serial and self.code):
+            self.emit(PrinterState(status=Status.OFFLINE, error="Mangler IP, serienummer eller adgangskode"))
+            return
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"printfarm-{uuid.uuid4().hex[:8]}",
+                        protocol=mqtt.MQTTv311)
+        c.username_pw_set("bblp", self.code)
+        c.tls_set_context(_insecure_context())
+        c.tls_insecure_set(True)
+        c.reconnect_delay_set(min_delay=2, max_delay=30)
+        c.on_connect = self._on_connect
+        c.on_disconnect = self._on_disconnect
+        c.on_message = self._on_message
+        self._client = c
+        c.connect_async(self.host, 8883, keepalive=30)
+        c.loop_start()
+        self._task = asyncio.create_task(self._keepalive())
+
+    async def stop(self):
+        if self._task:
+            self._task.cancel()
+        if self._client:
+            c = self._client
+            self._client = None
+            await asyncio.to_thread(lambda: (c.disconnect(), c.loop_stop()))
+
+    async def _keepalive(self):
+        while True:
+            await asyncio.sleep(30)
+            if self._client and self._client.is_connected() and time.time() - self._last_pushall > PUSHALL_INTERVAL_S:
+                self._pushall()
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code.is_failure:
+            msg = "Forkert adgangskode" if reason_code.value in (4, 5, 134, 135) else f"Forbindelse afvist ({reason_code})"
+            self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error=msg))
+            return
+        client.subscribe(f"device/{self.serial}/report")
+        self._pushall()
+
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties):
+        self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error="Ingen forbindelse til printeren"))
+
+    def _on_message(self, client, userdata, msg):
+        try:
+            data = json.loads(msg.payload)
+        except ValueError:
+            return
+        if "print" not in data:
+            return
+        _deep_merge(self._raw, data["print"])
+        self.emit_threadsafe(parse_report(self._raw))
+
+    # ---- commands -----------------------------------------------------
+    def _publish(self, payload: dict):
+        if not self._client or not self._client.is_connected():
+            raise AdapterError("Printeren er ikke forbundet")
+        self._seq += 1
+        for v in payload.values():
+            v.setdefault("sequence_id", str(self._seq))
+        self._client.publish(f"device/{self.serial}/request", json.dumps(payload))
+
+    def _pushall(self):
+        self._last_pushall = time.time()
+        try:
+            self._publish({"pushing": {"command": "pushall", "version": 1, "push_target": 1}})
+        except AdapterError:
+            pass
+
+    async def pause(self):
+        self._publish({"print": {"command": "pause"}})
+
+    async def resume(self):
+        self._publish({"print": {"command": "resume"}})
+
+    async def cancel(self):
+        self._publish({"print": {"command": "stop"}})
+
+    async def start_print(self, path: Path, filename: str, options: dict):
+        if not self._client or not self._client.is_connected():
+            raise AdapterError("Printeren er ikke forbundet")
+        await asyncio.to_thread(self._upload, path, filename)
+        if filename.lower().endswith(".gcode"):
+            self._publish({"print": {"command": "gcode_file", "param": f"/sdcard/{filename}"}})
+            return
+        plate = int(options.get("plate", 1))
+        use_ams = bool(options.get("use_ams", True))
+        self._publish({"print": {
+            "command": "project_file",
+            "param": f"Metadata/plate_{plate}.gcode",
+            "url": f"file:///sdcard/{filename}",
+            "subtask_name": Path(filename).stem,
+            "md5": "",
+            "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0",
+            "timelapse": bool(options.get("timelapse", False)),
+            "bed_leveling": bool(options.get("bed_leveling", True)),
+            "flow_cali": False,
+            "vibration_cali": False,
+            "layer_inspect": False,
+            "use_ams": use_ams,
+            "ams_mapping": options.get("ams_mapping") or [0],
+        }})
+
+    def _upload(self, path: Path, filename: str):
+        ftp = ImplicitFTPTLS(context=_insecure_context(), timeout=30)
+        try:
+            ftp.connect(self.host, 990)
+            ftp.login("bblp", self.code)
+            ftp.prot_p()
+            with open(path, "rb") as fh:
+                ftp.storbinary(f"STOR {filename}", fh)
+        except (OSError, ftplib.Error) as e:
+            raise AdapterError(f"Upload til printeren fejlede: {e}") from e
+        finally:
+            try:
+                ftp.close()
+            except Exception:  # noqa: BLE001
+                pass

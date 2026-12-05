@@ -1,0 +1,269 @@
+"""Keeps one live connection per printer, tracks farm-level state and tells the UI.
+
+Other features (queue, filament, business) should hook in through ``events``:
+
+    manager.events.subscribe(handler)   # handler(event: str, printer_id: int, data: dict)
+
+Events: ``state_changed``, ``job_started``, ``job_finished`` (data: outcome, job_id),
+``plate_cleared``, ``printer_added``, ``printer_removed``.
+Handlers run on the event loop; they may be plain functions or coroutines.
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+import logging
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Callable
+
+from .adapters import ADAPTERS, PrinterAdapter
+from .db import Database
+from .models import ACTIVE_STATUSES, AdapterError, PrinterState, Status
+
+log = logging.getLogger(__name__)
+
+MASK = "••••••"
+
+# Why a printer "needs you", most urgent first.
+NEEDS_ORDER = ["error", "failed", "paused", "clear_plate"]
+
+
+class EventBus:
+    def __init__(self):
+        self._handlers: list[Callable] = []
+
+    def subscribe(self, handler: Callable[[str, int, dict], Any]):
+        self._handlers.append(handler)
+
+    def emit(self, event: str, printer_id: int, data: dict | None = None):
+        for h in list(self._handlers):
+            try:
+                res = h(event, printer_id, data or {})
+                if inspect.isawaitable(res):
+                    asyncio.ensure_future(res)
+            except Exception:  # noqa: BLE001
+                log.exception("event handler failed for %s", event)
+
+
+class PrinterRuntime:
+    def __init__(self, row: dict, adapter: PrinterAdapter):
+        self.row = row
+        self.adapter = adapter
+        self.state = PrinterState()
+        self.open_job_id: int | None = None
+
+
+def needs_attention(status: Status, plate_clear_pending: bool) -> str | None:
+    if status == Status.ERROR:
+        return "error"
+    if status == Status.FAILED:
+        return "failed" if plate_clear_pending else None
+    if status == Status.PAUSED:
+        return "paused"
+    if status == Status.FINISHED and plate_clear_pending:
+        return "clear_plate"
+    return None
+
+
+class PrinterManager:
+    def __init__(self, db: Database):
+        self.db = db
+        self.printers: dict[int, PrinterRuntime] = {}
+        self.events = EventBus()
+        self._listeners: set[asyncio.Queue] = set()
+        self._dirty: set[int] = set()
+        self._flush_task: asyncio.Task | None = None
+
+    # ---- lifecycle ---------------------------------------------------
+    async def start(self):
+        for row in self.db.list_printers():
+            if row["enabled"]:
+                await self._connect(row)
+        self._flush_task = asyncio.create_task(self._flush_loop())
+
+    async def stop(self):
+        if self._flush_task:
+            self._flush_task.cancel()
+        for rt in list(self.printers.values()):
+            await rt.adapter.stop()
+        self.printers.clear()
+
+    async def _connect(self, row: dict):
+        cls = ADAPTERS.get(row["kind"])
+        if not cls:
+            log.error("unknown printer kind %s", row["kind"])
+            return
+        pid = row["id"]
+        adapter = cls(row["config"], lambda st, pid=pid: self._on_state(pid, st))
+        rt = PrinterRuntime(row, adapter)
+        job = self.db.open_job(pid)
+        rt.open_job_id = job["id"] if job else None
+        self.printers[pid] = rt
+        try:
+            await adapter.start()
+        except Exception as e:  # noqa: BLE001
+            log.exception("could not start printer %s", pid)
+            self._on_state(pid, PrinterState(status=Status.OFFLINE, error=str(e)))
+
+    async def reload(self, pid: int):
+        """Reconnect a printer after its settings changed (or it was added/removed)."""
+        if pid in self.printers:
+            await self.printers.pop(pid).adapter.stop()
+        row = self.db.get_printer(pid)
+        if row and row["enabled"]:
+            await self._connect(row)
+        self._dirty.add(pid)
+
+    # ---- state tracking ----------------------------------------------
+    def _on_state(self, pid: int, new: PrinterState):
+        rt = self.printers.get(pid)
+        if not rt:
+            return
+        old = rt.state
+        rt.state = new
+        row = rt.row
+        was_active = old.status in ACTIVE_STATUSES
+        is_active = new.status in ACTIVE_STATUSES
+
+        if is_active and rt.open_job_id is None:
+            rt.open_job_id = self.db.start_job(pid, new.job_name)
+            self._set_pending(rt, False)
+            self.events.emit("job_started", pid, {"job_id": rt.open_job_id, "name": new.job_name})
+        elif rt.open_job_id is not None and new.status in (Status.FINISHED, Status.FAILED, Status.IDLE, Status.ERROR):
+            outcome = {Status.FINISHED: "success", Status.FAILED: "failed",
+                       Status.ERROR: "failed", Status.IDLE: "cancelled"}[new.status]
+            self.db.end_job(rt.open_job_id, outcome)
+            self.events.emit("job_finished", pid, {"job_id": rt.open_job_id, "outcome": outcome, "name": new.job_name})
+            rt.open_job_id = None
+            if new.status in (Status.FINISHED, Status.FAILED):
+                self._set_pending(rt, True)
+        elif was_active and new.status in (Status.FINISHED, Status.FAILED):
+            self._set_pending(rt, True)
+
+        if new.status == Status.IDLE and row["plate_clear_pending"] and old.status in (Status.FINISHED, Status.FAILED):
+            # Some printers return to idle on their own once the plate is removed and confirmed.
+            self._set_pending(rt, False)
+
+        if old.status != new.status:
+            self.events.emit("state_changed", pid, {"old": old.status.value, "new": new.status.value})
+        self._dirty.add(pid)
+
+    def _set_pending(self, rt: PrinterRuntime, value: bool):
+        if bool(rt.row["plate_clear_pending"]) != value:
+            rt.row["plate_clear_pending"] = int(value)
+            self.db.update_printer(rt.row["id"], plate_clear_pending=int(value))
+
+    # ---- views -------------------------------------------------------
+    def printer_view(self, pid: int) -> dict | None:
+        row = self.db.get_printer(pid) if pid not in self.printers else self.printers[pid].row
+        if row is None:
+            return None
+        rt = self.printers.get(pid)
+        cls = ADAPTERS.get(row["kind"])
+        state = rt.state if rt else PrinterState(status=Status.OFFLINE, error="Slået fra" if not row["enabled"] else None)
+        pending = bool(row["plate_clear_pending"])
+        display = state.status.value
+        if state.status == Status.FINISHED and not pending:
+            display = "ready"
+        if state.status == Status.FAILED and not pending:
+            display = "ready"
+        secret = cls.secret_keys if cls else ()
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "kind": row["kind"],
+            "group": row["group_name"],
+            "position": row["position"],
+            "model": row["model"],
+            "enabled": bool(row["enabled"]),
+            "config": {k: (MASK if k in secret and v else v) for k, v in row["config"].items()},
+            "plate_clear_pending": pending,
+            "display_status": display,
+            "needs": needs_attention(state.status, pending),
+            "can_start": self.can_start(row["id"])[0],
+            "capabilities": sorted(cls.capabilities) if cls else [],
+            "accepts": list(cls.accepts) if cls else [],
+            "state": state.to_dict(),
+        }
+
+    def all_views(self) -> list[dict]:
+        return [v for r in self.db.list_printers() if (v := self.printer_view(r["id"]))]
+
+    # ---- live updates to browsers ------------------------------------
+    def listen(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=100)
+        self._listeners.add(q)
+        return q
+
+    def unlisten(self, q: asyncio.Queue):
+        self._listeners.discard(q)
+
+    def broadcast(self, msg: dict):
+        for q in list(self._listeners):
+            try:
+                q.put_nowait(msg)
+            except asyncio.QueueFull:
+                pass  # slow client; it will get the next snapshot
+
+    async def _flush_loop(self):
+        while True:
+            await asyncio.sleep(0.5)
+            self.flush()
+
+    def flush(self):
+        if not self._dirty:
+            return
+        ids, self._dirty = self._dirty, set()
+        views, removed = [], []
+        for pid in ids:
+            v = self.printer_view(pid)
+            (views.append(v) if v else removed.append(pid))
+        self.broadcast({"type": "update", "printers": views, "removed": removed})
+
+    # ---- commands ----------------------------------------------------
+    def _rt(self, pid: int) -> PrinterRuntime:
+        rt = self.printers.get(pid)
+        if not rt:
+            raise AdapterError("Printeren er slået fra eller findes ikke")
+        return rt
+
+    async def command(self, pid: int, action: str):
+        rt = self._rt(pid)
+        if action not in rt.adapter.capabilities:
+            raise AdapterError("Denne printer understøtter ikke handlingen")
+        await getattr(rt.adapter, action)()
+
+    async def clear_plate(self, pid: int):
+        rt = self._rt(pid)
+        if rt.state.status in ACTIVE_STATUSES:
+            raise AdapterError("Printeren er i gang med at printe")
+        self._set_pending(rt, False)
+        if rt.state.status == Status.FAILED:
+            rt.state = replace(rt.state, error=None)
+        self.events.emit("plate_cleared", pid, {})
+        self._dirty.add(pid)
+
+    def can_start(self, pid: int) -> tuple[bool, str | None]:
+        """Whether a new print may be started now (used by the UI and, later, the queue)."""
+        rt = self.printers.get(pid)
+        if not rt:
+            return False, "Printeren er slået fra"
+        st = rt.state.status
+        if st in (Status.OFFLINE, Status.ERROR):
+            return False, "Printeren er ikke klar"
+        if st in ACTIVE_STATUSES:
+            return False, "Printeren er optaget"
+        if rt.row["plate_clear_pending"]:
+            return False, "Pladen skal ryddes først"
+        return True, None
+
+    async def start_print(self, pid: int, path: Path, filename: str, options: dict | None = None):
+        ok, why = self.can_start(pid)
+        if not ok:
+            raise AdapterError(why)
+        rt = self._rt(pid)
+        ext = Path(filename).suffix.lower()
+        if ext not in rt.adapter.accepts:
+            raise AdapterError(f"Printeren tager ikke {ext}-filer (kun {', '.join(rt.adapter.accepts)})")
+        await rt.adapter.start_print(path, filename, options or {})
