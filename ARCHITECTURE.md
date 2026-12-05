@@ -91,6 +91,16 @@ and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixe
 `pages/plan.js`, shared bits in `queue-common.js`, wizard step in `queue-setup.js`, styles in `queue.css`. Other modules use
 `app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
 
+## Backup, restore and update (`app/system/`)
+
+Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & update", Danish in `lang/da/system.js`, styles in `system.css`) plus a dashboard notice for a new version or a failed nightly backup.
+
+- **Backup** (`backup.py`): one zip in `<data>/backups` with `manifest.json`, a consistent copy of the database (SQLite online backup, safe while printing) and, optionally, every other file in the data folder under `files/`. A feature that stores files should keep them inside the data folder so they are backed up; names starting with `backups`, `restore-`, `tmp` or `.` are skipped. Nightly backups, retention and an extra copy folder (USB/NAS) are settings `backup.*` (`Prefs`).
+- **Restore** never swaps the database under the running app: the backup is checked (integrity, not from a newer schema, no path tricks), a `before-restore` backup is taken, the zip is unpacked to `<data>/restore-pending` and the process restarts. `apply_pending_restore()` runs in `create_app` before the database opens. Older backups are migrated by the normal `MIGRATIONS`, so keep migrations append-only.
+- **Update** (`updater.py`) for git installs: `git fetch`, list new commits, then backup → `git merge --ff-only @{u}` → `pip install` if requirements.txt changed → import check of the new code in a fresh Python → restart. Any failure resets to the old commit. `update-state.json` remembers the previous commit for "Go back". Docker installs update from the host with `./update.sh`.
+- **Restart** is `os.execv` of the same command line (same PID, works under systemd and as Docker PID 1). Tests replace `app.state.system.restart`. Live progress is pushed as `system.update` messages.
+- Install: `install.sh` (venv + systemd service `printfarm`, stores the git login for updates), `Dockerfile` + `compose.yaml` (host network for discovery, data in `./data`), `update.sh`.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer.

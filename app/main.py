@@ -30,6 +30,8 @@ from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 from .queue import create_router as create_queue_router
+from .system import routes as system_routes
+from .system.backup import apply_pending_restore
 
 STATIC = Path(__file__).parent / "static"
 
@@ -95,6 +97,7 @@ class LanguageMiddleware:
 
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("PRINTFARM_DATA", "data"))
+    apply_pending_restore(data_dir)  # a backup chosen in the app is put in place before the database opens
     db = Database(data_dir / "printfarm.db")
     manager = PrinterManager(db)
     settings = Settings(db)
@@ -334,6 +337,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(filament_routes.create_router(app, db, manager))
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
+    app.include_router(system_routes.create_router(app, data_dir))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")
