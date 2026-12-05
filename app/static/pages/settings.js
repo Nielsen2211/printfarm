@@ -1,45 +1,49 @@
 import { registerPage, go } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
-import { PROFILES, t } from "../i18n.js";
+import { PROFILES, bindLanguagePicker, languagePicker, t } from "../i18n.js";
 import { printersList, reloadSettings, store } from "../store.js";
 
 registerPage({
-  id: "settings", title: "Indstillinger", icon: "settings", order: 90,
+  id: "settings", title: "Settings", icon: "settings", order: 90,
   match: /^settings$/,
   render(main) {
     const s = store.settings;
     const demos = printersList().filter((p) => p.kind === "simulator").length;
-    main.innerHTML = pageHead(t("Indstillinger")) + `<div class="stack" style="max-width:820px">
+    main.innerHTML = pageHead(t("Settings")) + `<div class="stack" style="max-width:820px">
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Language")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("English is the main language. Phone notifications use the language you pick here.")}</p></div>
+        ${languagePicker()}</div></section>
       <section class="card pad-lg form">
-        <h2>${t("Profil")}</h2>
+        <h2>${t("Profile")}</h2>
         <div class="choices">${Object.entries(PROFILES).map(([k, p]) => `
           <button class="choice" data-p="${k}" aria-pressed="${s.profile === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
-        <div class="field"><label for="fname">${t("Navn på værksted eller forretning")}</label>
+        <div class="field"><label for="fname">${t("Name of workshop or business")}</label>
           <input id="fname" maxlength="40" value="${esc(s.farm_name || "")}" placeholder="PrintFarm"></div>
       </section>
-      <section class="panel"><div style="padding:1.3rem 1.5rem .3rem"><h2>${t("Funktioner")}</h2>
-        <p class="muted" style="margin:.3rem 0 .6rem">${t("Slå de dele til, du har brug for. Resten bliver skjult.")}</p></div>
+      <section class="panel"><div style="padding:1.3rem 1.5rem .3rem"><h2>${t("Features")}</h2>
+        <p class="muted" style="margin:.3rem 0 .6rem">${t("Turn on the parts you need. The rest is hidden.")}</p></div>
         <div class="toggle-list">${store.modules.map((m) => `<label class="toggle-row"><span class="ti">${icon(m.icon)}</span>
-          <div><strong>${esc(m.name)}</strong>${m.ready ? "" : ` <span class="tag">${t("Kommer snart")}</span>`}<p>${esc(m.description)}</p></div>
+          <div><strong>${esc(t(m.name))}</strong>${m.ready ? "" : ` <span class="tag">${t("Coming soon")}</span>`}<p>${esc(t(m.description))}</p></div>
           <span class="switch"><input type="checkbox" data-m="${m.id}" ${m.enabled ? "checked" : ""}><span></span></span></label>`).join("")}</div></section>
-      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Opsætningsguide")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Gå guiden igennem igen, fx hvis du er gået fra hobby til forretning.")}</p></div>
-        <a class="btn" href="#/setup">${icon("sparkles")}${t("Kør guiden igen")}</a></div></section>
-      ${demos ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Demo-printere")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Du har {n} demo-printere. Fjern dem, når du er klar til at bruge dine egne.", { n: demos })}</p></div>
-        <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Fjern demo-printere")}</button></div></section>` : ""}
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Setup guide")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Go through the guide again, e.g. if you've gone from hobby to business.")}</p></div>
+        <a class="btn" href="#/setup">${icon("sparkles")}${t("Run the guide again")}</a></div></section>
+      ${demos ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Demo printers")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("You have {n} demo printers. Remove them when you're ready to use your own.", { n: demos })}</p></div>
+        <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Remove demo printers")}</button></div></section>` : ""}
     </div>`;
+    bindLanguagePicker(main);
     const save = (values, msg) => act(async () => { await api("/api/settings", { method: "PUT", body: values }); await reloadSettings(); }, msg);
     $$("[data-p]", main).forEach((b) => b.onclick = async () => {
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
-      await save({ profile: b.dataset.p }, t("Profil gemt"));
+      await save({ profile: b.dataset.p }, t("Profile saved"));
     });
-    $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Gemt"));
-    $$("[data-m]", main).forEach((i) => i.onchange = () => save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Slået til") : t("Slået fra")));
+    $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Saved"));
+    $$("[data-m]", main).forEach((i) => i.onchange = () => save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off")));
     if ($("#nodemo", main)) $("#nodemo", main).onclick = async () => {
-      if (!(await confirmModal(t("Fjern demo-printere?"), t("Alle {n} demo-printere og deres historik slettes.", { n: demos }), t("Fjern"), true))) return;
-      if (await act(() => api("/api/demo", { method: "DELETE" }), t("Demo-printere fjernet"))) {
+      if (!(await confirmModal(t("Remove demo printers?"), t("All {n} demo printers and their history will be deleted.", { n: demos }), t("Remove"), true))) return;
+      if (await act(() => api("/api/demo", { method: "DELETE" }), t("Demo printers removed"))) {
         printersList().filter((p) => p.kind === "simulator").forEach((p) => store.printers.delete(p.id));
         go("settings");
         this.render(main);

@@ -14,6 +14,7 @@ from ..db import Database
 from ..prefs import Prefs
 from ..settings import is_enabled
 from . import filemeta, materials
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def slot_label(slot: int | None, kind: str | None) -> str:
         return "Ekstern"
     if kind == "bambu":
         return f"AMS {slot // 4 + 1}-{slot % 4 + 1}"
-    return f"Værktøj {slot + 1}"
+    return tr("Tool {n}", n=slot + 1)
 
 
 class FilamentService:
@@ -121,7 +122,7 @@ class FilamentService:
     def _row(self, sid: int) -> dict:
         r = self.db.one("SELECT * FROM filament_spools WHERE id = ?", (sid,))
         if not r:
-            raise LookupError("Rullen findes ikke")
+            raise LookupError(tr("Spool not found"))
         return r
 
     def add(self, data: dict, count: int = 1) -> list[int]:
@@ -156,12 +157,12 @@ class FilamentService:
 
     def set_state(self, sid: int, state: str):
         if state not in STATES:
-            raise ValueError("Ukendt tilstand")
+            raise ValueError(tr("Unknown state"))
         row = self._row(sid)
         now = time.time()
         f: dict = {"state": state}
         if state == "loaded" and not row["printer_id"]:
-            raise ValueError("Vælg hvilken printer rullen sidder i")
+            raise ValueError(tr("Choose which printer the spool is in"))
         if state != "loaded":
             f.update(printer_id=None, slot=None)
         if state != "drying":
@@ -188,7 +189,7 @@ class FilamentService:
     def load(self, sid: int, printer_id: int, slot: int | None):
         self._row(sid)
         if not self.db.get_printer(printer_id):
-            raise LookupError("Printeren findes ikke")
+            raise LookupError(tr("Printer not found"))
         slot = 0 if slot is None else int(slot)
         # whatever sat in that slot comes out
         for other in self.db.query("SELECT id FROM filament_spools WHERE printer_id = ? AND slot = ? AND id != ?",
@@ -209,7 +210,7 @@ class FilamentService:
     def start_drying(self, sid: int, hours: float | None = None, temp: int | None = None):
         row = self._row(sid)
         if row["state"] == "empty":
-            raise ValueError("Rullen er tom")
+            raise ValueError(tr("The spool is empty"))
         mat = materials.get(row["material"])
         hours = hours or mat.dry_hours
         now = time.time()
@@ -382,11 +383,11 @@ class FilamentService:
                     (c is None or color_distance(a["color_hex"], c) < COLOR_TOLERANCE)]
             if not fits:
                 what = " ".join(x for x in (ftype, c) if x)
-                return False, f"Printeren har ikke {what or 'det rigtige filament'} i"
+                return False, tr("The printer doesn't have {what} loaded", what=what or tr("the right filament"))
             if grams and len(colors) == 1:
                 known = [a["remaining_g"] for a in fits if a["remaining_g"] is not None]
                 if known and max(known) < grams:
-                    return False, f"For lidt filament: {round(max(known))} g tilbage, printet skal bruge {round(grams)} g"
+                    return False, tr("Not enough filament: {left} g left, the print needs {need} g", left=round(max(known)), need=round(grams))
         return True, None
 
     # ---- print jobs -------------------------------------------------
@@ -547,7 +548,7 @@ class FilamentService:
     def set_usage(self, job_id: int, items: list[dict]):
         """Replace the filament use of a print (manual correction). Spool weights are adjusted by the difference."""
         if not self.db.one("SELECT 1 FROM print_jobs WHERE id = ?", (job_id,)):
-            raise LookupError("Printet findes ikke")
+            raise LookupError(tr("Print not found"))
         for old in self.usage(job_id):
             if old["spool_id"]:
                 self.db.execute("UPDATE filament_spools SET remaining_g = remaining_g + ? WHERE id = ?",

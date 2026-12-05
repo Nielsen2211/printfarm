@@ -21,6 +21,7 @@ from typing import Any, Callable
 from .adapters import ADAPTERS, PrinterAdapter
 from .db import Database
 from .models import ACTIVE_STATUSES, AdapterError, PrinterState, Status
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -162,7 +163,7 @@ class PrinterManager:
             return None
         rt = self.printers.get(pid)
         cls = ADAPTERS.get(row["kind"])
-        state = rt.state if rt else PrinterState(status=Status.OFFLINE, error="Slået fra" if not row["enabled"] else None)
+        state = rt.state if rt else PrinterState(status=Status.OFFLINE, error=tr("Turned off") if not row["enabled"] else None)
         pending = bool(row["plate_clear_pending"])
         display = state.status.value
         if state.status == Status.FINISHED and not pending:
@@ -226,19 +227,19 @@ class PrinterManager:
     def _rt(self, pid: int) -> PrinterRuntime:
         rt = self.printers.get(pid)
         if not rt:
-            raise AdapterError("Printeren er slået fra eller findes ikke")
+            raise AdapterError(tr("The printer is turned off or doesn't exist"))
         return rt
 
     async def command(self, pid: int, action: str):
         rt = self._rt(pid)
         if action not in rt.adapter.capabilities:
-            raise AdapterError("Denne printer understøtter ikke handlingen")
+            raise AdapterError(tr("This printer doesn't support that action"))
         await getattr(rt.adapter, action)()
 
     async def clear_plate(self, pid: int):
         rt = self._rt(pid)
         if rt.state.status in ACTIVE_STATUSES:
-            raise AdapterError("Printeren er i gang med at printe")
+            raise AdapterError(tr("The printer is busy printing"))
         self._set_pending(rt, False)
         if rt.state.status == Status.FAILED:
             rt.state = replace(rt.state, error=None)
@@ -249,21 +250,21 @@ class PrinterManager:
         """Whether a new print may be started now (used by the UI and, later, the queue)."""
         rt = self.printers.get(pid)
         if not rt:
-            return False, "Printeren er slået fra"
+            return False, tr("The printer is turned off")
         st = rt.state.status
         if st in (Status.OFFLINE, Status.ERROR):
-            return False, "Printeren er ikke klar"
+            return False, tr("The printer isn't ready")
         if st in ACTIVE_STATUSES:
-            return False, "Printeren er optaget"
+            return False, tr("The printer is busy")
         if rt.row["plate_clear_pending"]:
-            return False, "Pladen skal ryddes først"
+            return False, tr("Clear the plate first")
         return True, None
 
     async def test_connection(self, kind: str, config: dict, timeout: float = 10.0) -> dict:
         """Connect once with the given settings and report what we got (used by the setup wizard)."""
         cls = ADAPTERS.get(kind)
         if not cls:
-            raise AdapterError(f"Ukendt printertype: {kind}")
+            raise AdapterError(tr("Unknown printer type: {kind}", kind=kind))
         got: asyncio.Future = asyncio.get_running_loop().create_future()
         last: list[PrinterState] = []
 
@@ -284,7 +285,7 @@ class PrinterManager:
                 return {"ok": True, "state": st.to_dict(), "info": info}
             except asyncio.TimeoutError:
                 err = next((s.error for s in reversed(last) if s.error), None)
-                return {"ok": False, "error": err or "Printeren svarede ikke"}
+                return {"ok": False, "error": err or tr("The printer didn't answer")}
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": str(e)}
         finally:
@@ -297,7 +298,7 @@ class PrinterManager:
         rt = self._rt(pid)
         ext = Path(filename).suffix.lower()
         if ext not in rt.adapter.accepts:
-            raise AdapterError(f"Printeren tager ikke {ext}-filer (kun {', '.join(rt.adapter.accepts)})")
+            raise AdapterError(tr("The printer doesn't take {ext} files (only {accepts})", ext=ext, accepts=', '.join(rt.adapter.accepts)))
         await rt.adapter.start_print(path, filename, options or {})
         # The file still exists here: handlers that want to read it (filament use, print time) must do so now.
         self.events.emit("print_sent", pid, {"path": str(path), "filename": filename, "options": options or {}})

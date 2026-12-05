@@ -72,7 +72,7 @@ def test_queue_prints_all_copies_with_plate_clearing(client):
     until(lambda: printer(client, pid)["needs"] == "clear_plate")
     it = client.get(f"/api/queue/items/{item['id']}").json()
     assert it["done"] == 1 and it["remaining"] == 1 and it["printing"] == 0
-    assert it["waiting"] == "Venter på, at en plade bliver tømt"
+    assert it["waiting"] == "Waiting for a plate to be cleared"
 
     client.post(f"/api/printers/{pid}/clear-plate")  # the queue starts the next copy by itself
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["status"] == "done")
@@ -96,7 +96,7 @@ def test_failed_copy_goes_back_and_hold_after_repeats(client):
     client.post(f"/api/printers/{pid}/clear-plate")
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["held"])
     it = client.get(f"/api/queue/items/{item['id']}").json()
-    assert it["failed"] == 2 and "Fejlede 2 gange" in it["hold_reason"]
+    assert it["failed"] == 2 and "Failed 2 times" in it["hold_reason"]
     client.post(f"/api/printers/{pid}/clear-plate")
     time.sleep(0.4)
     assert printer(client, pid)["display_status"] == "ready"  # held: nothing new started
@@ -115,7 +115,7 @@ def test_matching_order_pause_and_manual_start(client):
     assert ids == [b["id"], a["id"], c["id"]]  # high priority first
     full = client.get(f"/api/queue/items/{a['id']}").json()
     assert {x["printer"]: x["ok"] for x in full["fits"]} == {"A": False, "B": True}
-    assert full["waiting"] == "Automatisk start er på pause"
+    assert full["waiting"] == "Auto start is paused"
 
     client.post("/api/queue/order", json={"ids": [c["id"]]})
     assert [i["id"] for i in client.get("/api/queue/items").json()] == [b["id"], c["id"], a["id"]]  # priority still first
@@ -141,7 +141,7 @@ def test_printer_opt_out_and_plan(client):
     time.sleep(0.4)
     assert client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 0
     plan = client.get("/api/queue/plan").json()
-    assert plan["timeline"][0]["reason"] == "Automatisk start slået fra"
+    assert plan["timeline"][0]["reason"] == "Auto start turned off"
     client.put(f"/api/queue/printers/{pid}", json={"auto": True})
     until(lambda: client.get(f"/api/queue/items/{item['id']}").json()["printing"] == 1)
     plan = client.get("/api/queue/plan").json()
@@ -174,7 +174,7 @@ def test_unsliced_3mf_is_not_sent_to_real_printers(client):
     assert f["sliced"] is False
     item = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
     pv = client.app.state.manager.printer_view(pid)
-    assert client.app.state.queue.fits(pv, item) == (False, "Filen er ikke slicet")
+    assert client.app.state.queue.fits(pv, item) == (False, "The file isn't sliced")
 
 
 def test_file_in_queue_cannot_be_deleted(client):
@@ -242,7 +242,7 @@ def test_upcoming_next_job_per_printer(client):
     up = client.get("/api/queue/upcoming").json()
     nxt = up["printers"][str(pid)]["next"]
     assert nxt["item_id"] == item["id"] and nxt["start"] > up["now"] and nxt["name"] == item["name"]
-    assert up["printers"][str(other)] == {"next": None, "reason": "Automatisk start slået fra", "auto": False}
+    assert up["printers"][str(other)] == {"next": None, "reason": "Auto start turned off", "auto": False}
     assert [s["printer"] for s in up["starts"]] == ["S1", "S1"]
     assert up["counts"] == {"items": 1, "copies_left": 2, "held": 0, "printing": 1}
     client.patch(f"/api/queue/items/{item['id']}", json={"held": True})

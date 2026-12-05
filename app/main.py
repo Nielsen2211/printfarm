@@ -134,7 +134,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     def check_kind(kind: str):
         if kind not in ADAPTERS:
-            raise HTTPException(400, f"Ukendt printertype: {kind}")
+            raise HTTPException(400, tr("Unknown printer type: {kind}", kind=kind))
 
     # ---- printers --------------------------------------------------
     @app.get("/api/printers")
@@ -159,7 +159,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     async def update_printer(pid: int, p: PrinterIn):
         row = db.get_printer(pid)
         if not row:
-            raise HTTPException(404, "Printeren findes ikke")
+            raise HTTPException(404, tr("Printer not found"))
         check_kind(p.kind)
         config = dict(p.config)
         for k, v in config.items():
@@ -181,7 +181,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         try:
             opts = json.loads(options or "{}")
         except ValueError:
-            raise HTTPException(400, "Ugyldige indstillinger")
+            raise HTTPException(400, tr("Invalid settings"))
         name = safe_filename(file.filename or "print.gcode")
         tmpdir = Path(tempfile.mkdtemp(dir=data_dir))
         try:
@@ -203,7 +203,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             elif action in ("pause", "resume", "cancel"):
                 await manager.command(pid, action)
             else:
-                raise HTTPException(404, "Ukendt handling")
+                raise HTTPException(404, tr("Unknown action"))
         except AdapterError as e:
             fail(e)
         manager._dirty.add(pid)
@@ -218,9 +218,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         """Add simulated printers so everything can be tried without hardware."""
         import random
         states = ["printing"] * 5 + ["finished", "idle", "paused", "failed"]
-        jobs = ["Plantepind", "Kabelholder", "Krog 4-pak", "Vægbeslag", "Telefonholder", "Lampeskærm", "Benchy"]
+        jobs = [tr(j) for j in ("Plant stake", "Cable holder", "Hook 4-pack", "Wall bracket", "Phone stand", "Lamp shade")] + ["Benchy"]
         models = ["P1S", "X1C", "A1", "H2S"]
-        places = ["Værksted", "Garage", "Kælder", "Kontor"]
+        places = [tr(p) for p in ("Workshop", "Garage", "Basement", "Office")]
         seen: dict[str, int] = {}
         for i in range(d.count):
             model = models[(i * len(models)) // d.count] if d.count > 3 else models[i % len(models)]
@@ -229,7 +229,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             initial = random.choice(states) if d.count > 2 else ["printing", "finished"][i % 2]
             cfg = {"speed": 60, "initial": initial, "job_name": random.choice(jobs),
                    "duration_s": random.randint(1, 6) * 3600}
-            pid = db.add_printer(f"{model} nr. {seen[model]}" if d.count > 1 else model,
+            pid = db.add_printer(tr("{model} no. {n}", model=model, n=seen[model]) if d.count > 1 else model,
                                  "simulator", place, i, model, cfg)
             if initial in ("finished", "failed"):
                 db.update_printer(pid, plate_clear_pending=1)
@@ -282,7 +282,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     async def identify_printer(body: HostIn):
         found = await discovery_mod.identify(body.host)
         if not found:
-            raise HTTPException(404, "Vi fandt ingen printer på den adresse. Tjek at den er tændt og på samme netværk.")
+            raise HTTPException(404, tr("We found no printer at that address. Check that it's on and on the same network."))
         return mark_known([found])[0]
 
     @app.post("/api/octoprint/authorize")
@@ -296,7 +296,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     def octoprint_authorize_status(sid: str):
         st = octo_auth.status(sid)
         if not st:
-            raise HTTPException(404, "Ukendt godkendelse")
+            raise HTTPException(404, tr("Unknown approval"))
         return st
 
     # ---- settings, modules and the setup wizard --------------------
@@ -319,7 +319,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.post("/api/setup")
     def setup(body: SetupIn):
         if body.profile not in PROFILES:
-            raise HTTPException(400, "Ukendt profil")
+            raise HTTPException(400, tr("Unknown profile"))
         settings.update({"profile": body.profile, "farm_name": body.farm_name.strip(),
                          "printer_count": body.printer_count, "setup.done": body.done})
         settings.update({f"modules.{k}": bool(v) for k, v in body.modules.items()})

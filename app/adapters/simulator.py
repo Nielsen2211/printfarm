@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
+from ..i18n import tr
 
 TICK_S = 1.0
 
@@ -31,7 +32,7 @@ class SimulatorAdapter(PrinterAdapter):
             self.state.status = Status(initial)
             self.state.job_name = config.get("job_name", "Demo-print")
             if initial == "error":
-                self.state.error = "Filament mangler"
+                self.state.error = tr("Filament missing")
 
     def _begin(self, name: str, duration_s: int, done: float = 0.0):
         self._job = {"name": name, "duration": duration_s, "elapsed": duration_s * done, "total_layers": 200}
@@ -67,7 +68,7 @@ class SimulatorAdapter(PrinterAdapter):
                 s.nozzle_temp = round(220 + random.uniform(-0.8, 0.8), 1)
                 s.bed_temp = round(60 + random.uniform(-0.3, 0.3), 1)
                 if self.fail_rate and random.random() < self.fail_rate * TICK_S * self.speed / 3600:
-                    s.status, s.error, s.remaining_s = Status.FAILED, "Simuleret fejl: print løsnet fra pladen", None
+                    s.status, s.error, s.remaining_s = Status.FAILED, tr("Simulated failure: print came loose from the plate"), None
                     self._cool()
                 elif self._job["elapsed"] >= self._job["duration"]:
                     s.status, s.remaining_s, s.progress = Status.FINISHED, None, 100.0
@@ -85,28 +86,28 @@ class SimulatorAdapter(PrinterAdapter):
 
     async def pause(self):
         if self.state.status != Status.PRINTING:
-            raise AdapterError("Printeren printer ikke")
+            raise AdapterError(tr("The printer isn't printing"))
         self.state.status = Status.PAUSED
         self.emit(PrinterState(**{**self.state.__dict__}))
 
     async def resume(self):
         if self.state.status != Status.PAUSED:
-            raise AdapterError("Printeren er ikke sat på pause")
+            raise AdapterError(tr("The printer isn't paused"))
         self.state.status = Status.PRINTING
         self.emit(PrinterState(**{**self.state.__dict__}))
 
     async def cancel(self):
         if self.state.status not in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
-            raise AdapterError("Der er intet print at stoppe")
+            raise AdapterError(tr("There's no print to stop"))
         self._job = None
         self.state.status, self.state.remaining_s = Status.FAILED, None
-        self.state.error = "Stoppet af bruger"
+        self.state.error = tr("Stopped by user")
         self._cool()
         self.emit(PrinterState(**{**self.state.__dict__}))
 
     async def start_print(self, path: Path, filename: str, options: dict):
         if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
-            raise AdapterError("Printeren er optaget")
+            raise AdapterError(tr("The printer is busy"))
         duration = int(options.get("duration_s") or random.randint(45, 300) * 60)
         self._begin(Path(filename).stem, duration)
         self.emit(PrinterState(**{**self.state.__dict__}))

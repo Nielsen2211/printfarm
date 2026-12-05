@@ -1,6 +1,6 @@
 // Shared UI helpers for every page. Import what you need:
 //   import { api, esc, icon, toast, confirmModal, act, fmtDur, fmtClock, emptyState, pageHead } from "../ui.js";
-import { lang, t } from "./i18n.js";
+import { lang, t, LOCALE } from "./i18n.js";
 
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -88,7 +88,7 @@ export function confirmModal(title, text, okLabel, danger = false) {
     const m = $("#modal");
     m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
       <h2 id="mt">${esc(title)}</h2><p>${esc(text)}</p>
-      <div class="btn-row end"><button class="btn ghost" data-r="0">${t("Annuller")}</button>
+      <div class="btn-row end"><button class="btn ghost" data-r="0">${t("Cancel")}</button>
       <button class="btn ${danger ? "danger" : "primary"}" data-r="1">${esc(okLabel)}</button></div></div>`;
     m.hidden = false;
     const done = (v) => { m.hidden = true; m.innerHTML = ""; document.removeEventListener("keydown", key); resolve(v); };
@@ -105,20 +105,20 @@ export function fmtDur(s) {
   if (s == null) return "";
   s = Math.max(0, Math.round(s));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}t`;
-  if (h) return `${h}t ${String(m).padStart(2, "0")}m`;
-  return m ? `${m} min` : `${s} sek`;
+  if (h >= 24) return `${Math.floor(h / 24)}${t("d")} ${h % 24}${t("h")}`;
+  if (h) return `${h}${t("h")} ${String(m).padStart(2, "0")}m`;
+  return m ? `${m} min` : `${s} ${t("sec")}`;
 }
-export const fmtClock = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+export const fmtClock = (d) => d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
 export const fmtTemp = (a, b) => a == null ? "–" : `${Math.round(a)}°` + (b ? `<small> / ${Math.round(b)}°</small>` : "");
-/** "kl. 14:30", "i morgen kl. 07:10" or "fre. kl. 09:00" */
+/** "at 14:30", "tomorrow at 07:10" or "Fri at 09:00" (Danish: "kl. 14:30", "i morgen kl. 07:10", "fre. kl. 09:00") */
 export function fmtWhen(secondsFromNow) {
   const d = new Date(Date.now() + secondsFromNow * 1000), now = new Date();
   const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 864e5);
-  const time = `${t("kl.")} ${fmtClock(d)}`;
+  const time = `${t("at")} ${fmtClock(d)}`;
   if (days === 0) return time;
-  if (days === 1) return `${t("i morgen")} ${time}`;
-  return `${d.toLocaleDateString("da-DK", { weekday: "short" })} ${time}`;
+  if (days === 1) return `${t("tomorrow")} ${time}`;
+  return `${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${time}`;
 }
 
 // ---------------------------------------------------------------- building blocks
