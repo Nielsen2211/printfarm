@@ -3,6 +3,7 @@ import "./dashboard.js";
 import "./printers.js";
 import "./history.js";
 import "./settings.js";
+import "./business.js";
 import "../setup.js";
 import "./queue.js";
 import "./library.js";

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .adapters import ADAPTERS
+from .business.routes import register as register_business
 from .db import Database
 from .discovery import discover
 from .settings import PROFILES, Settings
@@ -77,6 +78,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.state.db = db
     app.state.manager = manager
     app.state.settings = settings
+    register_business(app, db, manager)
     app.include_router(create_queue_router(app, data_dir))
 
     def fail(e: Exception, code=409):

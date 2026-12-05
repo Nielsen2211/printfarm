@@ -23,6 +23,16 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Virker med**: Bambu Lab (LAN), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
+### Forretning (valgfrit)
+
+Sælger du dine print, kan du slå **Forretning** til under Indstillinger → Funktioner (eller vælge profilen Lille forretning / Print farm i opsætningsguiden). For en hobbybruger er det slået fra, så appen forbliver enkel.
+
+- **Produkter** med stk. pr. plade, printtid, filament, pris, kostpris og dækningsbidrag.
+- **Produktionsserier** (fx 470 / 500 stk.) med forventet færdigtid og deadline. De tæller selv op, når et print med produktets filnavn bliver færdigt, eller når printkøen melder en plade færdig.
+- **Lager** af færdige varer: på lager, reserveret til ordrer, på vej og minimum.
+- **Ordrer** fra fx Etsy eller webshop. PrintFarm viser, om varerne er på lager, og kan starte produktion af det der mangler.
+- **Pakning og forsendelse**: kasseberegning (hvilke og hvor mange kasser), pakkesedler og adresselabels (100 × 150 mm) med stregkode, og track & trace.
+
 Næste trin er printkø med automatisk fordeling, filamentlager og business-funktioner (produkter, ordrer, lager og forsendelse). Se [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Installation
