@@ -148,4 +148,6 @@ addTranslations("da", {
   "Hours before PrintFarm": "Timer før PrintFarm",
   "{name}: {n} maintenance tasks": "{name}: {n} vedligeholdsopgaver",
   "Show": "Vis",
+  "Maintenance due": "Tid til vedligehold",
+  "When a printer needs cleaning, oil or a check.": "Når en printer skal renses, smøres eller tjekkes.",
 });

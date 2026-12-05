@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..models import AdapterError, PrinterState, Status
 from .polling import PollingAdapter
+from ..i18n import tr
 
 
 def parse(job: dict, printer: dict | None) -> PrinterState:
@@ -58,7 +59,7 @@ class OctoPrintAdapter(PollingAdapter):
                 printer = r.json()
         st = parse(job, printer)
         if st.status == Status.OFFLINE:
-            st.error = "OctoPrint kører, men printeren er ikke forbundet"
+            st.error = tr("OctoPrint is running, but the printer isn't connected")
         return st
 
     async def pause(self):
@@ -108,20 +109,20 @@ class OctoPrintAuthorizer:
         from .polling import base_url
         url = base_url(host)
         if not url:
-            raise AdapterError("Mangler adresse")
+            raise AdapterError(tr("Missing address"))
         client = httpx.AsyncClient(base_url=url, timeout=5.0, trust_env=False)
         try:
             probe = await client.get("/plugin/appkeys/probe")
         except httpx.HTTPError as e:
             await client.aclose()
-            raise AdapterError(f"Kunne ikke nå OctoPrint på {host}") from e
+            raise AdapterError(tr("Couldn't reach OctoPrint at {host}", host=host)) from e
         if probe.status_code != 204:
             await client.aclose()
-            raise AdapterError("Denne OctoPrint understøtter ikke godkendelse med et klik. Brug en API-nøgle i stedet.")
+            raise AdapterError(tr("This OctoPrint doesn't support one-click approval. Use an API key instead."))
         r = await client.post("/plugin/appkeys/request", json={"app": "PrintFarm"})
         if r.status_code not in (200, 201):
             await client.aclose()
-            raise AdapterError(f"OctoPrint afviste forespørgslen ({r.status_code})")
+            raise AdapterError(tr("OctoPrint refused the request ({code})", code=r.status_code))
         body = r.json() if r.content else {}
         poll = r.headers.get("location") or f"/plugin/appkeys/request/{body.get('app_token')}"
         sid = uuid.uuid4().hex[:12]

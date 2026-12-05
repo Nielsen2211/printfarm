@@ -7,6 +7,9 @@ import { LOCALE, t } from "../i18n.js";
 import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast } from "../ui.js";
 import { onMessage, store, subscribe } from "../store.js";
 import { closeModal, openModal, statTile } from "../modal.js";
+import { EVENT_LABEL } from "./notify.js";
+
+EVENT_LABEL.maintenance_due = [t("Maintenance due"), t("When a printer needs cleaning, oil or a check.")];
 
 let ov = null;            // last /api/maintenance/overview
 let loading = null;

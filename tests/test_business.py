@@ -199,7 +199,7 @@ def test_queue_missing_gives_clear_error(client):
     run = client.post("/api/business/runs", json={"product_id": p["id"], "target": 5}).json()
     r = client.post(f"/api/business/runs/{run['id']}/queue", json={})
     # the queue is installed, but file 7 is not in the library
-    assert r.status_code == 409 and "biblioteket" in r.json()["detail"]
+    assert r.status_code == 409 and "library" in r.json()["detail"]
 
 
 def test_events_ignored_when_disabled(client):

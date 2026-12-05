@@ -13,6 +13,7 @@ import httpx
 
 from ..models import AdapterError, PrinterState, Status
 from .polling import PollingAdapter
+from ..i18n import tr
 
 STATES = {
     "IDLE": Status.IDLE,
@@ -38,9 +39,9 @@ def parse_status(status: dict, job: dict | None = None) -> PrinterState:
         name = Path(f.get("display_name") or f.get("name") or "").stem or None
     error = None
     if str(pr.get("state", "")).upper() == "ATTENTION":
-        error = "Printeren venter på dig (se printerens skærm)"
+        error = tr("The printer is waiting for you (see the printer's screen)")
     elif st == Status.ERROR:
-        error = "Printeren melder en fejl (se printerens skærm)"
+        error = tr("The printer reports an error (see the printer's screen)")
     return PrinterState(
         status=st,
         progress=js.get("progress") if js else None,
@@ -82,7 +83,7 @@ class PrusaLinkAdapter(PollingAdapter):
     def _job_id(self):
         jid = self.state.extra.get("job_id")
         if jid is None:
-            raise AdapterError("Der er intet print i gang")
+            raise AdapterError(tr("No print is running"))
         return jid
 
     async def pause(self):

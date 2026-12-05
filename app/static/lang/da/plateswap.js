@@ -61,4 +61,7 @@ addTranslations("da", {
   "Klipper macro": "Klipper-makro",
   "Other plate changer": "Anden pladeskifter",
   "Any printer": "Alle printere",
+  "Plate changer is empty": "Pladeskifteren er tom",
+  "When a plate changer has used all its plates and the printer waits.": "Når en pladeskifter har brugt alle sine plader, og printeren venter.",
+  "When the plate changer did not run. Also sent in quiet hours.": "Når pladeskifteren ikke kørte. Sendes også i stille timer.",
 });

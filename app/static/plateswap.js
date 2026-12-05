@@ -6,6 +6,10 @@ import { $, $$, act, api, confirmModal, esc, icon } from "./ui.js";
 import { store, subscribe } from "./store.js";
 import { registerDashboardSection, registerPrinterCardNote, registerPrinterSection } from "./extensions.js";
 import { closeModal, openModal } from "./modal.js";
+import { EVENT_LABEL } from "./pages/notify.js";
+
+EVENT_LABEL.plates_empty = [t("Plate changer is empty"), t("When a plate changer has used all its plates and the printer waits.")];
+EVENT_LABEL.plate_swap_failed = [t("Plate swap failed"), t("When the plate changer did not run. Also sent in quiet hours.")];
 
 const ABOUT = {
   swapmod: t("Swaps the build plate from a stack. The swap code goes in the slicer's end G-code."),

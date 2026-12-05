@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..models import AdapterError
 from .library import Library
 from .service import PRIORITIES, QueueService
+from ..i18n import tr
 
 
 class ItemIn(BaseModel):
@@ -79,7 +80,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     r = APIRouter(lifespan=lifespan)
 
-    def nf(what="Findes ikke"):
+    def nf(what=tr("Not found")):
         raise HTTPException(404, what)
 
     # ---------------------------------------------------------------- library
@@ -110,13 +111,13 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     @r.get("/api/library/files/{fid}")
     def get_file(fid: int):
-        f = library.get(fid) or nf("Filen findes ikke")
+        f = library.get(fid) or nf(tr("File not found"))
         f["queued"] = [i for i in queue.items("active") if i["file_id"] == fid]
         return f
 
     @r.patch("/api/library/files/{fid}")
     def patch_file(fid: int, p: FilePatch):
-        library.get(fid) or nf("Filen findes ikke")
+        library.get(fid) or nf(tr("File not found"))
         library.update(fid, name=p.name.strip() if p.name else None, folder=p.folder.strip() if p.folder is not None else None,
                        notes=p.notes)
         queue.changed()
@@ -124,12 +125,12 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     @r.delete("/api/library/files/{fid}", status_code=204)
     def delete_file(fid: int, force: bool = False):
-        library.get(fid) or nf("Filen findes ikke")
+        library.get(fid) or nf(tr("File not found"))
         busy = [i for i in queue.items("active") if i["file_id"] == fid]
         if any(i["printing"] for i in busy):
-            raise HTTPException(409, "Filen er ved at blive printet lige nu")
+            raise HTTPException(409, tr("The file is being printed right now"))
         if busy and not force:
-            raise HTTPException(409, "Filen ligger i køen. Fjern den fra køen først.")
+            raise HTTPException(409, tr("The file is in the queue. Remove it from the queue first."))
         library.delete(fid)
         queue.changed()
 
@@ -139,12 +140,12 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         if plate and not p.exists():
             p = library.thumb_path(fid)
         if not p.exists():
-            nf("Intet billede")
+            nf(tr("No picture"))
         return FileResponse(p, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
     @r.get("/api/library/files/{fid}/download")
     def download(fid: int):
-        f = library.get(fid) or nf("Filen findes ikke")
+        f = library.get(fid) or nf(tr("File not found"))
         return FileResponse(library.path(f), filename=f["filename"])
 
     # ---------------------------------------------------------------- queue
@@ -158,7 +159,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     @r.post("/api/queue/items", status_code=201)
     def add_item(i: ItemIn):
-        f = library.get(i.file_id) or nf("Filen findes ikke i biblioteket")
+        f = library.get(i.file_id) or nf(tr("The file isn't in the library"))
         plates = [p["index"] for p in f["plates"]] if i.plate == 0 and f["plates"] else [i.plate or 1]
         try:
             ids = [queue.add_item(i.file_id, i.copies, i.priority, i.tag, i.printer_id, i.group, i.note, plate,
@@ -178,7 +179,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     @r.patch("/api/queue/items/{iid}")
     def patch_item(iid: int, p: ItemPatch):
         if p.priority is not None and p.priority not in PRIORITIES:
-            raise HTTPException(400, "Ukendt prioritet")
+            raise HTTPException(400, tr("Unknown priority"))
         try:
             queue.update_item(iid, **p.model_dump(exclude_unset=True))
         except KeyError:
@@ -237,7 +238,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     @r.put("/api/queue/printers/{pid}")
     def printer_pref(pid: int, p: PrinterPrefIn):
-        db.get_printer(pid) or nf("Printeren findes ikke")
+        db.get_printer(pid) or nf(tr("Printer not found"))
         queue.set_printer_auto(pid, p.auto)
         return queue.settings()
 

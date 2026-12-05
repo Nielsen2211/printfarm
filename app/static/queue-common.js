@@ -1,16 +1,17 @@
 // Helpers shared by the queue, library and plan pages (pages/queue.js, pages/library.js, pages/plan.js).
-import { t } from "./i18n.js";
+import "./lang/da/queue.js";
+import { t, LOCALE } from "./i18n.js";
 import { $, esc, fmtDur, fmtWhen, icon } from "./ui.js";
 import { onMessage, subscribe } from "./store.js";
 
-export const PRIORITY = { 2: t("Haster"), 1: t("Høj"), 0: t("Normal"), "-1": t("Lav") };
-export const DAYS = [t("Ma"), t("Ti"), t("On"), t("To"), t("Fr"), t("Lø"), t("Sø")];
+export const PRIORITY = { 2: t("Urgent"), 1: t("High"), 0: t("Normal"), "-1": t("Low") };
+export const DAYS = [t("Mo"), t("Tu"), t("We"), t("Th"), t("Fr"), t("Sa"), t("Su")];
 
-/** Unix seconds -> "kl. 14:30", "i morgen kl. 07:10", "fre. kl. 09:00" (same style as the rest of the app). */
+/** Unix seconds -> "at 14:30", "tomorrow at 07:10", "Fri at 09:00" (same style as the rest of the app). */
 export const fmtAt = (ts) => ts == null ? "" : fmtWhen(ts - Date.now() / 1000);
 export const isNow = (ts) => ts <= Date.now() / 1000 + 60;
 
-export const fmtGrams = (g) => g == null ? "" : g >= 1000 ? `${(g / 1000).toFixed(2).replace(".", ",")} kg` : `${Math.round(g)} g`;
+export const fmtGrams = (g) => g == null ? "" : g >= 1000 ? `${(g / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg` : `${Math.round(g)} g`;
 
 export function swatches(colors) {
   if (!colors || !colors.length) return "";
@@ -36,7 +37,7 @@ export function facts(f) {
 export function openModal(html, { wide = false, onClose } = {}) {
   const m = $("#modal");
   m.innerHTML = `<div class="modal q-modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true">
-    <button class="btn ghost icon-only q-close" aria-label="${t("Luk")}">${icon("x")}</button>${html}</div>`;
+    <button class="btn ghost icon-only q-close" aria-label="${t("Close")}">${icon("x")}</button>${html}</div>`;
   m.hidden = false;
   const el = m.firstElementChild;
   let closed = false;
@@ -54,9 +55,9 @@ export function openModal(html, { wide = false, onClose } = {}) {
 }
 
 export const counter = (id, value = 1, min = 1, max = 10000) => `<span class="counter" data-counter>
-  <button type="button" data-d="-1" aria-label="${t("Færre")}">−</button>
+  <button type="button" data-d="-1" aria-label="${t("Fewer")}">−</button>
   <input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${value}">
-  <button type="button" data-d="1" aria-label="${t("Flere")}">+</button></span>`;
+  <button type="button" data-d="1" aria-label="${t("More")}">+</button></span>`;
 export function wireCounters(root) {
   root.querySelectorAll("[data-counter]").forEach((s) => {
     const input = s.querySelector("input");
@@ -86,7 +87,7 @@ export function live(load, { printersEvery = 3000 } = {}) {
   return () => { offQ(); offP(); clearTimeout(qt); clearTimeout(pt); };
 }
 
-/** "Din dag" form: when is someone there to clear plates. Shared by the plan page and the setup wizard.
+/** "Your day" form: when is someone there to clear plates. Shared by the plan page and the setup wizard.
  *  state = {mode, awake_from, awake_to, rounds:[{time, days}]} is edited in place. */
 export function dayForm(el, state, { rounds = true } = {}) {
   const sync = () => {
@@ -97,17 +98,17 @@ export function dayForm(el, state, { rounds = true } = {}) {
     const choice = (mode, ic, title, text) => `<button type="button" class="choice" data-mode="${mode}" aria-pressed="${state.mode === mode}">
       <span class="check">${icon("check")}</span><span class="choice-icon">${icon(ic)}</span><strong>${title}</strong><p>${text}</p></button>`;
     el.innerHTML = `<div class="choices q-day-choices">
-        ${choice("continuous", "home", t("Jeg er der det meste af dagen"), t("Pladen tømmes, når et print bliver færdigt, bare ikke om natten."))}
-        ${rounds || state.mode === "rounds" ? choice("rounds", "clock", t("Jeg kommer forbi på faste tider"), t("Fx før arbejde, i frokostpausen og om aftenen. Godt til en print-farm.")) : ""}
+        ${choice("continuous", "home", t("I'm around most of the day"), t("The plate is cleared when a print finishes, just not at night."))}
+        ${rounds || state.mode === "rounds" ? choice("rounds", "clock", t("I come by at set times"), t("E.g. before work, at lunch and in the evening. Good for a print farm.")) : ""}
       </div>
       ${state.mode === "continuous" ? `<div class="two q-times">
-        <div class="field"><label for="d-from">${t("Jeg står op")}</label><input type="time" id="d-from" value="${esc(state.awake_from)}"></div>
-        <div class="field"><label for="d-to">${t("Jeg går i seng")}</label><input type="time" id="d-to" value="${esc(state.awake_to)}"></div></div>`
+        <div class="field"><label for="d-from">${t("I get up")}</label><input type="time" id="d-from" value="${esc(state.awake_from)}"></div>
+        <div class="field"><label for="d-to">${t("I go to bed")}</label><input type="time" id="d-to" value="${esc(state.awake_to)}"></div></div>`
       : `<div class="q-rounds">${state.rounds.map((r, i) => `<div class="q-round-row" data-i="${i}">
-          <input type="time" value="${esc(r.time)}" aria-label="${t("Tidspunkt")}">
+          <input type="time" value="${esc(r.time)}" aria-label="${t("Time of day")}">
           <span class="q-days">${DAYS.map((d, k) => `<button type="button" data-k="${k}" aria-pressed="${r.days.includes(k)}">${d}</button>`).join("")}</span>
-          <button type="button" class="btn ghost icon-only sm" data-rm aria-label="${t("Fjern tidspunkt")}">${icon("trash")}</button></div>`).join("")}
-        <button type="button" class="btn sm ghost" id="d-add">${icon("plus")}${t("Tilføj tidspunkt")}</button></div>`}`;
+          <button type="button" class="btn ghost icon-only sm" data-rm aria-label="${t("Remove time")}">${icon("trash")}</button></div>`).join("")}
+        <button type="button" class="btn sm ghost" id="d-add">${icon("plus")}${t("Add time")}</button></div>`}`;
     el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { sync(); state.mode = b.dataset.mode; draw(); });
     el.querySelectorAll(".q-round-row").forEach((row) => {
       const r = state.rounds[+row.dataset.i];
