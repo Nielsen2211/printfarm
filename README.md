@@ -25,6 +25,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
 - **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
 - **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
+- **Backup og opdatering med ét klik**: automatisk backup hver nat, gendannelse og opdatering fra appen. Se [Backup og opdatering](#backup-og-opdatering).
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
 ### Forretning (valgfrit)
@@ -43,6 +44,30 @@ Næste trin er printkø med automatisk fordeling, filamentlager og business-funk
 
 Du skal bruge en computer, der står tændt på samme netværk som printerne. En Raspberry Pi 4/5, en gammel bærbar eller en Mac mini er fint.
 
+### Raspberry Pi eller Linux (anbefalet)
+
+```bash
+git clone https://github.com/Nielsen2211/printfarm.git
+cd printfarm
+./install.sh
+```
+
+Scriptet installerer det hele, starter PrintFarm automatisk når computeren tænder, og skriver adressen, du skal åbne, fx `http://192.168.1.20:8080`. Ligger koden i et privat repo, beder det én gang om dit GitHub-login (brugernavn og et token som adgangskode), så opdateringer fra appen virker bagefter. Valg: `./install.sh --port 8081` eller `--no-service`.
+
+Det kræver Python 3.11 eller nyere (Raspberry Pi OS Bookworm eller nyere har det).
+
+### Docker
+
+```bash
+git clone https://github.com/Nielsen2211/printfarm.git
+cd printfarm
+docker compose up -d
+```
+
+Dine data ligger i mappen `data/` ved siden af. Opdater med `./update.sh`.
+
+### Windows, Mac eller manuelt
+
 ```bash
 git clone https://github.com/Nielsen2211/printfarm.git
 cd printfarm
@@ -54,29 +79,16 @@ python run.py
 
 Åbn derefter `http://<computerens-ip>:8080` i en browser på en hvilken som helst enhed på netværket. På samme computer er det `http://localhost:8080`.
 
-Der kræves Python 3.11 eller nyere. Data gemmes i mappen `data/` (en SQLite-database), så tag backup af den.
+## Backup og opdatering
 
-### Start automatisk på en Raspberry Pi (systemd)
+Under **Backup og opdatering** i menuen:
 
-```ini
-# /etc/systemd/system/printfarm.service
-[Unit]
-Description=PrintFarm
-After=network-online.target
+- **Automatisk backup hver nat** (kl. 03:30 som standard). De nyeste 14 gemmes. Du kan også få en kopi lagt på en USB-nøgle eller et netværksdrev, så et ødelagt SD-kort ikke tager backupperne med sig.
+- **Tag backup nu** og **hent** den som én zip-fil. Den indeholder alt: printere, kø, bibliotek med printfiler, filament, historik, beskeder og forretningsdata.
+- **Gendan** en backup fra listen eller fra en fil. Det du har nu, gemmes først som en backup, så du altid kan fortryde. Sådan flytter du også PrintFarm til en ny computer.
+- **Opdater med ét klik**: appen viser, når der er en ny version, og hvad der er nyt. Når du trykker **Opdater nu**, tager den en backup, henter den nye version, tjekker at den kan starte og genstarter. Kan den nye version ikke starte, bliver den på den gamle. Virker noget ikke bagefter, kan du trykke **Gå tilbage**. Printerne printer videre imens.
 
-[Service]
-User=pi
-WorkingDirectory=/home/pi/printfarm
-ExecStart=/home/pi/printfarm/.venv/bin/python run.py
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl enable --now printfarm
-```
+Backupperne ligger i `data/backups/`.
 
 ## Tilføj dine printere
 
