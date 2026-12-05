@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import shutil
@@ -23,6 +24,8 @@ from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
 from .discovery import NEEDS, DiscoveryCache
+from .adapters.bambu_errors import OfficialCatalog, set_catalog
+from .adapters.bambu_errors import explain as explain_bambu
 from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
@@ -77,6 +80,8 @@ def safe_filename(name: str) -> str:
     return name[:120]
 
 
+log = logging.getLogger(__name__)
+
 class LanguageMiddleware:
     """Use the browser's language (X-Lang header, or ?lang= for links) for texts made in this request."""
 
@@ -106,6 +111,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     settings = Settings(db)
 
     discovery = DiscoveryCache()
+    bambu_catalog = OfficialCatalog(data_dir / "bambu_codes_en.json")
+    set_catalog(bambu_catalog)
     octo_auth = OctoPrintAuthorizer()
 
     @asynccontextmanager
@@ -120,6 +127,16 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 except Exception:  # noqa: BLE001 - discovery is best effort
                     pass
             bg = asyncio.create_task(first_scan())
+
+            async def fetch_bambu_texts():
+                # Bambu's own sentence per error code, as an extra line under ours. Weekly, only with Bambu printers.
+                await asyncio.sleep(20)
+                if bambu_catalog.stale() and any(r["kind"] == "bambu" for r in db.list_printers()):
+                    try:
+                        await bambu_catalog.refresh()
+                    except Exception as e:  # noqa: BLE001 - optional, offline is fine
+                        log.info("could not fetch Bambu's error texts: %s", e)
+            asyncio.create_task(fetch_bambu_texts())
         yield
         if bg:
             bg.cancel()
@@ -307,6 +324,15 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not st:
             raise HTTPException(404, tr("Unknown approval"))
         return st
+
+    # ---- Bambu error codes ------------------------------------------
+    @app.get("/api/bambu/explain/{code}")
+    def bambu_explain(code: str, model: str | None = None):
+        """Plain explanation of a Bambu HMS or error code, e.g. 0700_2000_0002_0001 or 0300_400C."""
+        try:
+            return explain_bambu(code, model)
+        except ValueError:
+            raise HTTPException(400, tr("That doesn't look like a Bambu error code. It looks like 0700_2000_0002_0001 or 0300_400C."))
 
     # ---- settings, modules and the setup wizard --------------------
     @app.get("/api/settings")

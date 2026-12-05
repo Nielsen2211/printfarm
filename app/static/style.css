@@ -417,3 +417,21 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* ---- "new printer found" banner ---- */
 .discovered { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(90deg, var(--accent-soft), var(--panel) 60%); }
 @media (max-width: 560px) { .discovered .btn-row { width: 100%; justify-content: flex-end; } }
+
+/* ---- explained printer codes (Bambu HMS / print errors) ---- */
+.pf-alerts { display: grid; gap: .5rem; }
+.pf-alert { border: 1px solid var(--line); border-left: 4px solid var(--failed); border-radius: var(--r-sm); background: var(--panel); padding: .55rem .8rem; }
+.pf-alert.sev-warning { border-left-color: var(--paused); }
+.pf-alert.sev-info, .pf-alert.harmless { border-left-color: var(--line-2); }
+.pf-alert summary { display: flex; align-items: center; gap: .55rem; cursor: pointer; list-style: none; }
+.pf-alert summary::-webkit-details-marker { display: none; }
+.pf-alert summary .i { color: var(--failed); flex: none; }
+.pf-alert.sev-warning summary .i { color: var(--paused); }
+.pf-alert.harmless summary .i, .pf-alert.sev-info summary .i { color: var(--ink-3); }
+.pf-alert summary span { display: flex; flex-direction: column; }
+.pf-alert summary small { color: var(--ink-3); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.pf-alert p { margin: .55rem 0 .2rem; }
+.pf-alert .pf-alert-h { font-weight: 600; margin-top: .7rem; }
+.pf-alert ol { margin: .2rem 0 .5rem 1.2rem; padding: 0; }
+.pf-alert li { margin: .15rem 0; }
+.pf-alert a.hint { display: inline-block; margin-top: .2rem; }
