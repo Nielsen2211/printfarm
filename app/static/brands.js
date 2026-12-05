@@ -87,3 +87,11 @@ export const FOUND_HELP = {
   creality: () => t("Creality printers need no code."),
   anycubic: () => t("Anycubic printers need no code, only <b>LAN Mode</b> switched on (Settings → Network)."),
 };
+
+/** A warning shown on a found printer that cannot be added as it is (html, or "" when all is well). */
+export function foundNote(f) {
+  if (f.kind === "anycubic" && f.lan_mode === false) {
+    return t("<b>LAN Mode is off.</b> On the printer: <b>Settings → Network → LAN Mode</b>. Then press the button again.");
+  }
+  return "";
+}

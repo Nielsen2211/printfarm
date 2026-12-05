@@ -25,7 +25,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
 - **Live kamera**: se printeren arbejde i printervinduet, på oversigten og på siden Kameraer, også på telefonen og i fuld skærm. Bambu Labs indbyggede kamera, webcams fra Klipper og OctoPrint findes automatisk, og du kan tilføje ethvert MJPEG-, stillbillede- eller RTSP-kamera med dets adresse.
 - **Beskeder på telefonen** når et print er færdigt eller fejler, via ntfy (gratis), Telegram, Pushover, Discord eller webhook, med stille timer om natten.
-- **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
+- **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Elegoo (Centauri Carbon 1 og 2), Creality (K1, K2, Hi, Ender-3 V3 med Creality-firmware), Anycubic (Kobra 3, Kobra S1 i LAN-tilstand), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
 ### Forretning (valgfrit)
@@ -87,7 +87,10 @@ Guiden hjælper dig første gang. Senere: **Printere → Tilføj printer**. Appe
 |---|---|
 | **Bambu Lab** (X1, P1, A1, H2 …) | Skriv printerens **Access Code** (8 tegn). Slå **LAN Only Mode** og **Developer Mode** til på printeren under Indstillinger → Netværk; nyere firmware tillader ellers ikke styring fra andre programmer. IP og serienummer finder appen selv. |
 | **Prusa** (MK4/MK4S, CORE One, XL, MINI med PrusaLink) | Skriv PrusaLink-adgangskoden fra printerens skærm (Indstillinger → Netværk → PrusaLink). |
-| **Klipper** (Voron, Creality K1/K2 med Klipper, Sovol …) | Tryk **Tilføj**. Intet at skrive. Flere på én gang: **Tilføj alle uden kode**. |
+| **Elegoo** (Centauri Carbon, Centauri Carbon 2) | Tryk **Tilføj**. Intet at skrive. Har du sat en adgangskode på en Centauri Carbon 2, skriver du den. Neptune 4 og OrangeStorm Giga kører Klipper. |
+| **Creality** (K1, K1C, K1 Max, K2 Plus, Hi, Ender-3 V3 …) | Tryk **Tilføj**. Virker med Crealitys egen firmware, uden root. |
+| **Anycubic** (Kobra 3, Kobra S1, Kobra 3 Max …) | Slå **LAN-tilstand** til på printeren (Indstillinger → Netværk → LAN Mode), og tryk **Tilføj**. Kobra 2 og ældre: brug OctoPrint eller Klipper (Rinkhals). |
+| **Klipper** (Voron, Sovol, rootet Creality …) | Tryk **Tilføj**. Intet at skrive. Flere på én gang: **Tilføj alle uden kode**. |
 | **OctoPrint** (Ender og andre Marlin-printere via USB) | Tryk **Godkend i OctoPrint** og tryk *Allow* i OctoPrint-vinduet. Ingen nøgle at kopiere. |
 
 Finder appen ikke printeren, kan du skrive dens IP-adresse, så finder appen selv ud af hvilken type det er. Ellers kan du vælge typen selv. Når en ny printer dukker op på netværket senere, viser oversigten en besked om det.
@@ -102,6 +105,9 @@ Giv gerne hver printer en fast IP-adresse i din router.
 |---|---|
 | **Bambu Lab P1 og A1** | Virker af sig selv med printerens Access Code (omkring 1 billede i sekundet). |
 | **Bambu Lab X1, H2 og P2S** | Slå **LAN Mode Liveview** til på printeren under Indstillinger → Netværk. Videoen kræver programmet `ffmpeg` på computeren: `sudo apt install ffmpeg` (Raspberry Pi/Linux) eller `brew install ffmpeg` (Mac). |
+| **Elegoo** | Centauri Carbon og Centauri Carbon 2: virker af sig selv. |
+| **Creality** | K1-serien, Hi og Ender-3 V3 med kamera: virker af sig selv. K2-serien og nyere K1-firmware bruger WebRTC; her får du et link til printerens egen kameraside. |
+| **Anycubic** | Kræver `ffmpeg` på computeren (videoen er FLV). |
 | **Klipper** | Bruger det første webcam, du har sat op i Mainsail/Fluidd (Indstillinger → Webcams). |
 | **OctoPrint** | Bruger OctoPrints webcam (fx OctoPi's kamera). |
 | **Andre kameraer** | Åbn printeren → Kamera → Indstil → *Egen adresse*, fx `http://192.168.1.70:8080/?action=stream`, et stillbillede (`.jpg`) eller `rtsp://bruger:kode@…` (RTSP kræver `ffmpeg`). |

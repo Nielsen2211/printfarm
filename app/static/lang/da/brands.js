@@ -39,7 +39,9 @@ addTranslations("da", {
   "Turn on <b>LAN Mode</b> on the printer (Settings → Network). In cloud mode it cannot be reached on your network.": "Slå <b>LAN-tilstand</b> til på printeren (Indstillinger → Netværk). I sky-tilstand kan den ikke nås på dit netværk.",
   "No LAN Mode in the menu? Update the printer's firmware.": "Ingen LAN-tilstand i menuen? Opdatér printerens firmware.",
   "Anycubic printers need no code, only <b>LAN Mode</b> switched on (Settings → Network).": "Anycubic-printere kræver ingen kode, kun at <b>LAN-tilstand</b> er slået til (Indstillinger → Netværk).",
-  "LAN Mode is off": "LAN-tilstand er slået fra",
+  "<b>LAN Mode is off.</b> On the printer: <b>Settings → Network → LAN Mode</b>. Then press the button again.":
+    "<b>LAN-tilstand er slået fra.</b> På printeren: <b>Indstillinger → Netværk → LAN-tilstand</b>. Tryk så på knappen igen.",
+  "It's on now": "Den er slået til nu",
 
   // Klipper example list, now that stock Creality has its own type
   "Voron, Sovol, Elegoo Neptune 4, rooted Creality …": "Voron, Sovol, Elegoo Neptune 4, rootet Creality …",
