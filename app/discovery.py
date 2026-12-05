@@ -3,6 +3,9 @@
 * Bambu Lab printers announce themselves with SSDP NOTIFY messages on UDP 2021.
 * Klipper/Moonraker answers ``GET /server/info`` on port 7125.
 * OctoPrint serves a page mentioning "OctoPrint" on port 80.
+* Elegoo answers UDP broadcasts on port 3000 (SDCP) or 52700 (Centauri Carbon 2).
+* Anycubic printers in LAN Mode answer ``GET /info`` on port 18910.
+* Stock Creality printers (K1, K2, Hi, Ender-3 V3) push JSON on a WebSocket on port 9999.
 """
 from __future__ import annotations
 
@@ -161,9 +164,28 @@ async def _bambu(ip: str, timeout: float = 1.5) -> dict | None:
     return {"kind": "bambu", "host": ip, "serial": cn if issuer_ok else "", "name": "", "model": ""}
 
 
+CREALITY_PORT = 9999
+
+
+async def _creality(ip: str) -> dict | None:
+    from .adapters.creality import identify_creality
+    try:  # cheap port check first: a WebSocket handshake to every address would be slow
+        _, w = await asyncio.wait_for(asyncio.open_connection(ip, CREALITY_PORT), 0.8)
+        w.close()
+    except (OSError, asyncio.TimeoutError):
+        return None
+    return await identify_creality(ip)
+
+
+async def _anycubic(client: httpx.AsyncClient, ip: str) -> dict | None:
+    from .adapters.anycubic import identify_anycubic
+    return await identify_anycubic(ip, client)
+
+
 async def _probe(client: httpx.AsyncClient, ip: str) -> dict | None:
-    a, b = await asyncio.gather(_moonraker(client, ip), _port80(client, ip))
-    return a or b
+    # Anycubic also serves an OctoPrint look-alike on port 80, so it goes before the web-port check
+    any_, a, b, c = await asyncio.gather(_anycubic(client, ip), _moonraker(client, ip), _port80(client, ip), _creality(ip))
+    return any_ or a or c or b
 
 
 async def identify(host: str) -> dict | None:
@@ -172,9 +194,13 @@ async def identify(host: str) -> dict | None:
     if not host:
         return None
     ip = host.split(":")[0]
+    from .adapters.creality import identify_creality
+    from .adapters.elegoo import identify_elegoo
     async with httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
-        bambu, moon, web = await asyncio.gather(_bambu(ip), _moonraker(client, ip), _port80(client, ip))
-    found = bambu or web or moon
+        bambu, moon, web, elegoo, anyc, creal = await asyncio.gather(
+            _bambu(ip), _moonraker(client, ip), _port80(client, ip), identify_elegoo(ip), _anycubic(client, ip),
+            identify_creality(ip))
+    found = bambu or elegoo or anyc or creal or web or moon
     if found:
         found["host"] = host if found["kind"] != "bambu" else ip
     return found
@@ -204,12 +230,28 @@ async def discover(seconds: float = 4.0) -> list[dict]:
             return await asyncio.wait_for(scan_http(), seconds + 1)
         except asyncio.TimeoutError:
             return []
-    bambu, http = await asyncio.gather(find_bambu(seconds), capped())
-    return bambu + http
+    from .adapters.elegoo import find_elegoo
+
+    async def elegoo():
+        try:
+            return await find_elegoo(min(seconds, 3.0))
+        except OSError:
+            return []
+    bambu, http, eleg = await asyncio.gather(find_bambu(seconds), capped(), elegoo())
+    seen = {i["host"] for i in eleg}
+    return bambu + eleg + [i for i in http if i["host"] not in seen]
 
 
 # What the user still has to type for each kind, after discovery filled in the rest.
-NEEDS = {"bambu": ["access_code"], "prusalink": ["password"], "octoprint": ["api_key"], "moonraker": []}
+NEEDS = {"bambu": ["access_code"], "prusalink": ["password"], "octoprint": ["api_key"], "moonraker": [],
+         "elegoo": [], "creality": [], "anycubic": []}
+
+
+def needs_for(item: dict) -> list[str]:
+    """What the user must type to add this found printer (a Centauri Carbon 2 only asks when a code is set)."""
+    if item.get("kind") == "elegoo":
+        return ["access_code"] if item.get("needs_code") else []
+    return NEEDS.get(item.get("kind", ""), [])
 
 
 class DiscoveryCache:

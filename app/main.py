@@ -21,7 +21,7 @@ from .business.routes import register as register_business
 from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
-from .discovery import NEEDS, DiscoveryCache
+from .discovery import DiscoveryCache, needs_for
 from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
@@ -262,9 +262,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         for f in items:
             f = {k: v for k, v in f.items() if k != "seen_at"}
             f["known"] = f["host"].split(":")[0].lower() in hosts or (f.get("serial") or "").upper() in serials
-            f["needs"] = NEEDS.get(f["kind"], [])
+            f["needs"] = needs_for(f)
             out.append(f)
-        order = {"bambu": 0, "prusalink": 1, "moonraker": 2, "octoprint": 3}
+        order = {"bambu": 0, "prusalink": 1, "elegoo": 2, "creality": 3, "anycubic": 4, "moonraker": 5, "octoprint": 6}
         return sorted(out, key=lambda f: (f["known"], order.get(f["kind"], 9), f.get("name") or f["host"]))
 
     @app.get("/api/discover")
