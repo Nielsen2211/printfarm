@@ -1,0 +1,61 @@
+# Design system
+
+Everything lives in `app/static/style.css` (tokens and components) and `app/static/ui.js` (JS helpers). New pages should only need these classes; avoid new colours or one-off styles. Put page-specific CSS at the bottom of `style.css` under a `/* ---- <feature> ---- */` heading, or in `app/static/<feature>.css` linked from `index.html`.
+
+## Tone
+
+- Friendly, plain Danish. Talk to the user ("Tøm pladen", "Venter på dig"), not about the system.
+- Say what to do next. Every empty state has a button; every error says how to fix it.
+- Hobby users see a simple app. Farm features show up only when their module is on (`module:` on the page) or the profile is `business`/`farm` (`profile()` in `store.js`).
+
+## Tokens (CSS variables)
+
+| Token | Use |
+|---|---|
+| `--bg`, `--bg-2`, `--panel` | page background, subtle fill, cards |
+| `--ink`, `--ink-2`, `--ink-3` | text: main, secondary, faint |
+| `--line`, `--line-2` | borders |
+| `--accent`, `--accent-2`, `--accent-soft`, `--hero` | brand violet, hover, soft fill, gradient |
+| `--printing`, `--done`, `--ready`, `--paused`, `--failed`, `--offline` (+ `-bg`) | status colours |
+| `--r-sm`, `--r`, `--r-lg` | radii 10 / 16 / 22 px |
+| `--shadow-sm`, `--shadow`, `--shadow-lg` | elevation |
+
+Dark mode is automatic (`prefers-color-scheme`); only use the tokens and it works.
+
+**Status colours:** put `st-<status>` on an element and use `var(--sc)` / `var(--sbg)` inside it. Statuses: `printing`, `preparing`, `clear_plate`, `finished`, `success`, `ready`, `idle`, `paused`, `failed`, `error`, `cancelled`, `offline`.
+
+## Components
+
+| Class | What |
+|---|---|
+| `.page-head` | page title + subtitle + buttons. Use `pageHead(title, sub, actionsHtml)` |
+| `.section-head` | section title row with `.meta` and `.spacer` |
+| `.card`, `.card.pad-lg`, `.card.hover`, `.panel` | surfaces (`.panel` has no padding, for tables/lists) |
+| `.btn` + `.primary` `.success` `.danger` `.danger-ghost` `.ghost` · `.sm` `.lg` `.icon-only` | buttons; `.btn-row` (`.end`, `.center`) to lay them out |
+| `.badge.st-x` | status pill with icon |
+| `.tag` | small grey label |
+| `.chip[aria-pressed]` | filter chips |
+| `.segmented > button[aria-pressed]` | view switcher |
+| `.choices > .choice[aria-pressed]` | big selectable cards with `.choice-icon`, `strong`, `p`, `.check` |
+| `.toggle-list > label.toggle-row` | settings rows with `.ti` icon, text and `.switch` |
+| `.switch > input[type=checkbox] + span` | on/off switch |
+| `.form`, `.field` (`label`, `input`, `.hint`), `.two` | forms |
+| `.counter` | − number + stepper |
+| `.todo > .todo-item.st-x` | action list (`.ti`, `.txt strong/span`, button) |
+| `.stats > .stat.st-x` | KPI tiles (`.si` icon, `.v` value, `.l` label) |
+| `table` in `.panel .table-wrap`, `tr.link` | tables |
+| `.kv` (`dt`/`dd`) | key/value list |
+| `.bar > i[style=width:%]`, `ring(value, size)` | progress |
+| `.alert` (`.info` `.warn` `.ok`) | inline messages |
+| `.empty` via `emptyState({art, title, text, actions})` | empty states, always with an action |
+| `.spinner` | loading |
+| `.drop` | file drop zone |
+| `.pcards > .pcard`, `.tiles > .tile` | printer card / compact tile (use `printerCard(p)` / `printerTile(p)`) |
+
+## JS helpers (`ui.js`)
+
+`$`, `$$`, `esc` (always escape user text), `api(path, {method, body})`, `act(fn, okMsg)`, `toast(msg, "ok"|"err")`, `confirmModal(title, text, okLabel, danger)` (never `window.confirm`), `icon(name, "lg")`, `ring(value, size)`, `pageHead()`, `emptyState()`, `fmtDur()`, `fmtClock()`, `fmtWhen(secondsFromNow)`, `fmtTemp()`, `deferWhileTouching(fn)` for live redraws.
+
+Icons: `home printer history plus check pause play stop upload alert offline thermo settings search x chevron back sparkles spool layers pin edit trash clock wifi grid rows info hand box`. Add new 24×24 stroke icons to the `P` map in `ui.js`.
+
+Printer helpers (`printer-ui.js`): `statusBadge(p)`, `printerCard(p)`, `printerTile(p)`, `openPrinter(id)`, `bindPrinterActions(el)`, `addPrinterFlow(el, {onAdded})`.

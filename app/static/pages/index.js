@@ -1,0 +1,6 @@
+// Every page module registers itself. Add one import per feature page here.
+import "./dashboard.js";
+import "./printers.js";
+import "./history.js";
+import "./settings.js";
+import "../setup.js";

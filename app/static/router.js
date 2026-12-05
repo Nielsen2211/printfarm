@@ -1,0 +1,58 @@
+// Page registry. A feature adds a page with one call, usually in its own file under pages/:
+//
+//   registerPage({
+//     id: "queue", title: "Printkø", icon: "layers", order: 20,
+//     match: /^queue(?:\/(\d+))?$/,     // against the hash without "#/"
+//     module: "queue",                   // optional: hidden unless that module is switched on
+//     nav: true,                         // show in the sidebar
+//     render(main, params) { ... },      // draw into <main>; return an optional cleanup function
+//   });
+//
+// and adds `import "./pages/queue.js";` to pages/index.js.
+import { $, icon, esc } from "./ui.js";
+import { moduleOn, store } from "./store.js";
+import { t } from "./i18n.js";
+
+const pages = [];
+let cleanup = null;
+
+export function registerPage(page) {
+  pages.push({ nav: true, order: 100, ...page });
+  pages.sort((a, b) => a.order - b.order);
+}
+
+export const go = (path) => { location.hash = "#/" + path.replace(/^#?\/?/, ""); };
+const visible = (p) => !p.module || moduleOn(p.module);
+
+export function renderNav() {
+  const cur = current()?.page.id;
+  const farmName = store.settings.farm_name;
+  $("#nav").innerHTML = pages.filter((p) => p.nav && visible(p)).map((p) =>
+    `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`).join("");
+  $("#brand-name").textContent = farmName || "PrintFarm";
+}
+
+function current() {
+  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  for (const page of pages) {
+    const m = h.match(page.match);
+    if (m && visible(page)) return { page, params: m.slice(1) };
+  }
+  return null;
+}
+
+export function render() {
+  if (typeof cleanup === "function") cleanup();
+  cleanup = null;
+  const c = current() || { page: pages.find((p) => p.id === "dashboard"), params: [] };
+  document.body.dataset.page = c.page.id;
+  document.body.classList.toggle("bare", !!c.page.bare);  // bare pages (setup wizard) hide the sidebar
+  renderNav();
+  const main = $("#main");
+  main.innerHTML = "";
+  cleanup = c.page.render(main, c.params) || null;
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", render);

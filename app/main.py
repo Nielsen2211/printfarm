@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .adapters import ADAPTERS
 from .db import Database
+from .discovery import discover
+from .settings import PROFILES, Settings
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 
@@ -34,9 +36,22 @@ class PrinterIn(BaseModel):
     config: dict = {}
 
 
+class TestIn(BaseModel):
+    kind: str
+    config: dict = {}
+    printer_id: int | None = None  # when editing: fill masked secrets from the stored printer
+
+
+class SetupIn(BaseModel):
+    profile: str
+    farm_name: str = ""
+    printer_count: int = Field(1, ge=1, le=1000)
+    modules: dict[str, bool] = {}
+    done: bool = True
+
+
 class DemoIn(BaseModel):
-    racks: int = Field(2, ge=1, le=10)
-    per_rack: int = Field(6, ge=1, le=20)
+    count: int = Field(6, ge=1, le=60)
 
 
 def safe_filename(name: str) -> str:
@@ -49,6 +64,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("PRINTFARM_DATA", "data"))
     db = Database(data_dir / "printfarm.db")
     manager = PrinterManager(db)
+    settings = Settings(db)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -59,6 +75,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
     app.state.db = db
     app.state.manager = manager
+    app.state.settings = settings
 
     def fail(e: Exception, code=409):
         raise HTTPException(code, str(e))
@@ -146,23 +163,77 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/demo", status_code=201)
     async def demo(d: DemoIn):
-        """Add a set of simulated printers so the dashboard can be tried without hardware."""
+        """Add simulated printers so everything can be tried without hardware."""
         import random
-        states = ["printing"] * 6 + ["finished", "idle", "paused", "error", "failed"]
-        jobs = ["Plantepind", "Kabelholder", "Krog 4-pak", "Vægbeslag", "Telefonholder", "Lampeskærm"]
+        states = ["printing"] * 5 + ["finished", "idle", "paused", "failed"]
+        jobs = ["Plantepind", "Kabelholder", "Krog 4-pak", "Vægbeslag", "Telefonholder", "Lampeskærm", "Benchy"]
         models = ["P1S", "X1C", "A1", "H2S"]
-        ids = []
-        for r in range(1, d.racks + 1):
-            model = models[(r - 1) % len(models)]
-            for i in range(1, d.per_rack + 1):
-                cfg = {"speed": 60, "initial": random.choice(states), "job_name": random.choice(jobs),
-                       "duration_s": random.randint(1, 6) * 3600}
-                pid = db.add_printer(f"R{r}-{i:02d}", "simulator", f"R{r}", i, model, cfg)
-                if cfg["initial"] in ("finished", "failed"):
-                    db.update_printer(pid, plate_clear_pending=1)
-                await manager.reload(pid)
-                ids.append(pid)
-        return {"added": len(ids)}
+        places = ["Værksted", "Garage", "Kælder", "Kontor"]
+        seen: dict[str, int] = {}
+        for i in range(d.count):
+            model = models[(i * len(models)) // d.count] if d.count > 3 else models[i % len(models)]
+            seen[model] = seen.get(model, 0) + 1
+            place = places[i // 8] if d.count > 4 else ""
+            initial = random.choice(states) if d.count > 2 else ["printing", "finished"][i % 2]
+            cfg = {"speed": 60, "initial": initial, "job_name": random.choice(jobs),
+                   "duration_s": random.randint(1, 6) * 3600}
+            pid = db.add_printer(f"{model} nr. {seen[model]}" if d.count > 1 else model,
+                                 "simulator", place, i, model, cfg)
+            if initial in ("finished", "failed"):
+                db.update_printer(pid, plate_clear_pending=1)
+            await manager.reload(pid)
+        return {"added": d.count}
+
+    @app.delete("/api/demo", status_code=204)
+    async def remove_demo():
+        for r in db.list_printers():
+            if r["kind"] == "simulator":
+                db.delete_printer(r["id"])
+                await manager.reload(r["id"])
+
+    @app.post("/api/printers/test")
+    async def test_printer(body: TestIn):
+        check_kind(body.kind)
+        config = dict(body.config)
+        if body.printer_id:
+            row = db.get_printer(body.printer_id)
+            for k, v in config.items():
+                if v == MASK and row:
+                    config[k] = row["config"].get(k, "")
+        return await manager.test_connection(body.kind, config)
+
+    @app.get("/api/discover")
+    async def discover_printers():
+        known = {(r["config"].get("host") or "").split(":")[0] for r in db.list_printers()}
+        found = await discover()
+        for f in found:
+            f["known"] = f["host"].split(":")[0] in known
+        return found
+
+    # ---- settings, modules and the setup wizard --------------------
+    @app.get("/api/settings")
+    def get_settings():
+        return settings.all()
+
+    @app.put("/api/settings")
+    def put_settings(values: dict):
+        settings.update(values)
+        manager.broadcast({"type": "settings", "settings": settings.all()})
+        return settings.all()
+
+    @app.get("/api/modules")
+    def modules():
+        return settings.modules()
+
+    @app.post("/api/setup")
+    def setup(body: SetupIn):
+        if body.profile not in PROFILES:
+            raise HTTPException(400, "Ukendt profil")
+        settings.update({"profile": body.profile, "farm_name": body.farm_name.strip(),
+                         "printer_count": body.printer_count, "setup.done": body.done})
+        settings.update({f"modules.{k}": bool(v) for k, v in body.modules.items()})
+        manager.broadcast({"type": "settings", "settings": settings.all()})
+        return settings.all()
 
     @app.get("/api/info")
     def info():
