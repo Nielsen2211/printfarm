@@ -520,3 +520,26 @@ def test_anycubic_adapter_commands_and_reports():
                                                  "last_project": {"state": "finished", "filename": "x.gcode"}}})
     assert rec.last.status == Status.FINISHED and rec.last.job_name == "x"
     assert run(ad.describe()) == {"name": "Kobra i kælderen", "model": "Kobra 3", "serial": "S"}
+
+
+def test_brand_cameras_reach_the_camera_module(monkeypatch):
+    from app.camera import service
+
+    class Ad:
+        def __init__(self, info):
+            self.info = info
+
+        async def camera(self):
+            return self.info
+
+    cam = run(service.adapter_camera(Ad({"url": "http://1.2.3.4:3031/video", "format": "mjpeg", "label": "Elegoo"})))
+    assert cam.available and cam.kind == "mjpeg" and cam.label == "Elegoo camera"
+    page = run(service.adapter_camera(Ad({"url": "http://1.2.3.4:8000/", "format": "webpage", "label": "Creality"})))
+    assert not page.available and 'href="http://1.2.3.4:8000/"' in page.reason
+    monkeypatch.setattr(service, "ffmpeg_path", lambda: None)
+    flv = run(service.adapter_camera(Ad({"url": "http://1.2.3.4:18088/flv", "format": "ffmpeg", "label": "Anycubic"})))
+    assert not flv.available and "ffmpeg" in flv.reason
+    monkeypatch.setattr(service, "ffmpeg_path", lambda: "/usr/bin/ffmpeg")
+    flv = run(service.adapter_camera(Ad({"url": "http://1.2.3.4:18088/flv", "format": "ffmpeg", "label": "Anycubic"})))
+    assert flv.available and flv.source.url.endswith("/flv")
+    assert not run(service.adapter_camera(Ad(None))).available

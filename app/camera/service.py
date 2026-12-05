@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
+from ..adapters.base import PrinterAdapter
+from ..i18n import add_translations, tr
 from ..manager import MASK, PrinterManager
 from ..prefs import Prefs
 from .hub import CameraHub
@@ -47,6 +49,41 @@ class Camera:
         return {"printer_id": pid, "available": self.available, "kind": self.kind, "label": self.label,
                 "reason": self.reason, "rotate": self.rotate, "flip_h": self.flip_h, "flip_v": self.flip_v,
                 "settings": {**settings, "url": mask_url(settings.get("url", ""))}}
+
+
+add_translations("da", {
+    "The printer is not connected yet. Try again in a moment.": "Printeren er ikke forbundet endnu. Prøv igen om lidt.",
+    "This printer shows its camera on its own page (WebRTC), which cannot be shown here. "
+    "<a href=\"{url}\" target=\"_blank\" rel=\"noopener\">Open the camera</a>":
+        "Denne printer viser sit kamera på sin egen side (WebRTC), som ikke kan vises her. "
+        "<a href=\"{url}\" target=\"_blank\" rel=\"noopener\">Åbn kameraet</a>",
+    "This camera sends video that needs the program ffmpeg on this computer. Install it (e.g. sudo apt install ffmpeg) and try again.":
+        "Dette kamera sender video, som kræver programmet ffmpeg på computeren. Installer det (fx sudo apt install ffmpeg) og prøv igen.",
+    "{brand} camera": "{brand}-kamera",
+})
+
+
+async def adapter_camera(adapter) -> Camera:
+    """A camera the printer's adapter knows about itself (Elegoo, Creality, Anycubic): see PrinterAdapter.camera()."""
+    try:
+        info = await adapter.camera()
+    except Exception:  # noqa: BLE001 - a camera question must never break the page
+        log.exception("camera lookup failed")
+        info = None
+    if not info or not info.get("url"):
+        return Camera(False, reason=tr("The printer is not connected yet. Try again in a moment."))
+    label = tr("{brand} camera", brand=info.get("label") or "Printer")
+    fmt = info.get("format", "mjpeg")
+    if fmt == "webpage":
+        return Camera(False, "webpage", label, tr(
+            "This printer shows its camera on its own page (WebRTC), which cannot be shown here. "
+            "<a href=\"{url}\" target=\"_blank\" rel=\"noopener\">Open the camera</a>", url=info["url"]))
+    if fmt == "ffmpeg":
+        if not ffmpeg_path():
+            return Camera(False, "rtsp", label, tr("This camera sends video that needs the program ffmpeg on this computer. "
+                                                    "Install it (e.g. sudo apt install ffmpeg) and try again."))
+        return Camera(True, "rtsp", label, source=FfmpegSource(info["url"]))
+    return Camera(True, "mjpeg", label, source=HttpSource(info["url"]))
 
 
 def mask_url(url: str) -> str:
@@ -283,6 +320,8 @@ class CameraService:
             src.headers = headers if urlsplit(src.url).netloc == urlsplit(root).netloc else {}
             return Camera(True, kind_, "OctoPrint-webcam", rotate=270 if wc["rotate90"] else 0,
                           flip_h=wc["flip_h"], flip_v=wc["flip_v"], source=src)
+        if rt and type(rt.adapter).camera is not PrinterAdapter.camera:
+            return await adapter_camera(rt.adapter)
         return Camera(False, reason="Printeren er ikke forbundet endnu. Prøv igen om lidt.")
 
     def hub(self, pid: int, cam: Camera) -> CameraHub:
