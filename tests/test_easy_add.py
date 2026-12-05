@@ -63,7 +63,7 @@ def test_prusalink_parse_printing():
 
 def test_prusalink_parse_attention_and_idle():
     st = parse_status({"printer": {"state": "ATTENTION"}, "job": {"id": 3}})
-    assert st.status == Status.PAUSED and "venter" in st.error
+    assert st.status == Status.PAUSED and "waiting" in st.error
     idle = parse_status({"printer": {"state": "IDLE"}})
     assert idle.status == Status.IDLE and idle.remaining_s is None and idle.extra == {}
 

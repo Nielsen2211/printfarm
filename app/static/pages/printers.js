@@ -7,15 +7,15 @@ import { addPrinterFlow, editPrinterForm, openPrinter, statusBadge } from "../pr
 function list(main) {
   const draw = () => {
     const ps = printersList();
-    main.innerHTML = pageHead(t("Printere"), ps.length ? t("{n} printere i alt", { n: ps.length }) : "",
-      `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>`) +
-      `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Navn")}</th><th>${t("Placering")}</th><th>${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
+    main.innerHTML = pageHead(t("Printers"), ps.length ? t("{n} printers in total", { n: ps.length }) : "",
+      `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`) +
+      `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th>${t("Placement")}</th><th>${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${ps.map((p) => `<tr class="link" data-id="${p.id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="tag">${esc(p.model)}</span>` : ""}</td>
         <td>${p.group ? `${icon("pin")} ${esc(p.group)}` : `<span class="faint">–</span>`}</td>
         <td>${esc(KIND_INFO[p.kind]?.label || p.kind)}</td><td>${statusBadge(p)}</td>
-        <td style="text-align:right"><a class="btn sm ghost" href="#/printers/${p.id}" aria-label="${t("Rediger")}">${icon("edit")}</a></td></tr>`).join("")}
-      </tbody></table></div>` : emptyState({ title: t("Ingen printere endnu"), text: t("Tilføj din første printer. Vi kan finde den automatisk på netværket."),
-        actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>` })}</div>`;
+        <td style="text-align:right"><a class="btn sm ghost" href="#/printers/${p.id}" aria-label="${t("Edit")}">${icon("edit")}</a></td></tr>`).join("")}
+      </tbody></table></div>` : emptyState({ title: t("No printers yet"), text: t("Add your first printer. We can find it automatically on the network."),
+        actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` })}</div>`;
     $$("tr.link", main).forEach((r) => r.onclick = (e) => { if (!e.target.closest("a")) openPrinter(+r.dataset.id); });
   };
   draw();
@@ -23,20 +23,20 @@ function list(main) {
 }
 
 function add(main) {
-  main.innerHTML = pageHead(t("Tilføj printer"), t("Vi leder efter printere på dit netværk. Tryk Tilføj, så er du færdig.")) + `<div id="flow" style="max-width:880px"></div>`;
+  main.innerHTML = pageHead(t("Add printer"), t("We're looking for printers on your network. Press Add and you're done.")) + `<div id="flow" style="max-width:880px"></div>`;
   addPrinterFlow($("#flow", main), { onDone: () => go("printers"), onCancel: () => go("printers") });
 }
 
 function edit(main, id) {
   const p = store.printers.get(+id);
-  if (!p) { main.innerHTML = emptyState({ art: "search", title: t("Printeren findes ikke"), actions: `<a class="btn" href="#/printers">${t("Tilbage")}</a>` }); return; }
-  main.innerHTML = `<a class="btn ghost sm" href="#/printers" style="margin-bottom:.6rem">${icon("back")}${t("Printere")}</a>` +
+  if (!p) { main.innerHTML = emptyState({ art: "search", title: t("Printer not found"), actions: `<a class="btn" href="#/printers">${t("Back")}</a>` }); return; }
+  main.innerHTML = `<a class="btn ghost sm" href="#/printers" style="margin-bottom:.6rem">${icon("back")}${t("Printers")}</a>` +
     pageHead(p.name, esc(KIND_INFO[p.kind]?.label || p.kind)) + `<div id="form"></div>`;
   editPrinterForm($("#form", main), p, { onDone: () => go("printers") });
 }
 
 registerPage({
-  id: "printers", title: "Printere", icon: "printer", order: 50,
+  id: "printers", title: "Printers", icon: "printer", order: 50,
   match: /^printers(?:\/(new|\d+))?$/,
   render(main, [sub]) {
     if (sub === "new") return add(main);

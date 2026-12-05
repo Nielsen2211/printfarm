@@ -1,7 +1,7 @@
 // Page registry. A feature adds a page with one call, usually in its own file under pages/:
 //
 //   registerPage({
-//     id: "queue", title: "Printkø", icon: "layers", order: 20,
+//     id: "queue", title: "Print queue", icon: "layers", order: 20,
 //     match: /^queue(?:\/(\d+))?$/,     // against the hash without "#/"
 //     module: "queue",                   // optional: hidden unless that module is switched on
 //     nav: true,                         // show in the sidebar

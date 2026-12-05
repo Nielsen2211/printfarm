@@ -67,3 +67,11 @@ def tr(text: str, lang: str | None = None, **vars) -> str:
 
 def translations(lang: str) -> dict[str, str]:
     return dict(_DICTS.get(lang, {}))
+
+
+def _load_core() -> None:
+    from .da import DA
+    add_translations("da", DA)
+
+
+_load_core()

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ..db import Database
 from .metadata import FileMeta, parse_file, thumbnail_of
+from ..i18n import tr
 
 ALLOWED = (".gcode", ".3mf", ".gco", ".g", ".bgcode")
 
@@ -97,7 +98,7 @@ class Library:
         filename = safe_filename(filename)
         ext = file_ext(filename)
         if ext not in ALLOWED:
-            raise ValueError("Kun .gcode- og .3mf-filer kan lægges i biblioteket")
+            raise ValueError(tr("Only .gcode and .3mf files can go in the library"))
         h = hashlib.sha256()
         with open(tmp_path, "rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):

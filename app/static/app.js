@@ -1,10 +1,19 @@
 // Boot: load data, register pages, start live updates, show the setup wizard on first run.
 import { $, api } from "./ui.js";
+import { LANGUAGES, chooseLanguage, lang, langChosen, setLang, t } from "./i18n.js";
 import { connectLive, loadAll, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
 import "./pages/index.js";
+
+document.documentElement.lang = lang;
+$("#conn").title = t("Connection to the server");
+$(".sidebar").setAttribute("aria-label", t("Main menu"));
+const other = Object.keys(LANGUAGES).find((c) => c !== lang);
+$("#lang-btn").textContent = LANGUAGES[other];
+$("#lang-btn").title = t("Change language");
+$("#lang-btn").onclick = () => chooseLanguage(other);
 
 $("#scrim").onclick = closePrinter;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#modal").hidden) closePrinter(); });
@@ -17,6 +26,9 @@ authGate()
   .then(loadAll)
   .catch(() => {})
   .finally(() => {
+    // A browser that never picked a language follows the app-wide setting.
+    const appLang = store.settings.language;
+    if (!langChosen() && appLang && appLang !== lang && LANGUAGES[appLang]) { setLang(appLang); return; }
     if (!store.settings["setup.done"] && !location.hash.startsWith("#/setup")) go("setup");
     else render();
     connectLive((ok) => $("#conn").classList.toggle("ok", ok));

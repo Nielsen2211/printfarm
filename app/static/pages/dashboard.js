@@ -1,15 +1,15 @@
 import { registerPage, go } from "../router.js";
 import { $, $$, api, act, deferWhileTouching, emptyState, esc, fmtClock, icon } from "../ui.js";
-import { NEEDS, t } from "../i18n.js";
+import { NEEDS, t, LOCALE } from "../i18n.js";
 import { printersList, profile, store, subscribe } from "../store.js";
 import { renderDashboardSections } from "../extensions.js";
 import { bindPrinterActions, canClear, clearBtn, printerCard, printerTile, shown } from "../printer-ui.js";
 
 const FILTERS = [
-  ["all", "Alle", () => true],
-  ["needs", "Venter på dig", (p) => !!p.needs],
+  ["all", "All", () => true],
+  ["needs", "Waiting for you", (p) => !!p.needs],
   ["printing", "Printer", (p) => ["printing", "preparing"].includes(p.display_status) && !p.needs],
-  ["ready", "Klar", (p) => ["ready", "idle"].includes(p.display_status)],
+  ["ready", "Ready", (p) => ["ready", "idle"].includes(p.display_status)],
   ["offline", "Offline", (p) => p.display_status === "offline"],
 ];
 const NEEDS_ORDER = { error: 0, failed: 1, paused: 2, clear_plate: 3 };
@@ -20,28 +20,28 @@ const view = () => localStorage.getItem(viewKey) || (printersList().length > 8 |
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 5 ? t("God nat") : h < 10 ? t("God morgen") : h < 18 ? t("God dag") : t("God aften");
+  return h < 5 ? t("Good night") : h < 10 ? t("Good morning") : h < 18 ? t("Good day") : t("Good evening");
 }
 
 function summary(list) {
   const printing = list.filter((p) => p.state.status === "printing").length;
   const waiting = list.filter((p) => p.needs).length;
   const parts = [];
-  if (!printing && !waiting) return t("Alle printere er klar. Tid til at printe noget?");
-  if (printing) parts.push(printing === 1 ? t("1 printer er i gang") : t("{n} printere er i gang", { n: printing }));
-  if (waiting) parts.push(waiting === 1 ? t("1 venter på dig") : t("{n} venter på dig", { n: waiting }));
-  else parts.push(t("ingen venter på dig"));
-  return parts.join(t(", og ")) + ".";
+  if (!printing && !waiting) return t("All printers are ready. Time to print something?");
+  if (printing) parts.push(printing === 1 ? t("1 printer is busy") : t("{n} printers are busy", { n: printing }));
+  if (waiting) parts.push(waiting === 1 ? t("1 is waiting for you") : t("{n} are waiting for you", { n: waiting }));
+  else parts.push(t("nothing is waiting for you"));
+  return parts.join(t(", and ")) + ".";
 }
 
 function render(main) {
   const list = printersList();
   if (!list.length) {
     main.innerHTML = emptyState({
-      title: t("Lad os tilføje din første printer"),
-      text: t("Vi kan finde den automatisk på dit netværk. Har du ingen printer ved hånden, kan du prøve med demo-printere."),
-      actions: `<a class="btn primary lg" href="#/printers/new">${icon("plus")}${t("Tilføj printer")}</a>
-        <button class="btn lg" id="demo">${icon("sparkles")}${t("Prøv med demo-printere")}</button>`,
+      title: t("Let's add your first printer"),
+      text: t("We can find it automatically on your network. No printer at hand? Try the demo printers."),
+      actions: `<a class="btn primary lg" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>
+        <button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>`,
     });
     $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : profile() === "business" ? 6 : 2 } })); };
     return;
@@ -53,11 +53,11 @@ function render(main) {
       <section id="stats"></section>
       <section id="todo"></section>
       <section id="extras"></section>
-      <div class="section-head"><h2>${t("Dine printere")}</h2><span class="spacer"></span>
+      <div class="section-head"><h2>${t("Your printers")}</h2><span class="spacer"></span>
         <div id="filters" class="btn-row"></div>
-        <div class="segmented" role="group" aria-label="${t("Visning")}">
-          <button data-view="cards" title="${t("Store kort")}">${icon("rows")}</button>
-          <button data-view="tiles" title="${t("Kompakt")}">${icon("grid")}</button></div></div>
+        <div class="segmented" role="group" aria-label="${t("View")}">
+          <button data-view="cards" title="${t("Large cards")}">${icon("rows")}</button>
+          <button data-view="tiles" title="${t("Compact")}">${icon("grid")}</button></div></div>
       <div id="groups"></div></div>`;
     $$("[data-view]", main).forEach((b) => b.onclick = () => { localStorage.setItem(viewKey, b.dataset.view); draw(); });
   }
@@ -68,7 +68,7 @@ function tick() {
   const d = new Date();
   if (!$("#time")) return;
   $("#time").textContent = fmtClock(d);
-  $("#date").textContent = d.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
+  $("#date").textContent = d.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" });
 }
 
 function draw() {
@@ -85,27 +85,27 @@ function draw() {
   const next = list.filter((p) => p.state.status === "printing" && p.state.remaining_s != null).sort((a, b) => a.state.remaining_s - b.state.remaining_s)[0];
   const count = (k) => list.filter(FILTERS.find(([x]) => x === k)[2]).length;
   $("#stats").innerHTML = farm ? `<div class="stats">
-    ${stat("printing", "printer", `${count("printing")}<small> / ${list.length}</small>`, t("printer lige nu"))}
-    ${stat("ready", "check", count("ready"), t("klar til nyt print"))}
-    ${stat("clear_plate", "clock", next ? fmtClock(new Date(Date.now() + next.state.remaining_s * 1000)) : "–", next ? t("næste færdig · {name}", { name: next.name }) : t("ingen i gang"))}
+    ${stat("printing", "printer", `${count("printing")}<small> / ${list.length}</small>`, t("printing right now"))}
+    ${stat("ready", "check", count("ready"), t("ready for a new print"))}
+    ${stat("clear_plate", "clock", next ? fmtClock(new Date(Date.now() + next.state.remaining_s * 1000)) : "–", next ? t("next done · {name}", { name: next.name }) : t("none running"))}
     ${stat("offline", "offline", count("offline"), t("offline"))}</div>` : "";
   $$("[data-stat]", $("#stats")).forEach((b) => b.onclick = () => { filter = b.dataset.stat; draw(); });
 
   // to-do list
   const todo = list.filter((p) => p.needs).sort((a, b) => NEEDS_ORDER[a.needs] - NEEDS_ORDER[b.needs]);
-  $("#todo").innerHTML = todo.length ? `<div class="section-head"><h2>${icon("hand")} ${t("Venter på dig")}</h2>
+  $("#todo").innerHTML = todo.length ? `<div class="section-head"><h2>${icon("hand")} ${t("Waiting for you")}</h2>
       <span class="meta">${todo.length}</span><span class="spacer"></span>
-      ${todo.filter(canClear).length > 1 ? `<button class="btn sm" id="clear-all">${icon("check")}${t("Alle plader er tømt")}</button>` : ""}</div>
+      ${todo.filter(canClear).length > 1 ? `<button class="btn sm" id="clear-all">${icon("check")}${t("All plates are cleared")}</button>` : ""}</div>
     <div class="panel todo">${todo.slice(0, farm ? 12 : 6).map((p) => `<div class="todo-item st-${shown(p)}">
       <span class="ti">${icon(NEEDS[p.needs].icon)}</span>
       <div class="txt" data-open="${p.id}" tabindex="0"><strong>${esc(p.name)} · ${esc(NEEDS[p.needs].label)}</strong>
-        <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && p.needs === "error" ? p.state.error : NEEDS[p.needs].help)}</span></div>
-      ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Fortsæt")}</button>`
-        : `<button class="btn" data-open="${p.id}">${t("Se mere")}</button>`}</div>`).join("")}
-      ${todo.length > (farm ? 12 : 6) ? `<div class="todo-item"><button class="btn ghost" id="show-needs">${t("Vis alle {n}", { n: todo.length })}</button></div>` : ""}</div>` : "";
+        <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && p.needs === "error" ? t(p.state.error) : NEEDS[p.needs].help)}</span></div>
+      ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
+        : `<button class="btn" data-open="${p.id}">${t("See more")}</button>`}</div>`).join("")}
+      ${todo.length > (farm ? 12 : 6) ? `<div class="todo-item"><button class="btn ghost" id="show-needs">${t("Show all {n}", { n: todo.length })}</button></div>` : ""}</div>` : "";
   if ($("#clear-all")) $("#clear-all").onclick = async () => {
     const ids = todo.filter(canClear).map((p) => p.id);
-    await act(() => Promise.all(ids.map((id) => api(`/api/printers/${id}/clear-plate`, { method: "POST" }))), t("{n} printere er klar igen", { n: ids.length }));
+    await act(() => Promise.all(ids.map((id) => api(`/api/printers/${id}/clear-plate`, { method: "POST" }))), t("{n} printers are ready again", { n: ids.length }));
   };
   if ($("#show-needs")) $("#show-needs").onclick = () => { filter = "needs"; draw(); };
 
@@ -127,28 +127,28 @@ function draw() {
   const multi = groups.size > 1 || (groups.size === 1 && [...groups.keys()][0] !== "");
   const item = v === "tiles" ? printerTile : printerCard;
   const wrap = v === "tiles" ? "tiles" : "pcards";
-  $("#groups").innerHTML = shownList.length ? [...groups.entries()].sort(([a], [b]) => (a === "") - (b === "") || a.localeCompare(b, "da")).map(([g, ps]) => {
+  $("#groups").innerHTML = shownList.length ? [...groups.entries()].sort(([a], [b]) => (a === "") - (b === "") || a.localeCompare(b, LOCALE)).map(([g, ps]) => {
     const n = ps.filter((p) => p.needs).length;
-    return `<section style="margin-bottom:1.4rem">${multi ? `<div class="section-head" style="margin-top:.4rem"><h3>${icon("pin")} ${esc(g || t("Uden placering"))}</h3>
-      <span class="meta">${ps.length} ${ps.length === 1 ? t("printer") : t("printere")}${n ? ` · ${n} ${t("venter")}` : ""}</span></div>` : ""}
+    return `<section style="margin-bottom:1.4rem">${multi ? `<div class="section-head" style="margin-top:.4rem"><h3>${icon("pin")} ${esc(g || t("No placement"))}</h3>
+      <span class="meta">${ps.length} ${ps.length === 1 ? t("printer") : t("printers")}${n ? ` · ${n} ${t("waiting")}` : ""}</span></div>` : ""}
       <div class="${wrap}">${ps.sort(byName).map(item).join("")}</div></section>`;
-  }).join("") : `<div class="panel">${emptyState({ art: "search", title: t("Ingen printere her"), actions: `<button class="btn" id="reset">${t("Vis alle")}</button>` })}</div>`;
+  }).join("") : `<div class="panel">${emptyState({ art: "search", title: t("No printers here"), actions: `<button class="btn" id="reset">${t("Show all")}</button>` })}</div>`;
   if ($("#reset")) $("#reset").onclick = () => { filter = "all"; draw(); };
   bindPrinterActions($("#dash"));
 }
 
-const byName = (a, b) => a.name.localeCompare(b.name, "da", { numeric: true });
+const byName = (a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true });
 const stat = (st, ic, value, label) => `<button class="card stat st-${st}" data-stat="${st === "clear_plate" ? "printing" : st}">
   <span class="si">${icon(ic)}</span><span><div class="v">${value}</div><div class="l">${esc(label)}</div></span></button>`;
 
 registerPage({
-  id: "dashboard", title: "Oversigt", icon: "home", order: 0, href: "",
+  id: "dashboard", title: "Overview", icon: "home", order: 0, href: "",
   match: /^(?:dashboard)?$|^p\/(\d+)$/,
   render(main, [openId]) {
     render(main);
     const unsub = subscribe(deferWhileTouching(draw));
     const timer = setInterval(tick, 1000);
-    // feature modules (filament, queue, ...) add their own sections below "Venter på dig"
+    // feature modules (filament, queue, ...) add their own sections below "Waiting for you"
     const extras = $("#extras", main) ? renderDashboardSections($("#extras", main)) : null;
     if (openId) import("../printer-ui.js").then((m) => store.printers.has(+openId) && m.openPrinter(+openId));
     return () => { unsub(); clearInterval(timer); extras?.(); };

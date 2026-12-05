@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from . import materials
 from .service import STATES, FilamentService
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 TICK_S = 30
@@ -126,7 +127,7 @@ def create_router(app, db, manager) -> APIRouter:
 
     def check_state(state):
         if state is not None and state not in STATES:
-            raise HTTPException(400, "Ukendt tilstand")
+            raise HTTPException(400, tr("Unknown state"))
 
     @r.get("/overview")
     def overview():
@@ -158,7 +159,7 @@ def create_router(app, db, manager) -> APIRouter:
     def get(sid: int):
         s = svc.get(sid)
         if not s:
-            raise HTTPException(404, "Rullen findes ikke")
+            raise HTTPException(404, tr("Spool not found"))
         return s
 
     @r.patch("/spools/{sid}")

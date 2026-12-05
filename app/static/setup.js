@@ -4,16 +4,16 @@
 //   registerSetupStep({
 //     id: "filament", order: 40,              // built-in: welcome 0, profile 10, modules 20, printers 70, done 100
 //     when: (draft) => draft.modules.filament, // optional: only show when relevant
-//     title: "Dine filamenttyper",
+//     title: "Your filament types",
 //     render(el, draft) {                     // draw the step body into el
 //       ...                                   // keep answers in draft (shared between steps)
-//       return { save: async () => {...},     // optional: called on "Næste"; throw Error("…") to stay
-//                canSkip: true };             // optional: show "Spring over"
+//       return { save: async () => {...},     // optional: called on "Next"; throw Error("…") to stay
+//                canSkip: true };             // optional: show "Skip"
 //     },
 //   });
 import { registerPage, go } from "./router.js";
 import { $, $$, act, api, esc, icon } from "./ui.js";
-import { KIND_INFO, PROFILES, t } from "./i18n.js";
+import { KIND_INFO, PROFILES, bindLanguagePicker, languagePicker, t } from "./i18n.js";
 import { printersList, reloadSettings, store } from "./store.js";
 import { addPrinterFlow } from "./printer-ui.js";
 
@@ -52,12 +52,12 @@ function draw(main) {
   const isFirst = index === 0, isLast = index === list.length - 1;
   main.innerHTML = `<div class="wizard">
     <div class="wz-top"><span class="brand" style="padding:0"><span class="logo">${icon("printer")}</span><span>PrintFarm</span></span>
-      <div class="wz-steps" aria-label="${t("Trin {a} af {b}", { a: index + 1, b: list.length })}">${list.map((_, i) => `<i class="${i === index ? "on" : i < index ? "done" : ""}"></i>`).join("")}</div></div>
+      <div class="wz-steps" aria-label="${t("Step {a} of {b}", { a: index + 1, b: list.length })}">${list.map((_, i) => `<i class="${i === index ? "on" : i < index ? "done" : ""}"></i>`).join("")}</div></div>
     <div class="wz-body" id="wz-body"></div>
     ${step.hideFooter ? "<div></div>" : `<div class="wz-foot">
-      ${isFirst ? "" : `<button class="btn ghost" id="wz-back">${icon("back")}${t("Tilbage")}</button>`}
+      ${isFirst ? "" : `<button class="btn ghost" id="wz-back">${icon("back")}${t("Back")}</button>`}
       <span class="spacer"></span><span id="wz-extra"></span>
-      <button class="btn primary lg" id="wz-next">${isLast ? t("Gå til oversigten") : t("Næste")}${isLast ? "" : icon("chevron")}</button></div>`}
+      <button class="btn primary lg" id="wz-next">${isLast ? t("Go to the overview") : t("Next")}${isLast ? "" : icon("chevron")}</button></div>`}
   </div>`;
   const body = $("#wz-body", main);
   if (step.title) body.insertAdjacentHTML("beforeend", `<h1>${esc(t(step.title))}</h1>${step.lead ? `<p class="lead">${t(step.lead)}</p>` : ""}`);
@@ -65,7 +65,7 @@ function draw(main) {
   body.append(holder);
   const ctl = step.render(holder, draft, { next: () => next(main), redraw: () => draw(main) }) || {};
   if (ctl.canSkip) {
-    $("#wz-extra", main).innerHTML = `<button class="btn ghost" id="wz-skip">${t("Spring over")}</button>`;
+    $("#wz-extra", main).innerHTML = `<button class="btn ghost" id="wz-skip">${t("Skip")}</button>`;
     $("#wz-skip", main).onclick = () => { index++; draw(main); };
   }
   if ($("#wz-back", main)) $("#wz-back", main).onclick = () => { index--; draw(main); };
@@ -84,33 +84,34 @@ function next(main) { index++; draw(main); }
 registerSetupStep({
   id: "welcome", order: 0, hideFooter: true,
   render(el, d, nav) {
-    el.innerHTML = `<div class="wz-welcome"><div class="logo">${icon("printer")}</div>
-      <h1>${t("Velkommen til PrintFarm")}</h1>
-      <p class="lead" style="max-width:520px">${t("Styr alle dine 3D-printere ét sted. Vi stiller et par spørgsmål og sætter appen op, så den passer til dig. Det tager omkring to minutter.")}</p>
-      <div class="btn-row center"><button class="btn primary lg" id="go">${t("Kom i gang")}${icon("chevron")}</button></div>
-      ${store.settings["setup.done"] ? `<p style="margin-top:1.2rem"><a href="#/" class="faint">${t("Luk guiden")}</a></p>` : ""}</div>`;
+    el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div><div class="logo">${icon("printer")}</div>
+      <h1>${t("Welcome to PrintFarm")}</h1>
+      <p class="lead" style="max-width:520px">${t("Control all your 3D printers in one place. We'll ask a few questions and set up the app to suit you. It takes about two minutes.")}</p>
+      <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>
+      ${store.settings["setup.done"] ? `<p style="margin-top:1.2rem"><a href="#/" class="faint">${t("Close the guide")}</a></p>` : ""}</div>`;
     $("#go", el).onclick = nav.next;
+    bindLanguagePicker(el);
   },
 });
 
 registerSetupStep({
   id: "profile", order: 10,
-  title: "Hvad skal du bruge PrintFarm til?",
-  lead: "Så viser vi det, der er vigtigt for dig, og skjuler resten. Du kan altid ændre det senere.",
+  title: "What will you use PrintFarm for?",
+  lead: "Then we show what matters to you and hide the rest. You can always change it later.",
   render(el, d) {
     const drawIt = () => {
       el.innerHTML = `<div class="choices">${Object.entries(PROFILES).map(([k, p]) => `
         <button class="choice" data-p="${k}" aria-pressed="${d.profile === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
         <div class="two" style="margin-top:1.6rem">
-          <div class="field"><label>${t("Hvor mange printere har du?")}</label>
-            <div class="counter"><button type="button" data-c="-1" aria-label="${t("Færre")}">−</button>
-            <input id="count" type="number" min="1" max="999" value="${d.printer_count}" aria-label="${t("Antal printere")}">
-            <button type="button" data-c="1" aria-label="${t("Flere")}">+</button></div>
-            <span class="hint">${t("Bare et cirka-tal. Det bruges til at vælge den bedste visning.")}</span></div>
-          <div class="field"><label for="fname">${d.profile === "hobby" ? t("Hvad skal dit værksted hedde?") : t("Hvad hedder din forretning?")} <span class="faint">(${t("valgfri")})</span></label>
-            <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${d.profile === "hobby" ? t("Fx Rasmus' værksted") : t("Fx Nordic Prints")}">
-            <span class="hint">${t("Vises øverst i appen.")}</span></div></div>`;
+          <div class="field"><label>${t("How many printers do you have?")}</label>
+            <div class="counter"><button type="button" data-c="-1" aria-label="${t("Fewer")}">−</button>
+            <input id="count" type="number" min="1" max="999" value="${d.printer_count}" aria-label="${t("Number of printers")}">
+            <button type="button" data-c="1" aria-label="${t("More")}">+</button></div>
+            <span class="hint">${t("Just a rough number. It's used to pick the best view.")}</span></div>
+          <div class="field"><label for="fname">${d.profile === "hobby" ? t("What should your workshop be called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
+            <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${d.profile === "hobby" ? t("E.g. Rasmus' workshop") : t("E.g. Nordic Prints")}">
+            <span class="hint">${t("Shown at the top of the app.")}</span></div></div>`;
       $$("[data-p]", el).forEach((b) => b.onclick = () => {
         d.profile = b.dataset.p;
         if (Object.values(PROFILES).some((x) => x.count === d.printer_count)) d.printer_count = PROFILES[d.profile].count;
@@ -127,16 +128,16 @@ registerSetupStep({
 
 registerSetupStep({
   id: "modules", order: 20,
-  title: "Hvilke funktioner vil du bruge?",
-  lead: "Vi har valgt dem, der passer til dig. Slå til og fra som du vil. Det kan ændres under Indstillinger.",
+  title: "Which features do you want to use?",
+  lead: "We've picked the ones that suit you. Turn them on and off as you like. You can change this under Settings.",
   render(el, d) {
     d.modulesTouched = true;
     el.innerHTML = `<div class="panel toggle-list">${store.modules.map((m) => `
       <label class="toggle-row"><span class="ti">${icon(m.icon)}</span>
-        <div><strong>${esc(m.name)}</strong>${m.ready ? "" : ` <span class="tag">${t("Kommer snart")}</span>`}<p>${esc(m.description)}</p></div>
+        <div><strong>${esc(t(m.name))}</strong>${m.ready ? "" : ` <span class="tag">${t("Coming soon")}</span>`}<p>${esc(t(m.description))}</p></div>
         <span class="switch"><input type="checkbox" data-m="${m.id}" ${d.modules[m.id] ? "checked" : ""}><span></span></span></label>`).join("")}
-      <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${t("Printerstyring")}</strong>
-        <p>${t("Overblik, start, pause og historik. Altid slået til.")}</p></div><span class="tag">${t("Altid")}</span></div></div>`;
+      <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${t("Printer control")}</strong>
+        <p>${t("Overview, start, pause and history. Always on.")}</p></div><span class="tag">${t("Always")}</span></div></div>`;
     $$("[data-m]", el).forEach((i) => i.onchange = () => { d.modules[i.dataset.m] = i.checked; });
     return { save: () => saveSetup(false) };
   },
@@ -144,12 +145,12 @@ registerSetupStep({
 
 registerSetupStep({
   id: "printers", order: 70,
-  title: "Tilføj dine printere",
+  title: "Add your printers",
   render(el, d, nav) {
     const ps = printersList();
     el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${ps.length
-      ? t("Du har allerede {n} printer(e). Tilføj flere, eller gå videre.", { n: ps.length })
-      : t("Vi leder efter dem på dit netværk. Tryk Tilføj ved hver printer, du vil bruge.")}</p><div id="flow"></div>`;
+      ? t("You already have {n} printer(s). Add more, or continue.", { n: ps.length })
+      : t("We're looking for them on your network. Press Add on each printer you want to use.")}</p><div id="flow"></div>`;
     addPrinterFlow($("#flow", el), { compact: true });
     const drawIt = () => {};
     drawIt();
@@ -160,15 +161,15 @@ registerSetupStep({
 registerSetupStep({
   id: "demo-offer", order: 75,
   when: () => printersList().length === 0,
-  title: "Vil du prøve med demo-printere?",
-  lead: "Du har ikke tilføjet nogen printere endnu. Med demo-printere kan du se, hvordan det hele virker. Du kan slette dem igen under Indstillinger.",
+  title: "Do you want to try with demo printers?",
+  lead: "You haven't added any printers yet. With demo printers you can see how everything works. You can delete them again under Settings.",
   render(el, d) {
     const n = d.profile === "farm" ? Math.min(Math.max(d.printer_count, 8), 24) : d.profile === "business" ? Math.min(Math.max(d.printer_count, 3), 8) : 2;
     el.innerHTML = `<div class="choices">
-      <button class="choice" id="yes"><span class="choice-icon">${icon("sparkles")}</span><strong>${t("Ja, vis mig {n} demo-printere", { n })}</strong><p>${t("De printer, bliver færdige og fejler helt af sig selv.")}</p></button>
-      <button class="choice" id="no"><span class="choice-icon">${icon("x")}</span><strong>${t("Nej tak")}</strong><p>${t("Jeg tilføjer mine egne printere senere.")}</p></button></div>`;
+      <button class="choice" id="yes"><span class="choice-icon">${icon("sparkles")}</span><strong>${t("Yes, show me {n} demo printers", { n })}</strong><p>${t("They print, finish and fail all by themselves.")}</p></button>
+      <button class="choice" id="no"><span class="choice-icon">${icon("x")}</span><strong>${t("No thanks")}</strong><p>${t("I'll add my own printers later.")}</p></button></div>`;
     $("#yes", el).onclick = async () => {
-      if (await act(() => api("/api/demo", { method: "POST", body: { count: n } }), t("Demo-printere tilføjet"))) $("#wz-next").click();
+      if (await act(() => api("/api/demo", { method: "POST", body: { count: n } }), t("Demo printers added"))) $("#wz-next").click();
     };
     $("#no", el).onclick = () => $("#wz-next").click();
   },
@@ -176,24 +177,24 @@ registerSetupStep({
 
 registerSetupStep({
   id: "done", order: 100,
-  title: "Du er klar!",
+  title: "You're all set!",
   render(el, d) {
     const ps = printersList();
     const on = store.modules.filter((m) => d.modules[m.id]);
-    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("Sådan er PrintFarm sat op til dig:")}</p>
+    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how PrintFarm is set up for you:")}</p>
       <div class="panel toggle-list">
         <div class="toggle-row" style="cursor:default"><span class="ti">${icon(PROFILES[d.profile].icon)}</span><div><strong>${PROFILES[d.profile].label}</strong><p>${PROFILES[d.profile].text}</p></div></div>
-        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${ps.length === 1 ? t("1 printer") : t("{n} printere", { n: ps.length })}</strong>
-          <p>${ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Tilføj dem under Printere, når du er klar.")}</p></div></div>
-        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("sparkles")}</span><div><strong>${t("Funktioner")}</strong>
-          <p>${on.length ? esc(on.map((m) => m.name + (m.ready ? "" : ` (${t("kommer snart")})`)).join(", ")) : t("Kun printerstyring")}</p></div></div>
+        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length })}</strong>
+          <p>${ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready.")}</p></div></div>
+        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("sparkles")}</span><div><strong>${t("Features")}</strong>
+          <p>${on.length ? esc(on.map((m) => t(m.name) + (m.ready ? "" : ` (${t("coming soon")})`)).join(", ")) : t("Printer control only")}</p></div></div>
       </div>
-      <p class="hint" style="margin-top:1rem">${t("Du kan køre guiden igen under Indstillinger.")}</p>`;
+      <p class="hint" style="margin-top:1rem">${t("You can run the guide again under Settings.")}</p>`;
   },
 });
 
 registerPage({
-  id: "setup", title: "Opsætning", icon: "sparkles", nav: false, bare: true, order: 999,
+  id: "setup", title: "Setup", icon: "sparkles", nav: false, bare: true, order: 999,
   match: /^setup$/,
   render(main) {
     draft = freshDraft();
