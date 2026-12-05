@@ -135,7 +135,88 @@ MIGRATIONS: list[str] = [
         created_at REAL NOT NULL
     );
     """,
-    # 3: file library and print queue (app/queue)
+    # 3: filament stock, filament use per print, print notes, phone notifications
+    """
+    CREATE TABLE filament_spools (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        brand TEXT NOT NULL DEFAULT '',
+        material TEXT NOT NULL,
+        color_name TEXT NOT NULL DEFAULT '',
+        color_hex TEXT NOT NULL DEFAULT '#888888',
+        diameter REAL NOT NULL DEFAULT 1.75,
+        net_weight_g REAL NOT NULL DEFAULT 1000,
+        empty_spool_g REAL NOT NULL DEFAULT 250,
+        remaining_g REAL NOT NULL DEFAULT 1000,
+        price REAL NOT NULL DEFAULT 0,          -- price paid for the spool
+        state TEXT NOT NULL DEFAULT 'sealed',   -- sealed | opened | drying | dried | loaded | empty
+        printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL,
+        slot INTEGER,                           -- AMS/tool slot, 0-based
+        location TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        opened_at REAL,
+        dried_at REAL,
+        dry_until REAL,
+        dry_temp INTEGER,
+        emptied_at REAL,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX filament_spools_printer ON filament_spools(printer_id);
+    CREATE TABLE filament_targets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        material TEXT NOT NULL,
+        color_name TEXT NOT NULL DEFAULT '',
+        min_spools INTEGER NOT NULL DEFAULT 1,
+        UNIQUE (material, color_name)
+    );
+    CREATE TABLE filament_job_meta (
+        job_id INTEGER PRIMARY KEY REFERENCES print_jobs(id) ON DELETE CASCADE,
+        filename TEXT,
+        est_grams TEXT,      -- JSON list, grams per filament from the sliced file
+        est_time_s INTEGER,
+        material TEXT,
+        colors TEXT,         -- JSON list of hex colours per filament
+        slots TEXT,          -- JSON list, printer slot used for each filament
+        ams_start TEXT       -- JSON, AMS remain % per slot when the job started
+    );
+    CREATE TABLE filament_usage (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES print_jobs(id) ON DELETE CASCADE,
+        spool_id INTEGER REFERENCES filament_spools(id) ON DELETE SET NULL,
+        material TEXT NOT NULL DEFAULT '',
+        color_hex TEXT NOT NULL DEFAULT '',
+        grams REAL NOT NULL,
+        cost REAL NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'file'  -- file | ams | manual
+    );
+    CREATE INDEX filament_usage_job ON filament_usage(job_id);
+    CREATE TABLE stats_job_notes (
+        job_id INTEGER PRIMARY KEY REFERENCES print_jobs(id) ON DELETE CASCADE,
+        error TEXT,          -- what the printer reported when the job ended
+        progress REAL,       -- % done when the job ended
+        reason TEXT,         -- failure category picked by the user
+        note TEXT
+    );
+    CREATE TABLE notify_channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        config TEXT NOT NULL DEFAULT '{}',
+        events TEXT NOT NULL DEFAULT '[]',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE notify_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at REAL NOT NULL,
+        channel_id INTEGER REFERENCES notify_channels(id) ON DELETE CASCADE,
+        event TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        error TEXT
+    );
+    """,
+    # 4: file library and print queue (app/queue)
     """
     CREATE TABLE IF NOT EXISTS library_files (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -279,3 +360,4 @@ class Database:
         return self.query(
             f"SELECT j.*, p.name AS printer_name FROM print_jobs j JOIN printers p ON p.id = j.printer_id "
             f"{where} ORDER BY j.started_at DESC LIMIT ?", (*params, limit))
+

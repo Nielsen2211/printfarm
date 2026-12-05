@@ -21,6 +21,9 @@ from .business.routes import register as register_business
 from .db import Database
 from .discovery import discover
 from .settings import PROFILES, Settings
+from .filament import routes as filament_routes
+from .notify import routes as notify_routes
+from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 from .queue import create_router as create_queue_router
@@ -242,6 +245,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.get("/api/info")
     def info():
         return {"version": __version__, "printer_types": list(ADAPTERS)}
+
+    # ---- feature modules -------------------------------------------
+    app.include_router(filament_routes.create_router(app, db, manager))
+    app.include_router(stats_routes.create_router(app, db, manager))
+    app.include_router(notify_routes.create_router(app, db, manager))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")

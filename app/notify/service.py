@@ -1,0 +1,228 @@
+"""Phone notifications: turns printer and filament events into messages and sends them to every
+channel that wants that kind of event, with quiet hours and a short duplicate guard."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from datetime import datetime
+
+from ..db import Database
+from ..prefs import Prefs
+from . import channels
+
+log = logging.getLogger(__name__)
+
+# event key -> (urgent, on by default)
+EVENTS: dict[str, tuple[bool, bool]] = {
+    "print_done": (False, True),
+    "print_failed": (True, True),
+    "print_stopped": (False, False),
+    "printer_error": (True, True),
+    "printer_paused": (False, True),
+    "printer_offline": (False, False),
+    "filament_low": (False, True),
+    "drying_done": (False, True),
+}
+DEFAULT_EVENTS = [k for k, (_, on) in EVENTS.items() if on]
+
+DEFAULTS = {
+    "quiet_enabled": False,
+    "quiet_start": "22:00",
+    "quiet_end": "07:00",
+    "app_url": "",  # e.g. http://printfarm.local:8000 -> notifications get a link to the printer
+}
+
+MASK = "••••••"
+DUP_WINDOW_S = 60
+
+
+def _fmt_dur(s: float | None) -> str:
+    if not s:
+        return ""
+    s = int(s)
+    h, m = s // 3600, (s % 3600) // 60
+    return f"{h}t {m}m" if h else f"{m}m"
+
+
+def in_quiet_hours(now: datetime, start: str, end: str) -> bool:
+    def mins(x: str) -> int:
+        h, _, m = x.partition(":")
+        return int(h) * 60 + int(m or 0)
+    n, a, b = now.hour * 60 + now.minute, mins(start), mins(end)
+    if a == b:
+        return False
+    return a <= n < b if a < b else (n >= a or n < b)
+
+
+class NotifyService:
+    def __init__(self, db: Database, manager):
+        self.db = db
+        self.manager = manager
+        self.prefs = Prefs(db, "notify", DEFAULTS)
+        self._recent: dict[tuple, float] = {}
+        self._tasks: set[asyncio.Task] = set()
+        self.sender = channels.send  # replaced in tests
+
+    # ---- channels ----------------------------------------------------
+    def _view(self, r: dict) -> dict:
+        cfg = json.loads(r["config"])
+        secret = channels.KINDS.get(r["kind"], {}).get("secret", [])
+        return {"id": r["id"], "kind": r["kind"], "name": r["name"], "enabled": bool(r["enabled"]),
+                "events": json.loads(r["events"]),
+                "config": {k: (MASK if k in secret and v else v) for k, v in cfg.items()}}
+
+    def list_channels(self) -> list[dict]:
+        return [self._view(r) for r in self.db.query("SELECT * FROM notify_channels ORDER BY id")]
+
+    def get_channel(self, cid: int, raw: bool = False) -> dict | None:
+        r = self.db.one("SELECT * FROM notify_channels WHERE id = ?", (cid,))
+        if not r:
+            return None
+        if raw:
+            r = dict(r)
+            r["config"], r["events"] = json.loads(r["config"]), json.loads(r["events"])
+            return r
+        return self._view(r)
+
+    def _clean(self, kind: str, config: dict, events: list[str] | None, old: dict | None = None) -> tuple[dict, list]:
+        spec = channels.KINDS.get(kind)
+        if not spec:
+            raise ValueError(f"Ukendt type: {kind}")
+        cfg = {}
+        for k in spec["required"] + spec["optional"]:
+            v = str(config.get(k) or "").strip()
+            if v == MASK and old:
+                v = old.get(k, "")
+            if v:
+                cfg[k] = v
+        missing = [k for k in spec["required"] if not cfg.get(k)]
+        if missing:
+            raise ValueError("Udfyld alle felter")
+        evs = [e for e in (events if events is not None else DEFAULT_EVENTS) if e in EVENTS]
+        return cfg, evs
+
+    def add_channel(self, kind: str, name: str, config: dict, events: list[str] | None = None, enabled: bool = True) -> int:
+        cfg, evs = self._clean(kind, config, events)
+        return self.db.execute(
+            "INSERT INTO notify_channels (kind, name, config, events, enabled, created_at) VALUES (?,?,?,?,?,?)",
+            (kind, name.strip() or kind, json.dumps(cfg), json.dumps(evs), int(enabled), time.time()))
+
+    def update_channel(self, cid: int, kind: str, name: str, config: dict, events: list[str] | None, enabled: bool):
+        old = self.get_channel(cid, raw=True)
+        if not old:
+            raise LookupError("Kanalen findes ikke")
+        cfg, evs = self._clean(kind, config, events, old["config"] if old["kind"] == kind else None)
+        self.db.execute("UPDATE notify_channels SET kind=?, name=?, config=?, events=?, enabled=? WHERE id=?",
+                        (kind, name.strip() or kind, json.dumps(cfg), json.dumps(evs), int(enabled), cid))
+
+    def delete_channel(self, cid: int):
+        self.db.execute("DELETE FROM notify_channels WHERE id = ?", (cid,))
+
+    def log(self, limit: int = 50) -> list[dict]:
+        return self.db.query("SELECT l.*, c.name AS channel_name FROM notify_log l "
+                             "LEFT JOIN notify_channels c ON c.id = l.channel_id ORDER BY l.id DESC LIMIT ?", (limit,))
+
+    # ---- sending -----------------------------------------------------
+    async def deliver(self, ch: dict, msg: dict) -> tuple[bool, str | None]:
+        err = None
+        try:
+            await self.sender(ch["kind"], ch["config"], msg)
+        except channels.SendError as e:
+            err = str(e)
+        except Exception as e:  # noqa: BLE001
+            log.exception("notification failed")
+            err = f"Uventet fejl: {e.__class__.__name__}"
+        self.db.execute("INSERT INTO notify_log (at, channel_id, event, title, body, ok, error) VALUES (?,?,?,?,?,?,?)",
+                        (time.time(), ch["id"], msg["event"], msg["title"], msg["body"], int(err is None), err))
+        self.db.execute("DELETE FROM notify_log WHERE id <= (SELECT MAX(id) - 500 FROM notify_log)")
+        return err is None, err
+
+    async def test(self, cid: int) -> tuple[bool, str | None]:
+        ch = self.get_channel(cid, raw=True)
+        if not ch:
+            raise LookupError("Kanalen findes ikke")
+        return await self.deliver(ch, {"event": "test", "title": "PrintFarm", "priority": "default",
+                                       "body": "Det virker! Her får du besked, når dine print er færdige eller fejler.",
+                                       "url": self._url(None), "tags": ["white_check_mark"]})
+
+    def notify(self, event: str, title: str, body: str, printer_id: int | None = None, now: datetime | None = None):
+        urgent = EVENTS.get(event, (False, False))[0]
+        key = (event, printer_id, title)
+        t = time.time()
+        if t - self._recent.get(key, 0) < DUP_WINDOW_S:
+            return
+        self._recent[key] = t
+        self._recent[(event, printer_id)] = t
+        p = self.prefs.all()
+        if p["quiet_enabled"] and not urgent and in_quiet_hours(now or datetime.now(), p["quiet_start"], p["quiet_end"]):
+            return
+        msg = {"event": event, "title": title, "body": body, "priority": "high" if urgent else "default",
+               "url": self._url(printer_id), "printer_id": printer_id,
+               "tags": {"print_done": ["white_check_mark"], "print_failed": ["x"], "printer_error": ["warning"],
+                        "printer_paused": ["pause_button"], "filament_low": ["spool_of_thread"],
+                        "drying_done": ["fire"]}.get(event, [])}
+        for r in self.db.query("SELECT * FROM notify_channels WHERE enabled = 1"):
+            if event not in json.loads(r["events"]):
+                continue
+            ch = {**r, "config": json.loads(r["config"])}
+            try:
+                task = asyncio.get_running_loop().create_task(self.deliver(ch, msg))
+            except RuntimeError:
+                continue  # no event loop (e.g. called from a plain thread in tests)
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
+    def _url(self, printer_id: int | None) -> str | None:
+        base = (self.prefs.get("app_url") or "").rstrip("/")
+        if not base:
+            return None
+        return f"{base}/#/p/{printer_id}" if printer_id else base + "/"
+
+    # ---- events → messages -----------------------------------------
+    def on_event(self, event: str, pid: int, data: dict):
+        name = self._printer_name(pid)
+        if event == "job_finished":
+            job = self.db.one("SELECT * FROM print_jobs WHERE id = ?", (data.get("job_id"),)) if data.get("job_id") else None
+            what = data.get("name") or (job and job["name"]) or "Printet"
+            dur = _fmt_dur(job["ended_at"] - job["started_at"]) if job and job["ended_at"] else ""
+            outcome = data.get("outcome")
+            if outcome == "success":
+                self.notify("print_done", f"{name}: færdig ✓",
+                            f"{what} er færdigt" + (f" efter {dur}" if dur else "") + ". Tag printet af pladen.", pid)
+            elif outcome == "failed":
+                rt = getattr(self.manager, "printers", {}).get(pid)
+                err = rt.state.error if rt else None
+                prog = rt.state.progress if rt else None
+                where = f" ved {round(prog)}%" if prog else ""
+                self.notify("print_failed", f"{name}: print fejlede",
+                            f"{what} fejlede{where}." + (f" {err}." if err else "") + " Tjek printeren.", pid)
+            elif outcome == "cancelled":
+                self.notify("print_stopped", f"{name}: print stoppet", f"{what} blev stoppet.", pid)
+        elif event == "state_changed":
+            new, old = data.get("new"), data.get("old")
+            rt = getattr(self.manager, "printers", {}).get(pid)
+            err = rt.state.error if rt else None
+            if new == "error":
+                if time.time() - self._recent.get(("print_failed", pid), 0) < DUP_WINDOW_S:
+                    return  # the failed print already told the user
+                self.notify("printer_error", f"{name}: fejl", err or "Printeren melder en fejl.", pid)
+            elif new == "paused":
+                self.notify("printer_paused", f"{name}: på pause",
+                            (err + ". " if err else "") + "Printeren venter på dig (fx filament eller pause).", pid)
+            elif new == "offline" and old not in (None, "offline"):
+                self.notify("printer_offline", f"{name}: offline", "PrintFarm har mistet forbindelsen til printeren.", pid)
+        elif event == "filament_low":
+            left = data.get("remaining_g")
+            where = f" ({data['slot_label']})" if data.get("slot_label") else ""
+            self.notify("filament_low", f"{name}: filament snart tomt",
+                        f"{data.get('label', 'Rullen')}{where} har {left} g tilbage. Hent en ny rulle.", pid)
+        elif event == "drying_done":
+            self.notify("drying_done", "Tørring færdig", f"{data.get('label', 'Rullen')} er tørret og klar.", None)
+
+    def _printer_name(self, pid: int) -> str:
+        if not pid:
+            return "PrintFarm"
+        p = self.db.get_printer(pid)
+        return p["name"] if p else f"Printer {pid}"

@@ -46,7 +46,8 @@ tests/               pytest; API tests drive simulated printers end to end
    ```python
    manager.events.subscribe(handler)  # handler(event, printer_id, data); may be async
    ```
-   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`.
+   Events: `state_changed` {old,new}, `job_started` {job_id,name}, `job_finished` {job_id,outcome,name}, `plate_cleared`, `printer_added`, `printer_removed`, `print_sent` {path,filename,options} (right after a file was handed to a printer; read the file synchronously, it is deleted afterwards).
+   Feature events on the same bus: `filament_low` {spool_id,label,remaining_g,slot_label}, `drying_done` {spool_id,label} (printer_id 0).
    Example: the queue listens for `plate_cleared` and calls `manager.start_print(...)` when `manager.can_start(pid)` is true.
 3. **Database changes**: append a new SQL string to `db.MIGRATIONS`. Never edit or reorder existing entries. Prefix your tables with the feature (`queue_items`, `filament_spools`, ...). Reference printers with `REFERENCES printers(id) ON DELETE CASCADE`.
 4. **API**: JSON under `/api/<feature>/...`. Errors as `HTTPException` with a Danish `detail` message (shown to the user as-is). Raise `AdapterError` for printer problems.
@@ -56,6 +57,14 @@ tests/               pytest; API tests drive simulated printers end to end
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
 10. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
+
+## Feature modules
+
+- `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
+- `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
+- `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
+- Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
 ## Business module (`app/business/`, optional)
 
