@@ -64,6 +64,33 @@ class NotifyService:
         self._recent: dict[tuple, float] = {}
         self._tasks: set[asyncio.Task] = set()
         self.sender = channels.send  # replaced in tests
+        self._renderers: dict = {}
+
+    # ---- events from other modules -------------------------------------
+    def register_event(self, key: str, urgent: bool = False, default: bool = True, render=None, tags=None):
+        """Let another module send its own notification kind.
+
+        ``render(printer_id, data) -> (title, body) | None`` turns the module's bus event ``key`` into a message.
+        The first time a default-on kind appears it is switched on for the channels that already exist, so
+        nobody misses it because they set up notifications before the module existed."""
+        EVENTS[key] = (urgent, default)
+        if default and key not in DEFAULT_EVENTS:
+            DEFAULT_EVENTS.append(key)
+        if render:
+            self._renderers[key] = (render, tags or [])
+        seen = self.db.one("SELECT value FROM settings WHERE key = 'notify.known_events'")
+        known = json.loads(seen["value"]) if seen else None
+        if known is None:  # first run with this feature: remember what existed already
+            known = [k for k in EVENTS if k != key] if self.db.one("SELECT 1 AS x FROM notify_channels") else list(EVENTS)
+        if key not in known:
+            if default:
+                for r in self.db.query("SELECT id, events FROM notify_channels"):
+                    evs = json.loads(r["events"])
+                    if key not in evs:
+                        self.db.execute("UPDATE notify_channels SET events = ? WHERE id = ?", (json.dumps(evs + [key]), r["id"]))
+            known.append(key)
+        self.db.execute("INSERT INTO settings (key, value) VALUES ('notify.known_events', ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (json.dumps(known),))
 
     # ---- channels ----------------------------------------------------
     def _view(self, r: dict) -> dict:
@@ -162,7 +189,7 @@ class NotifyService:
                "url": self._url(printer_id), "printer_id": printer_id,
                "tags": {"print_done": ["white_check_mark"], "print_failed": ["x"], "printer_error": ["warning"],
                         "printer_paused": ["pause_button"], "filament_low": ["spool_of_thread"],
-                        "drying_done": ["fire"]}.get(event, [])}
+                        "drying_done": ["fire"]}.get(event, self._renderers.get(event, (None, []))[1])}
         for r in self.db.query("SELECT * FROM notify_channels WHERE enabled = 1"):
             if event not in json.loads(r["events"]):
                 continue
@@ -182,6 +209,12 @@ class NotifyService:
 
     # ---- events → messages -----------------------------------------
     def on_event(self, event: str, pid: int, data: dict):
+        if event in self._renderers:
+            render, _ = self._renderers[event]
+            msg = render(pid, data)
+            if msg:
+                self.notify(event, msg[0], msg[1], pid or None)
+            return
         name = self._printer_name(pid)
         if event == "job_finished":
             job = self.db.one("SELECT * FROM print_jobs WHERE id = ?", (data.get("job_id"),)) if data.get("job_id") else None
