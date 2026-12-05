@@ -60,7 +60,7 @@ tests/               pytest; API tests drive simulated printers end to end
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
-10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
+10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p), top})` from `static/extensions.js` (`top: true` puts it right after "needs you", like the camera). `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
 11. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
 
 ## Feature modules
@@ -70,6 +70,15 @@ tests/               pytest; API tests drive simulated printers end to end
 - `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
+
+## Camera module (`app/camera/`)
+
+Module id `camera` (on by default). `GET /api/camera` lists every printer's camera (`available`, `kind`, `reason` in Danish, rotation/mirroring, settings with the password masked); `GET /api/camera/{id}/stream` is multipart MJPEG for a plain `<img>`, `/snapshot` one image, `PUT /api/camera/{id}` the per-printer settings (`mode` auto | url | off, `url`, `rotate`, `flip_h`, `flip_v`), `POST /api/camera/test` tries an address.
+
+- `sources.py`: `HttpSource` (MJPEG or a still image fetched again), `BambuJpegSource` (P1/A1: TLS port 6000, 80-byte login, 16-byte header + JPEG per frame), `FfmpegSource` (RTSP(S), e.g. X1/H2/P2S on `rtsps://bblp:<code>@<ip>:322/streaming/live/1`; needs `ffmpeg` on the PATH), `DemoSource` (drawn PNG for simulator printers).
+- `hub.py`: `CameraHub`, one upstream connection per camera shared by every viewer; opened on demand, closed `IDLE_GRACE_S` after the last viewer, reconnects with backoff.
+- `service.py`: finds the camera per brand. Bambu decides by `state.extra["rtsp_url"]` (from the printer's `ipcam` report) and the model; Klipper reads `/server/webcams/list` (URLs relative to port 80); OctoPrint reads `/api/settings` (classic webcam). Settings live in settings key `camera.printers` (via `Prefs`), so there is no migration.
+- UI: `static/camera.js` (`CamView`, full screen, settings dialog), `static/pages/cameras.js` (page `#/cameras`, dashboard strip of busy printers, printer window section) and `static/camera.css`. The printer window moves one persistent `CamView` element into each redraw so the live stream is not restarted. Streams pause while the tab is hidden.
 
 ## Business module (`app/business/`, optional)
 

@@ -14,3 +14,4 @@ import "./library.js";
 import "./plan.js";
 import "../queue-setup.js";
 import "../queue-extras.js";
+import "./cameras.js";

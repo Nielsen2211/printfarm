@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .adapters import ADAPTERS
 from .business.routes import register as register_business
+from .camera import routes as camera_routes
 from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
@@ -117,6 +118,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         yield
         if bg:
             bg.cancel()
+        await app.state.camera.close()
         await manager.stop()
 
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
@@ -334,6 +336,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(filament_routes.create_router(app, db, manager))
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
+    app.include_router(camera_routes.create_router(app, db, manager))
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")
