@@ -33,6 +33,67 @@ MIGRATIONS: list[str] = [
     CREATE INDEX print_jobs_printer ON print_jobs(printer_id, started_at);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
+    # 2: file library and print queue (app/queue)
+    """
+    CREATE TABLE IF NOT EXISTS library_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        ext TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        folder TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        meta TEXT NOT NULL DEFAULT '{}',
+        sliced INTEGER NOT NULL DEFAULT 0,
+        printer_model TEXT NOT NULL DEFAULT '',
+        est_time_s INTEGER,
+        filament_g REAL,
+        has_thumb INTEGER NOT NULL DEFAULT 0,
+        print_count INTEGER NOT NULL DEFAULT 0,
+        last_printed_at REAL,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS library_files_sha ON library_files(sha256);
+    CREATE TABLE IF NOT EXISTS queue_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        file_id INTEGER NOT NULL REFERENCES library_files(id) ON DELETE CASCADE,
+        plate INTEGER NOT NULL DEFAULT 1,
+        copies INTEGER NOT NULL DEFAULT 1,
+        done INTEGER NOT NULL DEFAULT 0,
+        failed INTEGER NOT NULL DEFAULT 0,
+        fail_streak INTEGER NOT NULL DEFAULT 0,
+        priority INTEGER NOT NULL DEFAULT 0,
+        position REAL NOT NULL,
+        held INTEGER NOT NULL DEFAULT 0,
+        hold_reason TEXT,
+        printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL,
+        group_name TEXT,
+        tag TEXT,
+        note TEXT NOT NULL DEFAULT '',
+        options TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'queued',  -- queued | done | cancelled
+        created_at REAL NOT NULL,
+        finished_at REAL
+    );
+    CREATE INDEX IF NOT EXISTS queue_items_status ON queue_items(status, priority, position);
+    CREATE INDEX IF NOT EXISTS queue_items_tag ON queue_items(tag);
+    CREATE TABLE IF NOT EXISTS queue_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL REFERENCES queue_items(id) ON DELETE CASCADE,
+        printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
+        print_job_id INTEGER,
+        started_at REAL NOT NULL,
+        ended_at REAL,
+        outcome TEXT,  -- NULL while running, then success | failed | cancelled | error
+        error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS queue_runs_open ON queue_runs(printer_id, ended_at);
+    CREATE TABLE IF NOT EXISTS queue_printers (
+        printer_id INTEGER PRIMARY KEY REFERENCES printers(id) ON DELETE CASCADE,
+        auto INTEGER NOT NULL DEFAULT 1
+    );
+    """,
 ]
 
 

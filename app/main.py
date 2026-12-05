@@ -20,6 +20,7 @@ from .adapters import ADAPTERS
 from .db import Database
 from .manager import MASK, PrinterManager
 from .models import AdapterError
+from .queue import create_router as create_queue_router
 
 STATIC = Path(__file__).parent / "static"
 
@@ -59,6 +60,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
     app.state.db = db
     app.state.manager = manager
+    app.include_router(create_queue_router(app, data_dir))
 
     def fail(e: Exception, code=409):
         raise HTTPException(code, str(e))

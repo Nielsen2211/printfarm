@@ -1,0 +1,666 @@
+"""Print queue: items waiting to be printed, automatic start on free printers, the plan ahead.
+
+Public Python API (used by other modules, e.g. app/business): ``app.state.queue`` is a QueueService.
+
+    add_item(file_id, copies=1, priority=0, tag=None, printer_id=None, group=None, note="", plate=1) -> item_id
+    cancel_by_tag(tag) -> int          items(tag=..., status=...) -> list[dict]       item(id) -> dict
+    add_matcher(fn)                    fn(printer_view, item) -> (ok, reason): veto a printer for an item
+
+Events on ``manager.events`` (printer_id = the printer that prints):
+    queue_item_started  {item_id, run_id, tag, file_id}
+    queue_item_finished {item_id, run_id, tag, file_id, outcome}   outcome: success | failed | cancelled
+    queue_item_done     {item_id, tag, file_id}                    all copies printed
+A failed or cancelled copy goes back into the queue by itself.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections import deque
+from typing import Callable
+
+from ..db import Database
+from ..manager import PrinterManager
+from ..models import AdapterError
+from . import planner
+from .library import Library
+from .metadata import clean_model
+from .schedule import Schedule
+
+log = logging.getLogger(__name__)
+
+PRIORITIES = {2: "Haster", 1: "Høj", 0: "Normal", -1: "Lav"}
+START_TIMEOUT_S = 6 * 60      # printer must report printing this long after we sent the file
+COOLDOWN_S = 5 * 60           # don't retry a printer that refused a job right away
+TICK_S = 5.0
+
+Matcher = Callable[[dict, dict], "tuple[bool, str | None]"]
+
+
+def _hex_rgb(c: str) -> tuple[int, int, int] | None:
+    c = (c or "").lstrip("#")
+    if len(c) < 6:
+        return None
+    try:
+        return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+    except ValueError:
+        return None
+
+
+def color_distance(a: str, b: str) -> float:
+    x, y = _hex_rgb(a), _hex_rgb(b)
+    if not x or not y:
+        return 999.0
+    return sum((i - j) ** 2 for i, j in zip(x, y)) ** 0.5
+
+
+def same_type(a: str, b: str) -> bool:
+    a, b = (a or "").upper().replace(" ", ""), (b or "").upper().replace(" ", "")
+    return bool(a and b) and (a == b or a.startswith(b) or b.startswith(a))
+
+
+def ams_mapping(ams: list[dict], filaments: list[dict]) -> list[int] | None:
+    """Map each project filament (by slot) to an AMS tray: same type, closest colour.
+    Returns Bambu's ams_mapping list (global tray id per project filament, -1 = unused) or None."""
+    if not ams or not filaments:
+        return None
+    slots = [f for f in filaments if f.get("slot")]
+    if not slots:
+        return None
+    mapping = [-1] * max(f["slot"] for f in slots)
+    for f in slots:
+        cands = [a for a in ams if same_type(a.get("type"), f.get("type"))]
+        if not cands:
+            return None
+        best = min(cands, key=lambda a: color_distance(a.get("color", ""), f.get("color", "")))
+        mapping[f["slot"] - 1] = int(best.get("unit", 0)) * 4 + int(best.get("slot", 0))
+    return mapping
+
+
+class QueueService:
+    def __init__(self, db: Database, manager: PrinterManager, library: Library):
+        self.db = db
+        self.manager = manager
+        self.library = library
+        self.matchers: list[Matcher] = []
+        self.log: deque[dict] = deque(maxlen=80)
+        self._pending: dict[int, int] = {}    # printer_id -> run_id sent but not yet printing
+        self._cooldown: dict[int, float] = {}
+        self._lock = asyncio.Lock()
+        self._task: asyncio.Task | None = None
+        self._kick_handle: asyncio.TimerHandle | None = None
+        manager.events.subscribe(self._on_event)
+
+    # ---------------------------------------------------------------- lifecycle
+    async def start(self):
+        self._recover()
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self):
+        if self._task:
+            self._task.cancel()
+
+    def _recover(self):
+        """After a restart: settle runs whose print ended while we were down."""
+        for run in self.db.query("SELECT * FROM queue_runs WHERE ended_at IS NULL"):
+            job = self.db.one("SELECT * FROM print_jobs WHERE id = ?", (run["print_job_id"],)) if run["print_job_id"] else None
+            if job and job["ended_at"] is None:
+                continue  # still printing; the manager reports the end as usual
+            if job:
+                self._finish_run(run, job["outcome"] or "failed")
+            else:
+                self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
+                                (time.time(), "Afbrudt da PrintFarm genstartede", run["id"]))
+
+    async def _loop(self):
+        while True:
+            await asyncio.sleep(TICK_S)
+            try:
+                self._check_timeouts()
+                await self.dispatch()
+            except Exception:  # noqa: BLE001
+                log.exception("queue tick failed")
+
+    def kick(self, delay: float = 0.3):
+        """Dispatch soon (debounced). Safe to call from event handlers."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._kick_handle:
+            self._kick_handle.cancel()
+        self._kick_handle = loop.call_later(delay, lambda: asyncio.ensure_future(self.dispatch()))
+
+    def changed(self):
+        self.manager.broadcast({"type": "queue.update"})
+
+    def note(self, kind: str, text: str, printer_id: int | None = None, item_id: int | None = None):
+        self.log.appendleft({"at": time.time(), "kind": kind, "text": text, "printer_id": printer_id, "item_id": item_id})
+
+    # ---------------------------------------------------------------- settings
+    def _setting(self, key: str, default):
+        r = self.db.one("SELECT value FROM settings WHERE key = ?", (key,))
+        return json.loads(r["value"]) if r else default
+
+    def _set_setting(self, key: str, value):
+        self.db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (key, json.dumps(value)))
+
+    @property
+    def auto(self) -> bool:
+        return bool(self._setting("queue.auto", True))
+
+    @property
+    def schedule(self) -> Schedule:
+        try:
+            return Schedule.from_dict(self._setting("queue.schedule", {}))
+        except ValueError:
+            return Schedule()
+
+    @property
+    def max_failures(self) -> int:
+        return int(self._setting("queue.max_failures", 3))
+
+    def settings(self) -> dict:
+        return {"auto": self.auto, "schedule": self.schedule.to_dict(), "max_failures": self.max_failures,
+                "printers": {r["printer_id"]: bool(r["auto"]) for r in self.db.query("SELECT * FROM queue_printers")}}
+
+    def update_settings(self, auto: bool | None = None, schedule: dict | None = None, max_failures: int | None = None):
+        if schedule is not None:
+            self._set_setting("queue.schedule", Schedule.from_dict(schedule).to_dict())
+        if auto is not None:
+            self._set_setting("queue.auto", bool(auto))
+            self.note("info", "Automatisk start er slået til" if auto else "Automatisk start er sat på pause")
+        if max_failures is not None:
+            self._set_setting("queue.max_failures", max(1, int(max_failures)))
+        self.changed()
+        self.kick()
+
+    def printer_auto(self, pid: int) -> bool:
+        r = self.db.one("SELECT auto FROM queue_printers WHERE printer_id = ?", (pid,))
+        return bool(r["auto"]) if r else True
+
+    def set_printer_auto(self, pid: int, auto: bool):
+        self.db.execute("INSERT INTO queue_printers (printer_id, auto) VALUES (?, ?) "
+                        "ON CONFLICT(printer_id) DO UPDATE SET auto = excluded.auto", (pid, int(auto)))
+        self.changed()
+        self.kick()
+
+    # ---------------------------------------------------------------- items
+    def add_matcher(self, fn: Matcher):
+        self.matchers.append(fn)
+
+    def add_item(self, file_id: int, copies: int = 1, priority: int = 0, tag: str | None = None,
+                 printer_id: int | None = None, group: str | None = None, note: str = "", plate: int = 1,
+                 options: dict | None = None, held: bool = False, top: bool = False) -> int:
+        f = self.library.get(file_id)
+        if not f:
+            raise ValueError("Filen findes ikke i biblioteket")
+        if copies < 1 or copies > 10000:
+            raise ValueError("Antal skal være mellem 1 og 10000")
+        if priority not in PRIORITIES:
+            raise ValueError("Ukendt prioritet")
+        if f["plates"] and plate not in [p["index"] for p in f["plates"]]:
+            raise ValueError(f"Filen har ingen plade {plate}")
+        if printer_id is not None and not self.db.get_printer(printer_id):
+            raise ValueError("Printeren findes ikke")
+        pos = self.db.one("SELECT MIN(position) AS lo, MAX(position) AS hi FROM queue_items WHERE status = 'queued'")
+        position = ((pos["lo"] or 0) - 1) if top else ((pos["hi"] or 0) + 1)
+        iid = self.db.execute(
+            "INSERT INTO queue_items (file_id, plate, copies, priority, position, held, printer_id, group_name, tag, note,"
+            " options, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (file_id, plate, copies, priority, position, int(held), printer_id, (group or None), tag, note or "",
+             json.dumps(options or {}), time.time()))
+        self.changed()
+        self.kick()
+        return iid
+
+    def update_item(self, iid: int, **fields):
+        it = self.db.one("SELECT * FROM queue_items WHERE id = ?", (iid,))
+        if not it or it["status"] == "cancelled":
+            raise KeyError(iid)
+        cols: dict = {}
+        if "copies" in fields and fields["copies"] is not None:
+            c = int(fields["copies"])
+            if c < 1 or c > 10000:
+                raise ValueError("Antal skal være mellem 1 og 10000")
+            cols["copies"] = c
+            done_now = it["done"] >= c
+            cols["status"] = "done" if done_now and it["status"] != "cancelled" else "queued"
+            cols["finished_at"] = (it["finished_at"] or time.time()) if done_now else None
+        if fields.get("priority") is not None:
+            if fields["priority"] not in PRIORITIES:
+                raise ValueError("Ukendt prioritet")
+            cols["priority"] = fields["priority"]
+        if "held" in fields and fields["held"] is not None:
+            cols["held"] = int(bool(fields["held"]))
+            if not fields["held"]:
+                cols["hold_reason"] = None
+                cols["fail_streak"] = 0
+        for k, col in (("printer_id", "printer_id"), ("group", "group_name")):
+            if k in fields:
+                cols[col] = fields[k] or None
+        if fields.get("note") is not None:
+            cols["note"] = fields["note"]
+        if fields.get("options") is not None:
+            cols["options"] = json.dumps(fields["options"])
+        if cols:
+            sets = ", ".join(f"{k} = ?" for k in cols)
+            self.db.execute(f"UPDATE queue_items SET {sets} WHERE id = ?", (*cols.values(), iid))
+        self.changed()
+        self.kick()
+
+    def remove_item(self, iid: int) -> bool:
+        """Take an item out of the queue. Copies already printing finish normally."""
+        it = self.db.one("SELECT * FROM queue_items WHERE id = ?", (iid,))
+        if not it:
+            return False
+        if self.db.one("SELECT 1 AS x FROM queue_runs WHERE item_id = ?", (iid,)):
+            self.db.execute("UPDATE queue_items SET status = 'cancelled', finished_at = ? WHERE id = ?", (time.time(), iid))
+        else:
+            self.db.execute("DELETE FROM queue_items WHERE id = ?", (iid,))
+        self.changed()
+        return True
+
+    def cancel_by_tag(self, tag: str) -> int:
+        ids = [r["id"] for r in self.db.query("SELECT id FROM queue_items WHERE tag = ? AND status = 'queued'", (tag,))]
+        for i in ids:
+            self.remove_item(i)
+        return len(ids)
+
+    def reorder(self, ids: list[int]):
+        """Set the queue order: ``ids`` first in this order, others keep their relative order after them."""
+        rest = [r["id"] for r in self.db.query(
+            "SELECT id FROM queue_items WHERE status = 'queued' ORDER BY position, id") if r["id"] not in ids]
+        for n, iid in enumerate(list(ids) + rest):
+            self.db.execute("UPDATE queue_items SET position = ? WHERE id = ?", (n, iid))
+        self.changed()
+        self.kick()
+
+    def clear_done(self) -> int:
+        n = self.db.one("SELECT COUNT(*) AS n FROM queue_items WHERE status != 'queued'")["n"]
+        self.db.execute("DELETE FROM queue_items WHERE status != 'queued' AND id NOT IN "
+                        "(SELECT item_id FROM queue_runs WHERE ended_at IS NULL)")
+        self.changed()
+        return n
+
+    # ---------------------------------------------------------------- views
+    def _active_runs(self) -> dict[int, list[dict]]:
+        out: dict[int, list[dict]] = {}
+        for r in self.db.query("SELECT * FROM queue_runs WHERE ended_at IS NULL"):
+            out.setdefault(r["item_id"], []).append(r)
+        return out
+
+    def items(self, status: str = "active", tag: str | None = None, with_eta: bool = False) -> list[dict]:
+        where, params = [], []
+        if status == "active":
+            where.append("(i.status = 'queued' OR i.id IN (SELECT item_id FROM queue_runs WHERE ended_at IS NULL))")
+        elif status == "done":
+            where.append("i.status = 'done'")
+        elif status != "all":
+            where.append("i.status = ?")
+            params.append(status)
+        if tag is not None:
+            where.append("i.tag = ?")
+            params.append(tag)
+        rows = self.db.query(
+            "SELECT i.*, p.name AS printer_name FROM queue_items i LEFT JOIN printers p ON p.id = i.printer_id"
+            f" {'WHERE ' + ' AND '.join(where) if where else ''}"
+            " ORDER BY CASE i.status WHEN 'queued' THEN 0 ELSE 1 END, i.priority DESC, i.position, i.id", params)
+        files = {}
+        active = self._active_runs()
+        out = [self._item_view(r, files, active) for r in rows]
+        if with_eta and status == "active":
+            plan = self.plan()
+            for it in out:
+                it["eta"] = plan["eta"].get(it["id"])
+        return out
+
+    def item(self, iid: int) -> dict | None:
+        r = self.db.one("SELECT i.*, p.name AS printer_name FROM queue_items i LEFT JOIN printers p ON p.id = i.printer_id"
+                        " WHERE i.id = ?", (iid,))
+        return self._item_view(r, {}, self._active_runs()) if r else None
+
+    def _item_view(self, r: dict, files: dict, active: dict) -> dict:
+        f = files.get(r["file_id"]) or self.library.get(r["file_id"])
+        files[r["file_id"]] = f
+        plate = self.library.plate_info(f, r["plate"]) if f else {}
+        runs = active.get(r["id"], [])
+        printing = []
+        for run in runs:
+            v = self.manager.printer_view(run["printer_id"])
+            printing.append({"run_id": run["id"], "printer_id": run["printer_id"], "printer_name": v["name"] if v else "?",
+                             "progress": v["state"]["progress"] if v else None,
+                             "remaining_s": v["state"]["remaining_s"] if v else None,
+                             "status": v["display_status"] if v else None, "started_at": run["started_at"]})
+        multi = bool(f and len(f["plates"]) > 1)
+        thumb = None
+        if f and f["has_thumb"]:
+            thumb = f["thumbnail_url"] + (f"?plate={r['plate']}" if multi else "")
+        remaining = max(0, r["copies"] - r["done"] - len(runs)) if r["status"] == "queued" else 0
+        return {
+            "id": r["id"], "file_id": r["file_id"], "plate": r["plate"],
+            "name": (f["name"] if f else "?") + (f" · plade {r['plate']}" if multi else ""),
+            "filename": f["filename"] if f else None, "ext": f["ext"] if f else None,
+            "sliced": f["sliced"] if f else False, "printer_model": f["printer_model"] if f else "",
+            "est_time_s": plate.get("est_time_s"), "filament_g": plate.get("filament_g"),
+            "filaments": plate.get("filaments") or [], "thumbnail_url": thumb,
+            "copies": r["copies"], "done": r["done"], "failed": r["failed"], "printing": len(runs),
+            "remaining": remaining, "priority": r["priority"], "position": r["position"],
+            "held": bool(r["held"]), "hold_reason": r["hold_reason"],
+            "printer_id": r["printer_id"], "printer_name": r.get("printer_name"), "group": r["group_name"],
+            "tag": r["tag"], "note": r["note"], "options": json.loads(r["options"] or "{}"),
+            "status": r["status"], "created_at": r["created_at"], "finished_at": r["finished_at"],
+            "runs": printing, "eta": None,
+        }
+
+    def runs(self, limit: int = 100) -> list[dict]:
+        return self.db.query(
+            "SELECT r.*, p.name AS printer_name, f.name AS file_name FROM queue_runs r"
+            " JOIN printers p ON p.id = r.printer_id JOIN queue_items i ON i.id = r.item_id"
+            " JOIN library_files f ON f.id = i.file_id ORDER BY r.started_at DESC LIMIT ?", (limit,))
+
+    # ---------------------------------------------------------------- matching
+    def fits(self, pv: dict, it: dict) -> tuple[bool, str | None]:
+        """Can printer ``pv`` (manager.printer_view) print queue item ``it`` (item view)?"""
+        if it["held"]:
+            return False, "Sat på hold"
+        if it["printer_id"] is not None and it["printer_id"] != pv["id"]:
+            return False, f"Kun til {it.get('printer_name') or 'en anden printer'}"
+        if it["group"] and it["group"] != pv["group"]:
+            return False, f"Kun til gruppen {it['group']}"
+        if "print" not in pv["capabilities"]:
+            return False, "Printeren kan ikke starte print"
+        if it["ext"] not in pv["accepts"]:
+            return False, f"Printeren tager ikke {it['ext']}-filer"
+        if it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
+            return False, "Filen er ikke slicet"
+        opts = it.get("options") or {}
+        want, have = clean_model(it.get("printer_model") or "").lower(), clean_model(pv.get("model") or "").lower()
+        if want and have and not opts.get("any_model") and want not in have and have not in want:
+            return False, f"Slicet til {it['printer_model']}"
+        ams = (pv["state"].get("extra") or {}).get("ams") or []
+        if ams and it["filaments"]:
+            for f in it["filaments"]:
+                if f.get("type") and not any(same_type(a.get("type"), f["type"]) for a in ams):
+                    return False, f"Mangler {f['type']} i AMS"
+                if opts.get("match_color") and f.get("color") and not any(
+                        same_type(a.get("type"), f["type"]) and color_distance(a.get("color", ""), f["color"]) < 60 for a in ams):
+                    return False, f"Mangler farven {f['color']} i AMS"
+        for m in self.matchers:
+            try:
+                ok, why = m(pv, it)
+            except Exception:  # noqa: BLE001
+                log.exception("queue matcher failed")
+                continue
+            if not ok:
+                return False, why
+        return True, None
+
+    def why_waiting(self, it: dict, views: list[dict] | None = None) -> str | None:
+        """Short Danish reason why an item is not printing now, for the UI."""
+        if it["held"]:
+            return it["hold_reason"] or "Sat på hold"
+        if it["remaining"] == 0:
+            return None
+        views = views if views is not None else self.manager.all_views()
+        fitting = [v for v in views if self.fits(v, it)[0]]
+        if not views:
+            return "Ingen printere tilføjet"
+        if not fitting:
+            return self.fits(views[0], it)[1] if len(views) == 1 else "Ingen printer passer: " + (
+                self.fits(views[0], it)[1] or "")
+        if not self.auto:
+            return "Automatisk start er på pause"
+        if not any(self.printer_auto(v["id"]) for v in fitting):
+            return "Automatisk start er slået fra på de printere, der passer"
+        if not any(v["can_start"] for v in fitting):
+            return "Venter på en ledig printer"
+        return "Venter på tur"
+
+    # ---------------------------------------------------------------- dispatch
+    def _queued(self) -> list[dict]:
+        return [it for it in self.items("active") if it["status"] == "queued"]
+
+    async def dispatch(self) -> list[dict]:
+        """Start queued items on every free printer that allows it. Returns the starts made."""
+        if not self.auto:
+            return []
+        async with self._lock:
+            started = []
+            now = time.time()
+            sched = self.schedule
+            for pv in self.manager.all_views():
+                pid = pv["id"]
+                if not pv["can_start"] or pid in self._pending or self._cooldown.get(pid, 0) > now:
+                    continue
+                if not self.printer_auto(pid):
+                    continue
+                items = self._queued()
+                it = planner.pick(pv, items, now, sched, self.fits)
+                if it is None:
+                    continue
+                if await self._start_on(pv, it):
+                    started.append({"printer_id": pid, "item_id": it["id"]})
+            if started:
+                self.changed()
+            return started
+
+    async def start_now(self, iid: int, pid: int) -> None:
+        """Start one copy of an item on a given printer right away (manual 'Print nu')."""
+        it = self.item(iid)
+        pv = self.manager.printer_view(pid)
+        if not it or not pv:
+            raise ValueError("Findes ikke")
+        if it["remaining"] < 1:
+            raise ValueError("Alle kopier er allerede startet")
+        ok, why = self.manager.can_start(pid)
+        if not ok:
+            raise AdapterError(why)
+        ok, why = self.fits(pv, {**it, "held": False, "printer_id": None, "group": None})
+        if not ok:
+            raise AdapterError(why)
+        async with self._lock:
+            if pid in self._pending:
+                raise AdapterError("Printeren er ved at starte et andet print")
+            if not await self._start_on(pv, it, raise_errors=True):
+                raise AdapterError("Printet kunne ikke startes")
+        self.changed()
+
+    async def _start_on(self, pv: dict, it: dict, raise_errors: bool = False) -> bool:
+        pid = pv["id"]
+        f = self.library.get(it["file_id"])
+        path = self.library.path(f) if f else None
+        if not path or not path.exists():
+            self.db.execute("UPDATE queue_items SET held = 1, hold_reason = ? WHERE id = ?",
+                            ("Filen mangler på disken", it["id"]))
+            self.note("error", f"{it['name']}: filen mangler på disken", pid, it["id"])
+            return False
+        opts = {"plate": it["plate"], **(it.get("options") or {})}
+        if it.get("est_time_s"):
+            opts.setdefault("duration_s", it["est_time_s"])  # used by the simulator
+        ams = (pv["state"].get("extra") or {}).get("ams") or []
+        mapping = ams_mapping(ams, it["filaments"])
+        if mapping and "ams_mapping" not in opts:
+            opts["ams_mapping"] = mapping
+        run_id = self.db.execute("INSERT INTO queue_runs (item_id, printer_id, started_at) VALUES (?,?,?)",
+                                 (it["id"], pid, time.time()))
+        self._pending[pid] = run_id
+        try:
+            await self.manager.start_print(pid, path, f["filename"], opts)
+        except Exception as e:  # noqa: BLE001
+            self._pending.pop(pid, None)
+            msg = str(e) or e.__class__.__name__
+            self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
+                            (time.time(), msg, run_id))
+            self._cooldown[pid] = time.time() + COOLDOWN_S
+            self.note("error", f"Kunne ikke starte {it['name']} på {pv['name']}: {msg}", pid, it["id"])
+            log.warning("queue start failed on %s: %s", pid, msg)
+            if raise_errors:
+                raise AdapterError(msg) from e
+            return False
+        self.note("start", f"{it['name']} startet på {pv['name']}", pid, it["id"])
+        # Fast printers (simulator) already reported job_started inside start_print.
+        return True
+
+    def _check_timeouts(self):
+        now = time.time()
+        for pid, run_id in list(self._pending.items()):
+            run = self.db.one("SELECT * FROM queue_runs WHERE id = ?", (run_id,))
+            if not run or run["ended_at"] is not None:
+                self._pending.pop(pid, None)
+                continue
+            if now - run["started_at"] > START_TIMEOUT_S:
+                self._pending.pop(pid, None)
+                self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
+                                (now, "Printeren begyndte ikke at printe", run_id))
+                self._cooldown[pid] = now + COOLDOWN_S
+                pv = self.manager.printer_view(pid)
+                self.note("error", f"{pv['name'] if pv else 'Printeren'} begyndte ikke at printe. Prøver igen om lidt.", pid, run["item_id"])
+                self.changed()
+
+    # ---------------------------------------------------------------- printer events
+    def _on_event(self, event: str, pid: int, data: dict):
+        if event == "job_started":
+            run_id = self._pending.pop(pid, None)
+            if run_id is None:
+                return
+            self.db.execute("UPDATE queue_runs SET print_job_id = ? WHERE id = ?", (data.get("job_id"), run_id))
+            run = self.db.one("SELECT r.*, i.tag, i.file_id FROM queue_runs r JOIN queue_items i ON i.id = r.item_id WHERE r.id = ?", (run_id,))
+            self.manager.events.emit("queue_item_started", pid, {"item_id": run["item_id"], "run_id": run_id,
+                                                                  "tag": run["tag"], "file_id": run["file_id"]})
+            self.changed()
+        elif event == "job_finished":
+            run = self.db.one("SELECT * FROM queue_runs WHERE printer_id = ? AND ended_at IS NULL "
+                              "ORDER BY started_at DESC LIMIT 1", (pid,))
+            if run and (run["print_job_id"] in (None, data.get("job_id"))):
+                self._pending.pop(pid, None)
+                self._finish_run(run, data.get("outcome") or "failed")
+                self.changed()
+        elif event in ("plate_cleared", "printer_added"):
+            self.kick()
+        elif event == "state_changed" and data.get("new") in ("idle", "finished", "failed"):
+            self.kick(1.0)
+
+    def _finish_run(self, run: dict, outcome: str):
+        now = time.time()
+        self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = ? WHERE id = ?", (now, outcome, run["id"]))
+        it = self.db.one("SELECT * FROM queue_items WHERE id = ?", (run["item_id"],))
+        if not it:
+            return
+        pid = run["printer_id"]
+        name = (self.library.get(it["file_id"]) or {}).get("name", "?")
+        if outcome == "success":
+            done = it["done"] + 1
+            finished = done >= it["copies"]
+            self.db.execute("UPDATE queue_items SET done = ?, fail_streak = 0, status = ?, finished_at = ? WHERE id = ?",
+                            (done, "done" if finished and it["status"] == "queued" else it["status"],
+                             now if finished else None, it["id"]))
+            self.library.mark_printed(it["file_id"])
+            self.note("done", f"{name} færdig ({done}/{it['copies']})", pid, it["id"])
+        else:
+            streak = it["fail_streak"] + (1 if outcome == "failed" else 0)
+            hold = outcome == "failed" and streak >= self.max_failures and it["status"] == "queued"
+            self.db.execute("UPDATE queue_items SET failed = failed + 1, fail_streak = ?, held = ?, hold_reason = ? WHERE id = ?",
+                            (streak, int(hold or it["held"]),
+                             f"Fejlede {streak} gange i træk. Tjek filen og printeren, og tag den af hold igen." if hold else it["hold_reason"],
+                             it["id"]))
+            what = "fejlede" if outcome == "failed" else "blev stoppet"
+            self.note("failed", f"{name} {what}. Kopien er lagt tilbage i køen." + (" Sat på hold efter gentagne fejl." if hold else ""),
+                      pid, it["id"])
+        self.manager.events.emit("queue_item_finished", pid, {"item_id": it["id"], "run_id": run["id"], "tag": it["tag"],
+                                                              "file_id": it["file_id"], "outcome": outcome})
+        if outcome == "success" and it["done"] + 1 >= it["copies"]:
+            self.manager.events.emit("queue_item_done", pid, {"item_id": it["id"], "tag": it["tag"], "file_id": it["file_id"]})
+
+    # ---------------------------------------------------------------- plan
+    def plan(self, hours: int = 48) -> dict:
+        now = time.time()
+        sched = self.schedule
+        views = self.manager.all_views()
+        active = self._active_runs()
+        run_by_printer = {r["printer_id"]: r for runs in active.values() for r in runs}
+        printers = []
+        for v in views:
+            p = {"id": v["id"], "name": v["name"], "group": v["group"], "model": v["model"], "kind": v["kind"],
+                 "accepts": v["accepts"], "capabilities": v["capabilities"], "state": v["state"],
+                 "job_name": v["state"].get("job_name"), "item_id": (run_by_printer.get(v["id"]) or {}).get("item_id")}
+            st = v["state"]["status"]
+            if not v["enabled"] or st == "offline":
+                p.update(plan_state="off", plan_reason="Offline")
+            elif st == "error":
+                p.update(plan_state="off", plan_reason="Fejl på printeren")
+            elif st == "paused":
+                p.update(plan_state="off", plan_reason="På pause")
+            elif st in ("printing", "preparing"):
+                p.update(plan_state="busy", free_at=now + (v["state"].get("remaining_s") or 0))
+            elif v["plate_clear_pending"]:
+                p.update(plan_state="plate")
+            elif not self.printer_auto(v["id"]) or not self.auto:
+                p.update(plan_state="off", plan_reason="Automatisk start slået fra")
+            else:
+                p.update(plan_state="free")
+            if p["plan_state"] in ("busy", "plate") and (not self.printer_auto(v["id"]) or not self.auto):
+                p["no_restart"] = True
+            printers.append(p)
+        # printers that must not get new jobs still have plates to clear: plan the clear, then stop
+        items = self._queued()
+        for it in items:
+            it["active_ends"] = [now + (r["remaining_s"] or 0) for r in it["runs"]]
+        fits = lambda pv, it: (False, None) if pv.get("no_restart") else self.fits(pv, it)  # noqa: E731
+        plan = planner.simulate(now, printers, items, sched, fits, hours * 3600)
+        names = {p["id"]: p for p in printers}
+        item_by_id = {it["id"]: it for it in items}
+
+        # Group the plate changes: in rounds mode by round, otherwise by the hour they happen.
+        rounds: dict[float, dict] = {}
+        for c in plan.clears:
+            key = c["at"]
+            if sched.mode != "rounds":
+                key = max(now, c["at"])
+            r = rounds.setdefault(key, {"at": key, "plates": [], "starts": [], "filament": {}})
+            p = names[c["printer_id"]]
+            r["plates"].append({"printer_id": p["id"], "printer": p["name"], "group": p["group"], "job": c["name"],
+                                "finished_at": c["finished_at"], "waits_s": max(0, c["at"] - c["finished_at"])})
+        for a in plan.assignments:
+            key = a["start"]
+            if key not in rounds:
+                rounds[key] = {"at": key, "plates": [], "starts": [], "filament": {}}
+            r = rounds[key]
+            it = item_by_id[a["item_id"]]
+            p = names[a["printer_id"]]
+            r["starts"].append({"printer_id": p["id"], "printer": p["name"], "item_id": it["id"], "name": it["name"],
+                                "end": a["end"], "estimated": a["estimated"]})
+            for f in it["filaments"] or [{"type": "", "color": "", "grams": it.get("filament_g")}]:
+                k = f"{f.get('type') or '?'}|{f.get('color') or ''}"
+                e = r["filament"].setdefault(k, {"type": f.get("type") or "", "color": f.get("color") or "", "grams": 0.0})
+                e["grams"] += f.get("grams") or 0
+        out_rounds = []
+        for r in sorted(rounds.values(), key=lambda r: r["at"]):
+            r["filament"] = sorted(r["filament"].values(), key=lambda e: -e["grams"])
+            out_rounds.append(r)
+        if sched.mode == "rounds":
+            upcoming = sched.round_times(now, now + hours * 3600)
+            have = {r["at"] for r in out_rounds}
+            for t in upcoming:
+                if t not in have:
+                    out_rounds.append({"at": t, "plates": [], "starts": [], "filament": []})
+            out_rounds.sort(key=lambda r: r["at"])
+
+        waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current")]
+        return {
+            "now": now, "hours": hours, "mode": sched.mode,
+            "next_round": sched.next_round(now) if sched.mode == "rounds" else None,
+            "rounds": out_rounds,
+            "timeline": [{"printer_id": p["id"], "printer": p["name"], "group": p["group"], "state": p["plan_state"],
+                          "reason": p.get("plan_reason"),
+                          "current": ({"name": p["job_name"], "end": p["free_at"]} if p["plan_state"] == "busy" else None),
+                          "jobs": [{"item_id": a["item_id"], "name": a["name"], "start": a["start"], "end": a["end"],
+                                    "estimated": a["estimated"]} for a in plan.assignments if a["printer_id"] == p["id"]],
+                          "clears": [{"at": c["at"], "finished_at": c["finished_at"]} for c in plan.clears if c["printer_id"] == p["id"]]}
+                         for p in printers],
+            "eta": plan.eta,
+            "avg_wait_s": (sum(waits) / len(waits)) if waits else 0,
+        }
