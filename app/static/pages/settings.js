@@ -3,6 +3,7 @@ import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
 import { PROFILES, bindLanguagePicker, languagePicker, t } from "../i18n.js";
 import { printersList, reloadSettings, store } from "../store.js";
 import { auth } from "../auth.js";
+import { startTour } from "../tour.js";
 
 registerPage({
   id: "settings", title: "Settings", icon: "settings", order: 90,
@@ -40,6 +41,9 @@ registerPage({
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Setup guide")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Go through the guide again, e.g. if you've gone from hobby to business.")}</p></div>
         <a class="btn" href="#/setup">${icon("sparkles")}${t("Run the guide again")}</a></div></section>
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Guided tour")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("A one-minute walk through what PrintFarm can do with the features you have on. You can skip it any time.")}</p></div>
+        <button class="btn" id="tour">${icon("info")}${t("Show me around")}</button></div></section>
       ${demos ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Demo printers")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("You have {n} demo printers. Remove them when you're ready to use your own.", { n: demos })}</p></div>
         <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Remove demo printers")}</button></div></section>` : ""}
@@ -50,6 +54,7 @@ registerPage({
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
       await save({ profile: b.dataset.p }, t("Profile saved"));
     });
+    $("#tour", main).onclick = () => startTour();
     $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Saved"));
     $$("[data-m]", main).forEach((i) => i.onchange = () => save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off")));
     if ($("#nodemo", main)) $("#nodemo", main).onclick = async () => {

@@ -31,6 +31,7 @@ app/
     ui.js            shared helpers (api, toast, icons, modal, formatting) — see DESIGN.md
     printer-ui.js    printer card/tile/drawer and the add-printer flow
     setup.js         first-run wizard + registerSetupStep()
+    tour.js          guided tour (spotlight on menu items/sections) + registerTourStep(); tour.css, lang/da/tour.js
     extensions.js    registerDashboardSection() / registerPrinterSection() / registerPrinterCardNote()
     pages/           one file per page; pages/index.js imports them
     i18n.js          t(), language switch, statuses, profiles, printer types
@@ -74,7 +75,14 @@ tests/               pytest; API tests drive simulated printers end to end
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
 10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
-11. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
+11. **Guided tour**: the tour (`static/tour.js`) shows what PrintFarm can do. It starts by itself once per browser
+   (localStorage `printfarm.tour`, after setup), can be skipped at any step (button, ✕, Esc) and is started again from the
+   `?` button in the sidebar or Settings → Guided tour (`startTour()`). A feature adds its own stop with
+   `registerTourStep({id, order, module, profiles, target, icon, title: () => t("…"), text: (profile) => t("…")})`;
+   `target` is a CSS selector (usually its menu item `#nav a[href="#/<id>"]`), and a stop whose target is not on the page
+   is left out. Built-in order: welcome 0, overview 10–30, pages 40–90, help 95, done 100. Tailor the text to
+   `profile` (hobby short, business/farm about scale). `?notour` in the address keeps it from starting (screenshots).
+12. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
 
 ## Feature modules
 

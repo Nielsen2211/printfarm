@@ -90,7 +90,7 @@ function page(main) {
 }
 
 registerPage({
-  id: "cameras", title: "Kameraer", icon: "camera", order: 30, module: "camera",
+  id: "cameras", title: "Cameras", icon: "camera", order: 30, module: "camera",
   match: /^cameras$/,
   render: page,
 });

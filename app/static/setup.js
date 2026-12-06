@@ -16,6 +16,7 @@ import { $, $$, act, api, esc, icon } from "./ui.js";
 import { KIND_INFO, PROFILES, bindLanguagePicker, languagePicker, t } from "./i18n.js";
 import { printersList, reloadSettings, store } from "./store.js";
 import { addPrinterFlow } from "./printer-ui.js";
+import { maybeStartTour } from "./tour.js";
 
 const steps = [];
 export function registerSetupStep(step) {
@@ -73,7 +74,7 @@ function draw(main) {
     const btn = $("#wz-next", main);
     btn.disabled = true;
     try { await ctl.save?.(); } catch (e) { act(() => Promise.reject(e)); btn.disabled = false; return; }
-    if (isLast) { await act(() => saveSetup(true)); go(""); return; }
+    if (isLast) { await act(() => saveSetup(true)); go(""); maybeStartTour(); return; }
     index++; draw(main);
   };
 }
