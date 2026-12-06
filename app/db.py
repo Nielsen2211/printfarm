@@ -364,6 +364,19 @@ MIGRATIONS: list[str] = [
         last_ip TEXT NOT NULL DEFAULT ''
     );
     """,
+    # 9: library search (app/queue/library.py): search text, filament types and colours per file, tags, subfolders
+    """
+    ALTER TABLE library_files ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+    ALTER TABLE library_files ADD COLUMN filament_types TEXT NOT NULL DEFAULT '';  -- |PLA|PETG|
+    ALTER TABLE library_files ADD COLUMN colors TEXT NOT NULL DEFAULT '';          -- |#FF0000|#00AE42|
+    CREATE INDEX IF NOT EXISTS library_files_folder ON library_files(folder);
+    CREATE TABLE IF NOT EXISTS library_tags (
+        file_id INTEGER NOT NULL REFERENCES library_files(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL COLLATE NOCASE,
+        PRIMARY KEY (file_id, tag)
+    );
+    CREATE INDEX IF NOT EXISTS library_tags_tag ON library_tags(tag);
+    """,
 ]
 
 

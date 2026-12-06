@@ -2,7 +2,13 @@
 from ..i18n import add_translations
 
 add_translations("da", {
-    "Only .gcode and .3mf files can go in the library": "Kun .gcode- og .3mf-filer kan lægges i biblioteket",
+    "Only .gcode, .bgcode and .3mf files can go in the library": "Kun .gcode-, .bgcode- og .3mf-filer kan lægges i biblioteket",
+    "{name} is a 3D model, not a print file. Slice it first in Bambu Studio, OrcaSlicer or PrusaSlicer and upload the .gcode or .3mf it makes.":
+        "{name} er en 3D-model, ikke en printfil. Slice den først i Bambu Studio, OrcaSlicer eller PrusaSlicer, og upload den .gcode- eller .3mf-fil, den laver.",
+    "Unknown action": "Ukendt handling",
+    "Choose a folder": "Vælg en mappe",
+    "Write at least one tag": "Skriv mindst ét tag",
+    "The file is in the queue": "Filen ligger i køen",
     "The file isn't a valid 3MF file": "Filen er ikke en gyldig 3MF-fil",
     "Unknown file type. Use .gcode or .3mf": "Ukendt filtype. Brug .gcode eller .3mf",
     "Invalid time: {s} (use HH:MM)": "Ugyldigt klokkeslæt: {s} (brug TT:MM)",
