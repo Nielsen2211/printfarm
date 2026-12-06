@@ -70,11 +70,15 @@ cat > "$APP/Info.plist" <<PL
 </dict></plist>
 PL
 
-pkgbuild --quiet --root "$STAGE" --scripts "$HERE/scripts" --identifier dk.printfarm.pkg --version "$VERSION" \
-  --install-location / "$WORK/printfarm-component.pkg"
+# PrintFarm.app must land in /Applications: macOS would otherwise "relocate" it to any copy with the same id it finds
+pkgbuild --analyze --root "$STAGE" "$WORK/component.plist" >/dev/null
+plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/component.plist"
+pkgbuild --quiet --root "$STAGE" --component-plist "$WORK/component.plist" --scripts "$HERE/scripts" \
+  --identifier dk.printfarm.pkg --version "$VERSION" --install-location / "$WORK/printfarm-component.pkg"
 sed "s/__VERSION__/$VERSION/" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 SIGN=()
 if [ -n "${MAC_INSTALLER_IDENTITY:-}" ]; then SIGN=(--sign "$MAC_INSTALLER_IDENTITY"); fi
 productbuild --quiet --distribution "$WORK/distribution.xml" --resources "$HERE/resources" --package-path "$WORK" \
   ${SIGN[@]+"${SIGN[@]}"} "$ROOT/dist/PrintFarm-$VERSION.pkg"
 echo "Built dist/PrintFarm-$VERSION.pkg"
+rm -rf "${STAGE:?}"   # no second copy of PrintFarm.app lying around
