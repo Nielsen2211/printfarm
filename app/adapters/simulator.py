@@ -118,6 +118,37 @@ class SimulatorAdapter(PrinterAdapter):
             raise AdapterError(tr("The printer is busy"))
         self.gcode_sent.append(script)
 
+    # ---- firmware: a pretend printer PrintFarm can update (config firmware_version / firmware_latest)
+    firmware_method = "printfarm"
+    firmware_checks_online = True
+
+    def _fw(self) -> dict:
+        if not hasattr(self, "_fw_state"):
+            cur = str(self.config.get("firmware_version") or "2.1.0")
+            self._fw_state = {"version": cur, "latest": str(self.config.get("firmware_latest") or cur), "busy": False}
+        return self._fw_state
+
+    async def firmware(self):
+        fw = self._fw()
+        update = fw["latest"] != fw["version"]
+        return {"components": [{"id": "firmware", "name": "Printer", "version": fw["version"], "latest": fw["latest"],
+                                "update": update, "can_install": update, "note": ""}], "busy": fw["busy"]}
+
+    async def update_firmware(self, ids):
+        if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
+            raise AdapterError(tr("The printer is busy"))
+        fw = self._fw()
+        fw["busy"] = True
+
+        async def finish():
+            await asyncio.sleep(float(self.config.get("firmware_seconds", 2)))
+            fw.update(version=fw["latest"], busy=False)
+        asyncio.get_running_loop().create_task(finish())
+
+    async def put_firmware_file(self, path, filename):
+        self.files_received = getattr(self, "files_received", []) + [filename]
+        return "sd"
+
     async def start_print(self, path: Path, filename: str, options: dict):
         if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
             raise AdapterError(tr("The printer is busy"))

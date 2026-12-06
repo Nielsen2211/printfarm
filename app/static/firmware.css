@@ -1,0 +1,25 @@
+/* ---- printer firmware (pages/firmware.js) ---- */
+.fw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
+.fw-card { display: flex; flex-direction: column; gap: .7rem; border-top: 3px solid var(--sc, var(--line)); }
+.fw-head { display: flex; align-items: center; gap: .6rem; }
+.fw-head .pname { font-size: 1.05rem; }
+.fw-head .spacer { flex: 1; }
+.fw-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.fw-row { display: flex; align-items: center; gap: .3rem .7rem; padding: .55rem .8rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.fw-row:last-child { border-bottom: 0; }
+.fw-row.up { background: var(--paused-bg, var(--bg-2)); }
+.fw-name { font-weight: 600; flex: 1; min-width: 6rem; }
+.fw-ver { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; }
+.fw-ver .i { width: 14px; height: 14px; }
+.fw-row.up .fw-ver b { color: var(--paused); }
+.fw-row .ok { color: var(--done, var(--ready)); }
+.fw-small { margin: 0; font-size: .9rem; }
+.fw-note { margin: 0; }
+.fw-note .btn { margin-left: auto; }
+.fw-how { border: 1px solid var(--line); border-radius: var(--r-sm); padding: .6rem .9rem; background: var(--bg-2); }
+.fw-how summary { cursor: pointer; font-weight: 600; }
+.fw-how ol { margin: .6rem 0 .4rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .55rem; }
+.fw-how p { margin: .2rem 0 0; }
+.fw-how label.btn[disabled] { opacity: .5; pointer-events: none; }
+.fw-skip { align-self: flex-start; }
+@media (max-width: 520px) { .fw-grid { grid-template-columns: 1fr; } }

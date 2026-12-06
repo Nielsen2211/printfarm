@@ -23,6 +23,7 @@ import httpx
 
 from ..i18n import add_translations, tr
 from ..models import AdapterError, PrinterState, Status
+from .fwutil import find_version, screen_firmware
 from .wsbase import WebSocketAdapter
 
 log = logging.getLogger(__name__)
@@ -248,6 +249,13 @@ class CrealityAdapter(WebSocketAdapter):
         if is_webrtc(self._raw):
             return {"url": f"http://{self.host}:{WEBRTC_PORT}/", "format": "webpage", "label": "Creality"}
         return {"url": f"http://{self.host}:{MJPEG_PORT}/?action=stream", "format": "mjpeg", "label": "Creality"}
+
+    # Creality OS checks for updates itself and installs them from the screen (needs internet).
+    firmware_method = "screen"
+    firmware_checks_online = True
+
+    async def firmware(self):
+        return screen_firmware(find_version(self._raw))
 
     async def describe(self):
         if not self._raw.get("hostname"):

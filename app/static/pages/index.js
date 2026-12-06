@@ -24,3 +24,4 @@ import "./system.js";
 import "./maintenance.js";
 import "../plateswap.js";
 import "./inhouse.js";
+import "./firmware.js";
