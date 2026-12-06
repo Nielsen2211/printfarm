@@ -38,6 +38,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: The tag must match the version in app/__init__.py (the Pi image and its download link use it)
+        run: |
+          V="$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("app/__init__.py").read()).group(1))')"
+          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match __version__ $V"; exit 1; }
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
