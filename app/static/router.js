@@ -5,6 +5,7 @@
 //     match: /^queue(?:\/(\d+))?$/,     // against the hash without "#/"
 //     module: "queue",                   // optional: hidden unless that module is switched on
 //     nav: true,                         // show in the sidebar
+//     when: () => true,                  // optional: in the sidebar only while this returns true
 //     render(main, params) { ... },      // draw into <main>; return an optional cleanup function
 //   });
 //
@@ -27,7 +28,7 @@ const visible = (p) => !p.module || moduleOn(p.module);
 export function renderNav() {
   const cur = current()?.page.id;
   const farmName = store.settings.farm_name;
-  $("#nav").innerHTML = pages.filter((p) => p.nav && visible(p)).map((p) =>
+  $("#nav").innerHTML = pages.filter((p) => p.nav && visible(p) && (!p.when || p.when())).map((p) =>
     `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`).join("");
   $("#brand-name").textContent = farmName || "PrintFarm";
 }

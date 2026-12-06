@@ -332,4 +332,9 @@ def register(app: FastAPI, db, manager) -> BusinessService:
         return svc.box_plan([ln.model_dump() for ln in x.lines])
 
     app.include_router(r)
+    # price calculator, quotes and invoices (sales.py)
+    from pathlib import Path
+
+    from .sales_routes import create_router as sales_router
+    app.include_router(sales_router(app, svc, None if db.path == ":memory:" else Path(db.path).parent))
     return svc

@@ -6,11 +6,14 @@ import { $, esc, api, toast, act, confirmModal, icon, pageHead, emptyState, defe
 import { t, LOCALE } from "../i18n.js";
 import { onMessage } from "../store.js";
 import { registerSetupStep } from "../setup.js";
+import { renderCalc, renderDocs, renderDoc, salesOverview, orderInvoiceButton } from "../business-sales.js";
 
-const B = { settings: null, path: "", el: null, queue: null, library: undefined };
+export const B = { settings: null, path: "", el: null, queue: null, library: undefined, hold: false };
 
 const PAGES = [
   ["", "Overview", "home"],
+  ["calc", "Price calculator", "sparkles"],
+  ["quotes", "Quotes & invoices", "edit"],
   ["products", "Products", "box"],
   ["runs", "Production", "layers"],
   ["stock", "Stock", "grid"],
@@ -19,13 +22,13 @@ const PAGES = [
 ];
 
 // ---------------------------------------------------------------- formatting
-const cur = () => B.settings?.currency || "kr";
-const num = (v, d = 0) => Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: d });
-const money = (v) => `${Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur())}`;
+export const cur = () => B.settings?.currency || "kr";
+export const num = (v, d = 0) => Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: d });
+export const money = (v) => `${Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur())}`;
 const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) : "";
 const fmtDateTime = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
-const fmtDay = (s) => s ? new Date(s + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }) : "";
-const today = () => new Date().toISOString().slice(0, 10);
+export const fmtDay = (s) => s ? new Date(s + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }) : "";
+export const today = () => new Date().toISOString().slice(0, 10);
 function fmtEta(ts) {
   if (!ts) return "";
   const d = new Date(ts * 1000), now = new Date();
@@ -52,7 +55,7 @@ const RUN_STATE = {
   done: ["success", "Finished", "check"],
   cancelled: ["cancelled", "Cancelled", "x"],
 };
-const pill = ([cls, label, ic]) => `<span class="badge st-${cls}">${icon(ic)}${t(label)}</span>`;
+export const pill = ([cls, label, ic]) => `<span class="badge st-${cls}">${icon(ic)}${t(label)}</span>`;
 
 // ---------------------------------------------------------------- pages
 // Redraw the open page when business data changes elsewhere, unless the user is typing or a dialog is open.
@@ -60,13 +63,13 @@ let refreshTimer;
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
-    if (!B.el?.isConnected || !$("#modal").hidden) return;
+    if (!B.el?.isConnected || !$("#modal").hidden || B.hold) return;
     const a = document.activeElement;
     if (a && B.el.contains(a) && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName)) return;
     refresh();
   }, 400);
 }
-const refresh = () => refresh();
+export const refresh = () => renderBusiness(B.path, true);
 
 registerPage({
   id: "business-print", nav: false, bare: true, order: 59, module: "business",
@@ -103,7 +106,10 @@ async function renderBusiness(path = "", quiet = false) {
   if (!quiet) main.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
   const [page, id] = path.split("/");
   try {
-    if (page === "products") await (id ? renderProductPage(main, +id) : renderProducts(main));
+    B.hold = false;
+    if (page === "calc") await renderCalc(main, id, path.split("/")[2]);
+    else if (page === "quotes") await (id && /^\d+$/.test(id) ? renderDoc(main, +id) : renderDocs(main, id));
+    else if (page === "products") await (id ? renderProductPage(main, +id) : renderProducts(main));
     else if (page === "runs") await renderRuns(main);
     else if (page === "stock") await renderStock(main);
     else if (page === "orders") await (id === "new" ? orderForm(null) : id ? renderOrder(main, +id) : renderOrders(main));
@@ -123,7 +129,7 @@ async function loadQueueInfo() {
 
 // ---------------------------------------------------------------- modal form helper
 // Shows a form in the shared modal. onSubmit(values, form) returns truthy to close.
-function formModal(title, body, onSubmit, { wide = false, okLabel = t("Save"), extraButtons = "" } = {}) {
+export function formModal(title, body, onSubmit, { wide = false, okLabel = t("Save"), extraButtons = "" } = {}) {
   const m = $("#modal");
   m.innerHTML = `<form class="modal ${wide ? "biz-wide" : ""}" role="dialog" aria-modal="true" novalidate>
     <div class="biz-modal-head"><h2>${esc(title)}</h2><button type="button" class="close" data-x aria-label="${t("Close")}">×</button></div>
@@ -150,7 +156,7 @@ function formModal(title, body, onSubmit, { wide = false, okLabel = t("Save"), e
   return { form, close };
 }
 
-function values(form) {
+export function values(form) {
   const out = {};
   form.querySelectorAll("[name]").forEach((el) => {
     if (el.type === "checkbox") out[el.name] = el.checked;
@@ -162,7 +168,7 @@ function values(form) {
 
 /** The home country is left off address labels. */
 const isHome = (c) => ["danmark", "denmark", "dk"].includes(String(c || "").trim().toLowerCase());
-const field = (name, label, { type = "text", value = "", hint = "", attrs = "", unit = "" } = {}) =>
+export const field = (name, label, { type = "text", value = "", hint = "", attrs = "", unit = "" } = {}) =>
   `<div class="field"><label for="f-${name}">${label}</label>
     <div class="${unit ? "biz-unit" : ""}"><input id="f-${name}" name="${name}" type="${type}" value="${esc(value ?? "")}" ${attrs}>${unit ? `<span>${unit}</span>` : ""}</div>
     ${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
@@ -202,6 +208,7 @@ async function renderOverview(main) {
           || `<p class="hint biz-pad">${t("No open orders.")}</p>`}
       </section>
     </div>
+    <div id="biz-sales"></div>
     <section class="biz-stats small">
       ${miniStat(t("Produced in the last 7 days"), plural(ov.produced_week, "pcs", "pcs"))}
       ${miniStat(t("Shipped in the last 7 days"), plural(ov.shipped_week, "order", "orders"))}
@@ -210,11 +217,12 @@ async function renderOverview(main) {
     </section>`;
   $("#new-run").onclick = () => runForm();
   $("#biz-settings").onclick = settingsForm;
+  salesOverview($("#biz-sales", main));
   main.querySelectorAll("[data-settings]").forEach((a) => a.onclick = (e) => { e.preventDefault(); settingsForm(); });
   bindRunRows(main);
 }
 
-const statCard = (label, value, sub, href, cls, ic) => `<a class="card stat hover st-${cls} biz-stat" href="${href}">
+export const statCard = (label, value, sub, href, cls, ic) => `<a class="card stat hover st-${cls} biz-stat" href="${href}">
   <span class="si">${icon(ic)}</span><span><span class="v">${num(value)}</span><span class="l">${label}</span><span class="hint">${sub}</span></span></a>`;
 const miniStat = (label, value, sub = "") => `<div class="card biz-mini"><span class="label">${label}</span><strong>${value}</strong>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
 
@@ -348,7 +356,8 @@ async function renderProductPage(main, id) {
     api(`/api/business/stock/moves?product_id=${id}&limit=50`)]);
   main.innerHTML = `<div class="page-head"><a class="btn sm" href="#/business/products">← ${t("Products")}</a>
       <h1>${esc(p.name)}</h1>${p.sku ? `<span class="tag">${esc(p.sku)}</span>` : ""}${p.archived ? `<span class="tag">${t("Archived")}</span>` : ""}
-      <span class="spacer"></span><button class="btn" id="edit">${t("Edit")}</button>
+      <span class="spacer"></span><a class="btn" href="#/business/calc/product/${p.id}">${icon("sparkles")}${t("Price for a customer")}</a>
+      <button class="btn" id="edit">${t("Edit")}</button>
       <button class="btn primary" id="run">+ ${t("Production run")}</button></div>
     <section class="biz-stats">
       ${miniStat(t("In stock"), num(p.on_hand), p.reserved ? t("{n} reserved for orders", { n: num(p.reserved) }) : t("none reserved"))}
@@ -724,6 +733,7 @@ async function renderOrder(main, id) {
     <div class="btn-row biz-foot">
       <a class="btn" href="#/business/print/slip/${o.id}" target="_blank">${t("Packing slip")}</a>
       <a class="btn" href="#/business/print/label/${o.id}" target="_blank">${t("Address label")}</a>
+      ${orderInvoiceButton(o)}
       <span class="spacer"></span>
       ${o.status === "packed" ? `<button class="btn" id="unpack">${t("Undo packing")}</button>` : ""}
       ${o.status === "cancelled" ? `<button class="btn" id="reopen">${t("Reopen order")}</button>` : ""}

@@ -48,7 +48,13 @@ registerPage({
     const save = (values, msg) => act(async () => { await api("/api/settings", { method: "PUT", body: values }); await reloadSettings(); }, msg);
     $$("[data-p]", main).forEach((b) => b.onclick = async () => {
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
-      await save({ profile: b.dataset.p }, t("Profile saved"));
+      // Going up (hobby → business → farm) switches on that profile's features. Nothing is ever deleted or turned off.
+      const rank = { hobby: 0, business: 1, farm: 2 };
+      const values = { profile: b.dataset.p };
+      const up = rank[b.dataset.p] > rank[store.settings.profile];
+      if (up) for (const m of store.modules) if (m.ready && m.default_for.includes(b.dataset.p)) values[`modules.${m.id}`] = true;
+      await save(values, up ? t("Profile saved. The new features are on, and everything you had is kept.") : t("Profile saved"));
+      if (up) this.render(main);
     });
     $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Saved"));
     $$("[data-m]", main).forEach((i) => i.onchange = () => save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off")));

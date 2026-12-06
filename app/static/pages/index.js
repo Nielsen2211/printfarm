@@ -8,6 +8,7 @@ import "./access.js";
 import "./api.js";
 import "./data.js";
 import "./business.js";
+import "./price.js";
 import "../setup.js";
 import "./filament.js";
 import "./stats.js";

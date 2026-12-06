@@ -205,6 +205,7 @@ export default {
   "You have {n} demo printers. Remove them when you're ready to use your own.": "Du har {n} demo-printere. Fjern dem, når du er klar til at bruge dine egne.",
   "Remove demo printers": "Fjern demo-printere",
   "Profile saved": "Profil gemt",
+  "Profile saved. The new features are on, and everything you had is kept.": "Profil gemt. De nye funktioner er slået til, og alt hvad du havde, er bevaret.",
   "Turned on": "Slået til",
   "Turned off": "Slået fra",
   "Remove demo printers?": "Fjern demo-printere?",
