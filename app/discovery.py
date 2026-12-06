@@ -13,6 +13,7 @@ import asyncio
 import ipaddress
 import logging
 import socket
+from typing import Callable
 
 import httpx
 
@@ -23,6 +24,24 @@ BAMBU_MODELS = {
     "3DPrinter-X1-Carbon": "X1C", "BL-P001": "X1C", "BL-P002": "X1", "3DPrinter-X1": "X1", "C13": "X1E",
     "C11": "P1P", "C12": "P1S", "N1": "A1 mini", "N2S": "A1", "O1D": "H2D",
 }
+
+
+# Extra networks to search besides the one of the default route, e.g. the printer network on a Raspberry Pi
+# (app/printernet). Name -> callable returning network strings like "10.42.0.0/24".
+EXTRA_NETWORKS: dict[str, Callable[[], list[str]]] = {}
+
+
+def extra_networks() -> list[ipaddress.IPv4Network]:
+    out = []
+    for fn in list(EXTRA_NETWORKS.values()):
+        try:
+            for n in fn() or []:
+                net = ipaddress.ip_network(n, strict=False)
+                if net.version == 4 and net.num_addresses <= 1024 and net not in out:
+                    out.append(net)
+        except Exception:  # noqa: BLE001 - a broken provider must not stop the scan
+            pass
+    return out
 
 
 def local_ipv4() -> str | None:
@@ -208,19 +227,22 @@ async def identify(host: str) -> dict | None:
 
 async def scan_http(timeout: float = 0.8) -> list[dict]:
     ip = local_ipv4()
-    if not ip:
+    nets = []
+    if ip and ipaddress.ip_address(ip).is_private:
+        nets.append(ipaddress.ip_network(f"{ip}/24", strict=False))
+    for n in extra_networks():
+        if not any(n.overlaps(x) for x in nets):
+            nets.append(n)
+    if not nets:
         return []
-    addr = ipaddress.ip_address(ip)
-    if not addr.is_private:
-        return []
-    net = ipaddress.ip_network(f"{ip}/24", strict=False)
+    hosts = [str(h) for n in nets for h in n.hosts() if str(h) != ip]
     sem = asyncio.Semaphore(128)
     limits = httpx.Limits(max_connections=256, max_keepalive_connections=0)
     async with httpx.AsyncClient(timeout=timeout, limits=limits, trust_env=False) as client:
         async def one(h):
             async with sem:
-                return await _probe(client, str(h))
-        results = await asyncio.gather(*(one(h) for h in net.hosts() if str(h) != ip))
+                return await _probe(client, h)
+        results = await asyncio.gather(*(one(h) for h in hosts))
     return [r for r in results if r]
 
 
@@ -234,7 +256,8 @@ async def discover(seconds: float = 4.0) -> list[dict]:
 
     async def elegoo():
         try:
-            return await find_elegoo(min(seconds, 3.0))
+            extra = [str(n.broadcast_address) for n in extra_networks()]
+            return await find_elegoo(min(seconds, 3.0), ["255.255.255.255", *extra] if extra else None)
         except OSError:
             return []
     bambu, http, eleg = await asyncio.gather(find_bambu(seconds), capped(), elegoo())

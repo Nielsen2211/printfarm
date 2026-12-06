@@ -1,0 +1,409 @@
+#!/usr/bin/python3 -I
+"""PrintFarm printer network helper: runs as root (sudo), so PrintFarm itself never needs root.
+
+Turns the computer's built-in Wi-Fi into a separate Wi-Fi network for the printers while the computer stays on the
+normal network with a cable. Printers sit behind it: they cannot reach the company/home network, and the
+company/home network cannot reach them. Internet for the printers (e.g. Bambu firmware updates) is a switch.
+
+Built on NetworkManager (Raspberry Pi OS Bookworm/Trixie, Ubuntu, Fedora): a Wi-Fi "access point" connection with
+ipv4.method=shared (DHCP + DNS + NAT by NetworkManager), plus our own nftables table that only lets printers out to
+the internet (when allowed) and never into private networks. The rules come back by themselves at every start via a
+NetworkManager dispatcher script.
+
+  printfarm-printernet status              what the machine has (JSON)
+  printfarm-printernet up      < json      {"ssid","password","country","channel","internet"}: turn it on
+  printfarm-printernet firewall < json     {"internet": bool}: change internet access for the printers
+  printfarm-printernet clients             devices on the printer network (JSON)
+  printfarm-printernet down                turn it off; the Wi-Fi goes back to what it was before
+  printfarm-printernet apply-rules         (dispatcher) put the firewall rules back from the saved settings
+
+Installed by install.sh as /usr/local/sbin/printfarm-printernet (root-owned) with a sudoers rule for the PrintFarm
+user that allows exactly this program. Every value it gets is checked here again: it never trusts its caller.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+
+VERSION = 1
+CON = "printfarm-printers"
+CONF_DIR = os.environ.get("PRINTERNET_CONF_DIR", "/etc/printfarm")
+CONF = os.path.join(CONF_DIR, "printernet.json")
+NM_DIR = os.environ.get("PRINTERNET_NM_DIR", "/etc/NetworkManager")
+KEYFILE = os.path.join(NM_DIR, "system-connections", f"{CON}.nmconnection")
+DISPATCHERS = [os.path.join(NM_DIR, "dispatcher.d", "90-printfarm-printernet"),
+               os.path.join(NM_DIR, "dispatcher.d", "pre-up.d", "90-printfarm-printernet")]
+LEASES = "/var/lib/NetworkManager/dnsmasq-{iface}.leases"
+TABLE = "printfarm_printernet"
+SUBNETS = ["10.42.0.0/24", "10.43.0.0/24", "172.31.42.0/24", "192.168.242.0/24"]
+PRIVATE = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "224.0.0.0/4"]
+
+SSID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,30}[A-Za-z0-9_.\-]$|^[A-Za-z0-9]$")
+PSK_RE = re.compile(r"^[!-~](?:[ -~]{6,61})[!-~]$")   # 8-63 printable ASCII, no space at the ends
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+class Fail(Exception):
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+
+# ---------------------------------------------------------------------------------------------- pure parts (tested)
+def check_settings(cfg: dict) -> dict:
+    ssid = str(cfg.get("ssid", "")).strip()
+    psk = str(cfg.get("password", ""))
+    country = str(cfg.get("country", "")).strip().upper()
+    channel = int(cfg.get("channel") or 0)
+    if not SSID_RE.match(ssid):
+        raise Fail("bad_ssid")
+    if not PSK_RE.match(psk) or "\\" in psk:
+        raise Fail("bad_password")
+    if country and not COUNTRY_RE.match(country):
+        raise Fail("bad_country")
+    if channel not in (0, 1, 6, 11):
+        raise Fail("bad_channel")
+    return {"ssid": ssid, "password": psk, "country": country, "channel": channel, "internet": bool(cfg.get("internet"))}
+
+
+def pick_subnet(taken: list[str]) -> ipaddress.IPv4Network:
+    """The first of SUBNETS that does not overlap a network the computer is already on."""
+    nets = []
+    for t in taken:
+        try:
+            nets.append(ipaddress.ip_network(t, strict=False))
+        except ValueError:
+            pass
+    for s in SUBNETS:
+        n = ipaddress.ip_network(s)
+        if not any(n.overlaps(x) for x in nets if x.version == 4):
+            return n
+    raise Fail("no_subnet")
+
+
+def keyfile(cfg: dict, iface: str, subnet: ipaddress.IPv4Network) -> str:
+    gw = next(subnet.hosts())
+    lines = [
+        "[connection]", f"id={CON}", f"uuid={uuid.uuid4()}", "type=wifi", f"interface-name={iface}",
+        "autoconnect=true", "autoconnect-priority=100", "",
+        "[wifi]", "mode=ap", f"ssid={cfg['ssid']}", "band=bg",
+        *([f"channel={cfg['channel']}"] if cfg["channel"] else []), "powersave=2", "",
+        # WPA2-AES only and no PMF: what every printer's Wi-Fi chip understands
+        "[wifi-security]", "key-mgmt=wpa-psk", "proto=rsn", "pairwise=ccmp", "group=ccmp", "pmf=1", f"psk={cfg['password']}", "",
+        "[ipv4]", "method=shared", f"address1={gw}/{subnet.prefixlen}", "",
+        "[ipv6]", "method=disabled", "",
+    ]
+    return "\n".join(lines)
+
+
+def ruleset(iface: str, internet: bool) -> str:
+    """nftables rules: nothing from the company network to the printers; printers out to the internet only if allowed.
+
+    Our chain runs before NetworkManager's own forwarding rules (priority -10); a drop here is final.
+    """
+    out = [
+        f"table inet {TABLE} {{",
+        "  chain forward {",
+        "    type filter hook forward priority -10; policy accept;",
+        f'    oifname "{iface}" ct state established,related accept',
+        f'    oifname "{iface}" drop',
+    ]
+    if internet:
+        out.append(f'    iifname "{iface}" ip daddr {{ {", ".join(PRIVATE)} }} drop')
+        out.append(f'    iifname "{iface}" meta nfproto ipv6 drop')
+    else:
+        out.append(f'    iifname "{iface}" drop')
+    out += ["  }", "}"]
+    return "\n".join(out) + "\n"
+
+
+def parse_leases(text: str) -> dict[str, dict]:
+    """dnsmasq leases: '<expiry> <mac> <ip> <hostname|*> <client-id|*>' → by MAC."""
+    out = {}
+    for line in text.splitlines():
+        p = line.split()
+        if len(p) >= 4 and re.match(r"^[0-9a-f:]{17}$", p[1].lower()):
+            out[p[1].lower()] = {"ip": p[2], "hostname": "" if p[3] == "*" else p[3], "expires": int(p[0]) if p[0].isdigit() else 0}
+    return out
+
+
+def parse_stations(text: str) -> dict[str, dict]:
+    """`iw dev wlan0 station dump` → by MAC: signal (dBm) and connected time (s)."""
+    out, cur = {}, None
+    for line in text.splitlines():
+        m = re.match(r"^Station ([0-9a-fA-F:]{17})", line)
+        if m:
+            cur = out.setdefault(m.group(1).lower(), {"signal": None, "connected_s": 0})
+            continue
+        if cur is None:
+            continue
+        k, _, v = line.strip().partition(":")
+        v = v.strip()
+        if k == "signal" and v:
+            n = re.match(r"-?\d+", v)
+            cur["signal"] = int(n.group(0)) if n else None
+        elif k == "connected time":
+            n = re.match(r"\d+", v)
+            cur["connected_s"] = int(n.group(0)) if n else 0
+    return out
+
+
+def parse_neigh(text: str) -> dict[str, str]:
+    """`ip -4 neigh show dev wlan0` → MAC: IP (for devices with a fixed IP, which have no lease)."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"^(\S+) .*lladdr ([0-9a-fA-F:]{17})", line)
+        if m and "FAILED" not in line:
+            out[m.group(2).lower()] = m.group(1)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- the machine
+def run(*args: str, check: bool = True, input: str | None = None, timeout: float = 30) -> str:
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, input=input, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        if check:
+            raise Fail("command_failed", f"{args[0]}: {e}")
+        return ""
+    if check and p.returncode != 0:
+        raise Fail("command_failed", f"{' '.join(args[:3])}: {(p.stderr or p.stdout).strip()[:300]}")
+    return p.stdout
+
+
+def devices() -> list[dict]:
+    out = []
+    for line in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", check=False).splitlines():
+        p = re.split(r"(?<!\\):", line)
+        if len(p) >= 4:
+            out.append({"device": p[0], "type": p[1], "state": p[2], "connection": p[3].replace("\\:", ":")})
+    return out
+
+
+def addrs(iface: str) -> list[str]:
+    try:
+        data = json.loads(run("ip", "-4", "-j", "addr", "show", "dev", iface, check=False) or "[]")
+    except ValueError:
+        return []
+    return [f"{a['local']}/{a['prefixlen']}" for d in data for a in d.get("addr_info", []) if a.get("family") == "inet"]
+
+
+def default_route() -> dict:
+    try:
+        data = json.loads(run("ip", "-4", "-j", "route", "show", "default", check=False) or "[]")
+    except ValueError:
+        return {}
+    return data[0] if data else {}
+
+
+def carrier(iface: str) -> bool:
+    try:
+        with open(f"/sys/class/net/{iface}/carrier") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def country() -> str:
+    m = re.search(r"country ([A-Z0-9]{2}):", run("iw", "reg", "get", check=False))
+    return m.group(1) if m and m.group(1) != "00" else ""
+
+
+def model() -> str:
+    try:
+        with open("/proc/device-tree/model") as f:
+            return f.read().strip("\x00\n ")
+    except OSError:
+        return ""
+
+
+def saved() -> dict:
+    try:
+        with open(CONF) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def status() -> dict:
+    tools = {t: bool(shutil.which(t)) for t in ("nmcli", "nft", "iw")}
+    devs = devices() if tools["nmcli"] else []
+    wifi = next((d for d in devs if d["type"] == "wifi"), None)
+    route = default_route()
+    eths = [d for d in devs if d["type"] == "ethernet"]
+    eth = next((d for d in eths if d["state"].startswith("connected")), eths[0] if eths else None)
+    ap_on = bool(wifi and wifi["connection"] == CON)
+    conf = saved()
+    return {
+        "version": VERSION,
+        "tools": tools,
+        "model": model(),
+        "country": country(),
+        "wifi": {"iface": wifi["device"], "state": wifi["state"], "connection": wifi["connection"],
+                 "addresses": addrs(wifi["device"])} if wifi else None,
+        "ethernet": {"iface": eth["device"], "connected": eth["state"].startswith("connected"), "carrier": carrier(eth["device"]),
+                     "addresses": addrs(eth["device"]), "gateway": route.get("gateway", "") if route.get("dev") == eth["device"] else ""}
+                    if eth else None,
+        "default_iface": route.get("dev", ""),
+        "ap": {"active": ap_on, "configured": os.path.exists(KEYFILE), "subnet": conf.get("subnet", ""),
+               "internet": bool(conf.get("internet")), "ssid": conf.get("ssid", "")},
+    }
+
+
+def write_private(path: str, text: str, mode: int = 0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def apply_rules():
+    conf = saved()
+    if not conf.get("iface") or not shutil.which("nft"):
+        return
+    rules = f"table inet {TABLE}\ndelete table inet {TABLE}\n" + ruleset(conf["iface"], bool(conf.get("internet")))
+    run("nft", "-f", "-", input=rules)
+
+
+def install_dispatchers():
+    me = os.path.realpath(sys.argv[0])
+    script = (f'#!/bin/sh\n# PrintFarm printer network: keep the printers isolated (installed by {me})\n'
+              f'[ "$CONNECTION_ID" = "{CON}" ] || exit 0\n'
+              f'case "$2" in pre-up|up) exec "{me}" apply-rules ;; esac\n')
+    for d in DISPATCHERS:
+        write_private(d, script, 0o755)
+
+
+def set_country(code: str):
+    if not code or code == country():
+        return
+    if shutil.which("raspi-config"):   # Raspberry Pi OS: also remembered after a restart
+        run("raspi-config", "nonint", "do_wifi_country", code, check=False)
+    run("iw", "reg", "set", code, check=False)
+
+
+def up(cfg: dict) -> dict:
+    cfg = check_settings(cfg)
+    st = status()
+    if not st["tools"]["nmcli"]:
+        raise Fail("no_networkmanager")
+    if not st["tools"]["nft"]:
+        raise Fail("no_nft")
+    if not st["wifi"]:
+        raise Fail("no_wifi")
+    eth = st["ethernet"]
+    if not eth or not eth["connected"] or not eth["addresses"]:
+        raise Fail("no_ethernet")
+    iface = st["wifi"]["iface"]
+    taken = (eth["addresses"] or []) + [a for d in devices() if d["device"] not in (iface,) for a in addrs(d["device"])]
+    subnet = pick_subnet(taken)
+    # rules first (and from now on at every start), so the printers are never on an open network, even for a moment
+    write_private(CONF, json.dumps({"iface": iface, "internet": cfg["internet"], "subnet": str(subnet), "ssid": cfg["ssid"]}), 0o644)
+    install_dispatchers()
+    apply_rules()
+    if shutil.which("rfkill"):
+        run("rfkill", "unblock", "wifi", check=False)
+    set_country(cfg["country"])
+    run("nmcli", "radio", "wifi", "on", check=False)
+    write_private(KEYFILE, keyfile(cfg, iface, subnet))
+    run("nmcli", "connection", "reload")
+    try:
+        run("nmcli", "connection", "up", CON, "ifname", iface, timeout=60)
+    except Fail as e:
+        down()
+        raise Fail("ap_failed", e.detail)
+    return status()
+
+
+def firewall(cfg: dict) -> dict:
+    conf = saved()
+    if not conf:
+        raise Fail("not_on")
+    conf["internet"] = bool(cfg.get("internet"))
+    write_private(CONF, json.dumps(conf), 0o644)
+    apply_rules()
+    return status()
+
+
+def down() -> dict:
+    run("nmcli", "connection", "down", CON, check=False)
+    run("nmcli", "connection", "delete", CON, check=False)
+    for p in [KEYFILE, CONF, *DISPATCHERS]:
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+    if shutil.which("nft"):
+        run("nft", "delete", "table", "inet", TABLE, check=False)
+    run("nmcli", "connection", "reload", check=False)
+    # the Wi-Fi the computer used before (if any) connects again by itself: NetworkManager still has it
+    wifi = next((d for d in devices() if d["type"] == "wifi"), None)
+    if wifi:
+        run("nmcli", "device", "connect", wifi["device"], check=False, timeout=20)
+    return status()
+
+
+def clients() -> dict:
+    conf = saved()
+    iface = conf.get("iface") or ""
+    if not iface:
+        return {"clients": []}
+    try:
+        with open(LEASES.format(iface=iface)) as f:
+            leases = parse_leases(f.read())
+    except OSError:
+        leases = {}
+    stations = parse_stations(run("iw", "dev", iface, "station", "dump", check=False))
+    neigh = parse_neigh(run("ip", "-4", "neigh", "show", "dev", iface, check=False))
+    out = []
+    for mac, s in stations.items():
+        lease = leases.get(mac, {})
+        out.append({"mac": mac, "ip": lease.get("ip") or neigh.get(mac, ""), "hostname": lease.get("hostname", ""),
+                    "signal": s["signal"], "connected_s": s["connected_s"]})
+    return {"clients": out}
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "status"
+    try:
+        if cmd == "status":
+            res = status()
+        elif cmd in ("up", "firewall"):
+            raw = sys.stdin.read(4096)
+            try:
+                cfg = json.loads(raw or "{}")
+            except ValueError:
+                raise Fail("bad_input")
+            if not isinstance(cfg, dict):
+                raise Fail("bad_input")
+            res = up(cfg) if cmd == "up" else firewall(cfg)
+        elif cmd == "down":
+            res = down()
+        elif cmd == "clients":
+            res = clients()
+        elif cmd == "apply-rules":
+            apply_rules()
+            return 0
+        else:
+            raise Fail("bad_command")
+    except Fail as e:
+        print(json.dumps({"error": e.code, "detail": e.detail}))
+        return 1
+    print(json.dumps(res))
+    return 0
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0 and "PRINTERNET_CONF_DIR" not in os.environ:
+        print(json.dumps({"error": "not_root", "detail": "run with sudo"}))
+        sys.exit(1)
+    sys.exit(main(sys.argv))

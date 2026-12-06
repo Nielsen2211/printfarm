@@ -247,6 +247,30 @@ empty dashboard): add your printer (simulators don't count), add filament (only 
 successful print, open on your phone (ticks itself when a phone asks). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
+## Printer network (`app/printernet/`, `static/printernet.js`)
+
+Settings → Printer network (`#/printer-network`): one button turns the computer's built-in Wi-Fi (Raspberry Pi) into the
+printers' own Wi-Fi while the computer stays on the normal network by cable. Colleagues reach PrintFarm over the cable;
+the printers sit behind it, isolated.
+
+- **Root helper** `packaging/printernet/printfarm-printernet` (stdlib Python, run with `sudo -n`; install.sh copies it
+  root-owned to `/usr/local/sbin`, packages to `/usr/lib/printfarm`, plus a sudoers rule for exactly that program).
+  NetworkManager keyfile `printfarm-printers` (mode ap, 2.4 GHz, WPA2-AES, PMF off, `ipv4.method=shared` = DHCP/DNS/NAT,
+  subnet 10.42.0.0/24 or another free one), and the nftables table `inet printfarm_printernet` (forward hook, priority
+  -10): nothing in to the printers, printers out only to the internet when allowed (never RFC1918/CGNAT). The rules come
+  back at every start through a NetworkManager dispatcher script (`pre-up` and `up`). `down` deletes it all and
+  NetworkManager reconnects the old Wi-Fi. Every value is checked again in the helper. Bump `VERSION` in both the helper
+  and `helper.py` when its interface changes.
+- **Safety** (`service.py`): needs a cable with an address, refuses when this browser came in over the Wi-Fi that would go
+  (`request.scope["server"]`) or when the default route is Wi-Fi; after "on" the browser must `POST /confirm` within
+  `CONFIRM_S` (the page does it by itself), otherwise it is turned off again.
+- **Printers that move**: before switching, printers' MAC addresses are read from `/proc/net/arp`; when a MAC (or a Bambu
+  serial from discovery) shows up on the printer network with a new IP, the printer's `host` is changed and it reconnects.
+- **Hooks in core**: `discovery.EXTRA_NETWORKS` (the scan and the Elegoo broadcast also cover the printer network) and
+  `auth.remote.HIDDEN_NETWORKS` (its address is left out of QR codes and printfarm.local).
+- Raspberry Pi Wi-Fi handles about 8 devices in access-point mode (`CAPACITY_PI`). Not available in Docker or on
+  Windows/macOS. Tests drive `tests/fake_printernet` via `PRINTFARM_PRINTERNET_HELPER`.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer. Implement `camera()` (returns `{url, format: mjpeg|ffmpeg|webpage, label}`) and the camera module shows it with no brand code of its own. Newer brands keep their UI in `static/brands.js` (KIND_INFO entries, `FOUND_FIELD`, `FOUND_HELP`, `foundNote`) with Danish in `static/lang/da/brands.js`; `discovery.needs_for(item)` says what a found printer still needs typed.

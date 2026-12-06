@@ -11,6 +11,21 @@ import shutil
 import socket
 
 
+# Networks whose addresses other devices cannot use to reach PrintFarm (the printer network, app/printernet):
+# left out of the addresses we show and publish as printfarm.local.
+HIDDEN_NETWORKS: set[str] = set()
+
+
+def _hidden(ip: str) -> bool:
+    for n in HIDDEN_NETWORKS:
+        try:
+            if ipaddress.ip_address(ip) in ipaddress.ip_network(n, strict=False):
+                return True
+        except ValueError:
+            pass
+    return False
+
+
 def lan_addresses() -> list[str]:
     """IPv4 addresses of this machine on the local network (no traffic is sent)."""
     found: list[str] = []
@@ -31,7 +46,7 @@ def lan_addresses() -> list[str]:
             a = ipaddress.ip_address(ip)
         except ValueError:
             continue
-        if a.is_private and not a.is_loopback and not is_tailscale_ip(ip) and ip not in out:
+        if a.is_private and not a.is_loopback and not is_tailscale_ip(ip) and not _hidden(ip) and ip not in out:
             out.append(ip)
     return out
 

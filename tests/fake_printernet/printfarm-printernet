@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Fake printer network helper for tests. Machine state in the JSON file $PRINTERNET_FAKE; calls are logged there too."""
+import json, os, sys
+path = os.environ["PRINTERNET_FAKE"]
+st = json.load(open(path)) if os.path.exists(path) else {}
+st.setdefault("cable", True); st.setdefault("wifi", True); st.setdefault("wifi_ips", ["192.168.1.60/24"])
+st.setdefault("ap", False); st.setdefault("clients", []); st.setdefault("calls", []); st.setdefault("default_iface", "eth0")
+cmd = sys.argv[1]
+body = json.loads(sys.stdin.read() or "{}")
+st["calls"].append([cmd, body])
+
+def status():
+    return {"version": st.get("version", 1), "tools": {"nmcli": True, "nft": True, "iw": True},
+            "model": "Raspberry Pi 4 Model B Rev 1.5", "country": "DK",
+            "wifi": {"iface": "wlan0", "state": "connected", "connection": "printfarm-printers" if st["ap"] else "preconfigured",
+                     "addresses": ["10.42.0.1/24"] if st["ap"] else st["wifi_ips"]} if st["wifi"] else None,
+            "ethernet": {"iface": "eth0", "connected": st["cable"], "carrier": st["cable"],
+                         "addresses": ["192.168.1.50/24"] if st["cable"] else [], "gateway": "192.168.1.1" if st["cable"] else ""},
+            "default_iface": st["default_iface"],
+            "ap": {"active": st["ap"], "configured": st["ap"], "subnet": "10.42.0.0/24" if st["ap"] else "",
+                   "internet": st.get("internet", False), "ssid": st.get("ssid", "")}}
+
+out, code = None, 0
+if cmd == "status":
+    out = status()
+elif cmd == "up":
+    if st.get("fail_up"):
+        out, code = {"error": "ap_failed", "detail": "no secrets"}, 1
+    elif not st["cable"]:
+        out, code = {"error": "no_ethernet"}, 1
+    else:
+        st.update(ap=True, ssid=body["ssid"], password=body["password"], internet=body["internet"])
+        out = status()
+elif cmd == "down":
+    st["ap"] = False
+    out = status()
+elif cmd == "firewall":
+    st["internet"] = body["internet"]
+    out = status()
+elif cmd == "clients":
+    out = {"clients": st["clients"] if st["ap"] else []}
+json.dump(st, open(path, "w"))
+print(json.dumps(out))
+sys.exit(code)
