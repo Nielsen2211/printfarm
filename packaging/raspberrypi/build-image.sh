@@ -22,9 +22,14 @@ WORK="$ROOT/build/pi"
 MNT="$WORK/mnt"
 IMG="$WORK/$NAME.img"
 [ "$(id -u)" -eq 0 ] || { echo "Run as root (sudo)"; exit 1; }
-for c in qemu-aarch64-static parted resize2fs losetup xz; do
-  command -v "$c" >/dev/null || { echo "Missing $c: apt install qemu-user-static binfmt-support parted e2fsprogs xz-utils"; exit 1; }
+for c in parted resize2fs losetup xz; do
+  command -v "$c" >/dev/null || { echo "Missing $c: apt install parted e2fsprogs xz-utils"; exit 1; }
 done
+# ARM programs must run here: qemu registered with binfmt ("F" flag, so it works inside the chroot).
+# GitHub: docker/setup-qemu-action. Elsewhere: apt install qemu-user-static (or qemu-user-binfmt) binfmt-support.
+if [ "$(uname -m)" != aarch64 ] && ! ls /proc/sys/fs/binfmt_misc/ 2>/dev/null | grep -q aarch64; then
+  echo "ARM emulation is not set up: apt install qemu-user-static binfmt-support (or qemu-user-binfmt)"; exit 1
+fi
 mkdir -p "$WORK" "$MNT" "$ROOT/dist"
 
 LOOP=""
