@@ -6,6 +6,7 @@ import { auth } from "../auth.js";
 import { startTour } from "../tour.js";
 import { mountPrinterNetCard } from "../printernet.js";
 import { mountWifiCard } from "../wifi.js";
+import { renderSettingsSections } from "../extensions.js";
 
 registerPage({
   id: "settings", title: "Settings", icon: "settings", order: 90,
@@ -30,6 +31,7 @@ registerPage({
         <div class="toggle-list">${store.modules.map((m) => `<label class="toggle-row"><span class="ti">${icon(m.icon)}</span>
           <div><strong>${esc(t(m.name))}</strong>${m.ready ? "" : ` <span class="tag">${t("Coming soon")}</span>`}<p>${esc(t(m.description))}</p></div>
           <span class="switch"><input type="checkbox" data-m="${m.id}" ${m.enabled ? "checked" : ""}><span></span></span></label>`).join("")}</div></section>
+      <div id="ext-settings" style="display:contents"></div>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Access and security")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Login is on. Change the password, see logged-in devices, and use PrintFarm from your phone away from home.")
           : t("Anyone on your Wi-Fi can control your printers. Add a password, and use PrintFarm from your phone away from home.")}</p></div>
@@ -55,6 +57,7 @@ registerPage({
     bindLanguagePicker(main);
     mountWifiCard($("#wifi-card", main));
     mountPrinterNetCard($("#pn-card", main));
+    renderSettingsSections($("#ext-settings", main));
     const save = (values, msg) => act(async () => { await api("/api/settings", { method: "PUT", body: values }); await reloadSettings(); }, msg);
     $$("[data-p]", main).forEach((b) => b.onclick = async () => {
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
@@ -69,7 +72,10 @@ registerPage({
     });
     $("#tour", main).onclick = () => startTour();
     $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Saved"));
-    $$("[data-m]", main).forEach((i) => i.onchange = () => save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off")));
+    $$("[data-m]", main).forEach((i) => i.onchange = async () => {
+      await save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off"));
+      renderSettingsSections($("#ext-settings", main));
+    });
     if ($("#nodemo", main)) $("#nodemo", main).onclick = async () => {
       if (!(await confirmModal(t("Remove demo printers?"), t("All {n} demo printers and their history will be deleted.", { n: demos }), t("Remove"), true))) return;
       if (await act(() => api("/api/demo", { method: "DELETE" }), t("Demo printers removed"))) {

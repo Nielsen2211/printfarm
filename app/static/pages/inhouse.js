@@ -3,14 +3,15 @@
 // Colleagues use their own page, /request (static/request.js), and never see this.
 import "../inhouse-common.js";
 import { registerPage } from "../router.js";
-import { registerDashboardSection, registerPrinterCardNote } from "../extensions.js";
+import { registerDashboardSection, registerPrinterCardNote, registerSettingsSection } from "../extensions.js";
 import { registerTourStep } from "../tour.js";
 import { registerSetupStep } from "../setup.js";
 import { LOCALE, t } from "../i18n.js";
 import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast, deferWhileTouching } from "../ui.js";
-import { moduleOn, onMessage, store } from "../store.js";
+import { moduleOn, onMessage, reloadSettings, store } from "../store.js";
 import { closeModal, fmtG, openModal, statTile } from "../modal.js";
 import { qrSvg } from "../qr.js";
+import { mountBrandEditor } from "../inhouse-brand.js";
 import { EVENT_LABEL } from "./notify.js";
 import {
   DESIGN, OPEN, PRIORITY, STATUS, buyList, extrasLabel, fmtDate, fmtDay, fmtEta, fmtSize, fmtVisit, kindTag, nextStep,
@@ -33,6 +34,8 @@ const TABS = [
 const num = (v, d = 0) => Number(v || 0).toLocaleString(LOCALE, { maximumFractionDigits: d });
 const hours = (s) => num((s || 0) / 3600, 1);
 export const portalUrl = () => (store.settings["notify.app_url"] || location.origin).replace(/\/$/, "") + "/request";
+/** The request page for colleagues is open (the print room can switch it off and keep the rest). */
+export const portalOn = () => store.settings["inhouse.portal"] !== false;
 
 // ---------------------------------------------------------------- page shell
 let refreshTimer;
@@ -129,8 +132,10 @@ async function renderList(el) {
     return !q || `${r.number} ${r.title} ${r.requester} ${r.department} ${r.cost_code} ${r.project} ${r.location}`.toLowerCase().includes(q);
   });
   const portal = portalUrl();
-  el.innerHTML = pageHead(t("Requests"), t("Parts and tools your colleagues ask for. Approve them and they go in the print queue."),
-    `<a class="btn" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open the request page")}</a>
+  const open = portalOn();
+  el.innerHTML = pageHead(t("Requests"), open ? t("Parts and tools your colleagues ask for. Approve them and they go in the print queue.")
+    : t("Parts and tools the print room makes. Add requests yourself; approve them and they go in the print queue."),
+    `${open ? `<a class="btn" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open the request page")}</a>` : ""}
      <button class="btn primary" id="ih-new">${icon("plus")}${t("New request")}</button>`) + `
     <div class="stats ih-stats">
       ${statTile(c.to_decide ? "clear_plate" : "idle", "inbox", num(c.to_decide), t("Waiting for you"), c.urgent ? `<b class="ih-urgent-text">${t("{n} urgent", { n: c.urgent })}</b>` : "", 'data-f="decide"')}
@@ -142,9 +147,9 @@ async function renderList(el) {
     ${!ov.departments.length && !list.length ? `<div class="alert info ih-start">${icon("sparkles")}<div><strong>${t("Get started in three steps")}</strong>
       <ol><li>${t("Add your departments and the colleagues who may order, under <b>Departments & people</b>.")}</li>
       <li>${t("Put parts you print often in <b>Spare parts</b>, so they can be ordered again with one tap.")}</li>
-      <li>${t("Share the request page: print the poster with a QR code, or send the link.")}</li></ol>
+      ${open ? `<li>${t("Share the request page: print the poster with a QR code, or send the link.")}</li>` : `<li>${t("Add requests with <b>New request</b> when someone calls or comes by.")}</li>`}</ol>
       <div class="btn-row"><a class="btn sm primary" href="#/inhouse/people">${icon("users")}${t("Add departments")}</a>
-      <a class="btn sm" href="#/inhouse/share">${icon("qr")}${t("Share the request page")}</a></div></div></div>` : ""}
+      ${open ? `<a class="btn sm" href="#/inhouse/share">${icon("qr")}${t("Share the request page")}</a>` : ""}</div></div></div>` : ""}
     ${shop.length ? `<div class="alert warn">${icon("cart")}<div><strong>${t("To buy for design requests")}</strong>
       <span>${shop.slice(0, 6).map((b) => `${esc(b.ref)} ${b.qty !== 1 ? num(b.qty) + " × " : ""}${esc(b.text)}`).join(" · ")}${shop.length > 6 ? " …" : ""}</span></div></div>` : ""}
     <div class="ih-filters">
@@ -159,8 +164,8 @@ async function renderList(el) {
     </div>
     <div class="ih-list">${shown.map(card).join("") || `<div class="panel">${emptyState({ art: "inbox",
       title: S.filter === "decide" ? t("Nothing waits for you") : t("No requests here"),
-      text: list.length ? t("Try another filter.") : t("When colleagues send requests on the request page, they show up here."),
-      actions: `<button class="btn" data-share>${icon("qr")}${t("Share the request page")}</button>` })}</div>`}</div>`;
+      text: list.length ? t("Try another filter.") : open ? t("When colleagues send requests on the request page, they show up here.") : t("Requests you add show up here."),
+      actions: open ? `<button class="btn" data-share>${icon("qr")}${t("Share the request page")}</button>` : "" })}</div>`}</div>`;
   $$("[data-f]", el).forEach((b) => b.onclick = () => {
     const f = b.dataset.f;
     const reload = (f === "closed") !== (S.filter === "closed");
@@ -606,9 +611,10 @@ async function renderPeople(el) {
         <tbody>${people.map((p) => `<tr class="${p.active ? "" : "faint"}"><td><strong>${esc(p.name)}</strong>${p.active ? "" : ` <span class="tag">${t("Can't log in")}</span>`}</td>
           <td>${esc(p.login)}</td><td>${esc(p.department) || "–"}</td><td>${roleLabel(p.role)}</td>
           <td>${p.has_password ? (p.last_seen ? fmtDate(p.last_seen) : t("Never")) : `<span class="tag">${t("Invited")}</span>`}</td>
-          <td class="r"><button class="btn sm ghost" data-invite="${p.id}">${icon("qr")}${p.has_password ? t("New password link") : t("Invite link")}</button>
+          <td class="r">${portalOn() ? `<button class="btn sm ghost" data-invite="${p.id}">${icon("qr")}${p.has_password ? t("New password link") : t("Invite link")}</button>` : ""}
             <button class="btn sm ghost" data-person="${p.id}">${icon("edit")}${t("Edit")}</button></td></tr>`).join("")}</tbody></table></div>`
         : `<div class="ih-pad"><p class="muted">${t("Add colleagues one by one and send them a link, or let them sign up themselves with a code (see Request page).")}</p></div>`}
+      ${portalOn() ? "" : `<div class="ih-pad"><p class="hint">${icon("info")} ${t("The request page is off, so nobody can log in. People are kept for when you turn it on, and you can still pick them on requests you add.")}</p></div>`}
     </section>
     ${depts.length > live.length ? `<p class="faint" style="margin-top:1rem">${t("Archived")}: ${depts.filter((d) => d.archived).map((d) => `<button class="btn ghost sm" data-dept="${d.id}">${esc(d.name)}</button>`).join("")}</p>` : ""}`;
   $("#ih-adddept", el).onclick = () => deptModal(null);
@@ -813,12 +819,28 @@ function bindTips(el) {
 }
 
 // ---------------------------------------------------------------- share the request page + rules
+/** On/off switch for the request page (used here and under Settings). */
+export function portalSwitchHtml(on, id = "ih-portal") {
+  return `<div class="ih-switch-card"><div><h2>${t("Request page for colleagues")}</h2>
+      <p class="muted">${on ? t("On. Colleagues log in on their own page and send requests. They never see the printers or settings.")
+        : t("Off. Only the print room uses PrintFarm. You add requests yourself, and the request page and its links are closed.")}</p></div>
+    <label class="switch" title="${esc(on ? t("Turn off") : t("Turn on"))}"><input type="checkbox" id="${id}" ${on ? "checked" : ""} aria-label="${esc(t("Request page for colleagues"))}"><span></span></label></div>`;
+}
+export async function setPortal(on) {
+  const r = await act(() => api("/api/inhouse/settings", { method: "PUT", body: { portal: on } }),
+    on ? t("The request page is on") : t("The request page is off"));
+  if (r) await reloadSettings();
+  return !!r;
+}
+
 async function renderShare(el) {
   const st = await api("/api/inhouse/settings");
   const url = portalUrl();
   const local = /^(localhost|127\.)/.test(new URL(url).hostname);
+  const on = st.portal;
   el.innerHTML = pageHead(t("Request page"), t("Your colleagues' own page. They only see their requests and the spare parts, never the printers or settings.")) + `
-    <div class="ih-cols">
+    <section class="card pad-lg">${portalSwitchHtml(on)}</section>
+    ${on ? `<div class="ih-cols" style="margin-top:1.2rem">
       <section class="card pad-lg ih-share"><h2>${icon("qr")} ${t("Share it")}</h2>
         <div class="ih-invite">${qrSvg(url, { label: t("QR code") })}<div class="grow">
           <div class="field"><label>${t("Address")}</label><input readonly value="${esc(url)}" id="ih-url"></div>
@@ -836,9 +858,12 @@ async function renderShare(el) {
         ${field("ih-max", t("Most pieces without approval"), `<input id="ih-max" type="number" min="0" max="10000" value="${st.auto_max_qty}">`, t("Larger orders of a spare part wait for approval."))}
         <p class="hint">${t("Design requests always go through you.")}</p></section>
     </div>
+    <section class="card pad-lg" style="margin-top:1.2rem"><h2>${icon("sparkles")} ${t("How it looks")}</h2>
+      <p class="muted" style="margin:.3rem 0 1rem">${t("Your logo, name and colour on the request page. The preview shows what colleagues see on their phone.")}</p>
+      <div id="ih-brand"></div></section>` : ""}
     <section class="card pad-lg form" style="margin-top:1.2rem"><h2>${icon("settings")} ${t("Settings")}</h2>
-      <div class="two">${field("ih-pickup", t("Where are finished parts picked up?"), `<input id="ih-pickup" maxlength="200" value="${esc(st.pickup)}" placeholder="${esc(t("E.g. the shelf by the print room door"))}">`, t("Shown when a part is ready."))}
-        ${field("ih-code", t("Sign-up code") + optional(), `<input id="ih-code" maxlength="60" value="${esc(st.signup_code)}" placeholder="${esc(t("Empty = invite only"))}" autocomplete="off">`, t("With a code, colleagues can make their own account on the request page. Put the code on the poster or the intranet."))}</div>
+      ${on ? `<div class="two">${field("ih-pickup", t("Where are finished parts picked up?"), `<input id="ih-pickup" maxlength="200" value="${esc(st.pickup)}" placeholder="${esc(t("E.g. the shelf by the print room door"))}">`, t("Shown when a part is ready."))}
+        ${field("ih-code", t("Sign-up code") + optional(), `<input id="ih-code" maxlength="60" value="${esc(st.signup_code)}" placeholder="${esc(t("Empty = invite only"))}" autocomplete="off">`, t("With a code, colleagues can make their own account on the request page. Put the code on the poster or the intranet."))}</div>` : ""}
       <div class="two">${field("ih-xlabel", t("Name of the non-work category"), `<input id="ih-xlabel" maxlength="40" value="${esc(st.personal_label)}" placeholder="${esc(t("Non-production"))}">`, t("For things that aren't for work, like Christmas decorations. Low priority, counted apart from work."))}
         <div class="field"><label>${esc(extrasLabel(st))}</label>
           <label class="ih-inline"><input type="checkbox" id="ih-xon" ${st.personal_allowed ? "checked" : ""}> ${t("Colleagues may ask for it")}</label>
@@ -846,9 +871,23 @@ async function renderShare(el) {
       <div class="two">${field("ih-next", t("Next request number"), `<input id="ih-next" type="number" min="1" value="${st.next_number}">`)}
         <div class="field"><label>${t("Request form")}</label>
           <label class="ih-inline"><input type="checkbox" id="ih-askcc" ${st.ask_cost_code ? "checked" : ""}> ${t("Ask for cost code and project")}</label>
-          <label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who set up ntfy")}</label>
+          ${on ? `<label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who set up ntfy")}</label>` : ""}
           <label class="ih-inline"><input type="checkbox" id="ih-autorel" ${st.auto_release ? "checked" : ""}> ${t("Ready for pickup as soon as it's printed (skip the check)")}</label></div></div>
       <p class="hint">${icon("bell")} ${t("You get new requests as phone messages too. Set it up under <a href=\"#/notify\">Notifications</a>.")}</p></section>`;
+  $("#ih-portal", el).onchange = async (e) => {
+    if (await setPortal(e.target.checked)) renderShare(el); else e.target.checked = !e.target.checked;
+  };
+  if (!on) {
+    const save = (body) => act(() => api("/api/inhouse/settings", { method: "PUT", body }), t("Saved"));
+    $("#ih-next", el).onchange = (e) => save({ next_number: +e.target.value || 1 });
+    $("#ih-askcc", el).onchange = (e) => save({ ask_cost_code: e.target.checked });
+    $("#ih-autorel", el).onchange = (e) => save({ auto_release: e.target.checked });
+    $("#ih-xlabel", el).onchange = (e) => save({ personal_label: e.target.value.trim() });
+    $("#ih-xon", el).onchange = (e) => save({ personal_allowed: e.target.checked });
+    $("#ih-xmax", el).onchange = (e) => save({ personal_max_qty: +e.target.value || 1 });
+    return;
+  }
+  mountBrandEditor($("#ih-brand", el), { fallbackName: store.settings.farm_name || "" });
   const save = (body) => act(() => api("/api/inhouse/settings", { method: "PUT", body }), t("Saved"));
   $("#ih-copyurl", el).onclick = async () => { try { await navigator.clipboard.writeText(url); toast(t("Copied"), "ok"); } catch { $("#ih-url", el).select(); } };
   $$("[data-ap]", el).forEach((b) => b.onclick = async () => { $$("[data-ap]", el).forEach((x) => x.setAttribute("aria-pressed", x === b)); await save({ approval: b.dataset.ap }); });
@@ -943,6 +982,21 @@ registerPrinterCardNote({
 });
 void ovCache;
 
+// ---------------------------------------------------------------- Settings page: the request page's switch
+registerSettingsSection({
+  id: "inhouse-portal", order: 10, module: "inhouse",
+  render(el) {
+    const draw = () => {
+      const on = portalOn();
+      el.innerHTML = `<section class="card pad-lg">${portalSwitchHtml(on, "set-portal")}
+        ${on ? `<div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/inhouse/share">${icon("sparkles")}${t("Logo, name and colour")}</a>
+          <a class="btn sm ghost" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open the request page")}</a></div>` : ""}</section>`;
+      $("#set-portal", el).onchange = async (e) => { await setPortal(e.target.checked); draw(); };
+    };
+    draw();
+  },
+});
+
 // ---------------------------------------------------------------- setup wizard and tour
 registerSetupStep({
   id: "inhouse", order: 45,
@@ -970,13 +1024,40 @@ registerSetupStep({
   },
 });
 
+registerSetupStep({
+  id: "inhouse-portal", order: 46,
+  when: (draft) => draft.modules.inhouse,
+  title: "A request page for your colleagues?",
+  lead: "Colleagues can order parts on their own simple page, from their phone. Or keep PrintFarm for the print room only. You can change this any time under Settings.",
+  render(el, draft) {
+    if (draft.portal === undefined) draft.portal = portalOn();
+    const drawIt = () => {
+      el.innerHTML = `<div class="choices ih-choices2">${[
+        [true, "inbox", "Yes, colleagues order themselves", "They get their own login and see only their requests and the spare parts. You approve and print."],
+        [false, "printer", "No, only the print room", "No page for colleagues. You add requests yourself when someone calls or comes by."],
+      ].map(([v, ic, a, b]) => `<button type="button" class="choice" data-pt="${v}" aria-pressed="${draft.portal === v}"><span class="check">${icon("check")}</span>
+        <span class="choice-icon">${icon(ic)}</span><strong>${t(a)}</strong><p>${t(b)}</p></button>`).join("")}</div>
+        ${draft.portal ? `<div class="card pad-lg" style="margin-top:1.4rem"><h2 style="margin-top:0">${t("Make it yours")}</h2>
+          <p class="muted" style="margin:.3rem 0 1rem">${t("Add your logo and colour. The preview shows what colleagues see on their phone.")}</p><div id="w-brand"></div></div>` : ""}`;
+      $$("[data-pt]", el).forEach((b) => b.onclick = () => { draft.portal = b.dataset.pt === "true"; drawIt(); });
+      if (draft.portal) mountBrandEditor($("#w-brand", el), { fallbackName: draft.farm_name }).catch((e) => console.error(e));
+    };
+    drawIt();
+    return {
+      save: async () => {
+        await api("/api/inhouse/settings", { method: "PUT", body: { portal: !!draft.portal } });
+      },
+    };
+  },
+});
+
 registerTourStep({
   id: "inhouse", order: 38, module: "inhouse", target: '#nav a[href="#/inhouse"]', icon: "inbox",
   title: () => t("Requests from colleagues"),
   text: () => t("Colleagues send requests here: a part, a tool or a design for a problem. Approve with one tap and it goes in the print queue. They see the status and get a message when it's ready."),
 });
 registerTourStep({
-  id: "inhouse-portal", order: 39, module: "inhouse", target: '#nav a[href="#/inhouse"]', icon: "qr",
+  id: "inhouse-portal", order: 39, module: "inhouse", target: '#nav a[href="#/inhouse"]', icon: "qr", when: () => portalOn(),
   title: () => t("Two sides: theirs and yours"),
   text: () => t("Colleagues use their own simple request page with their own login. They never see the printers or settings. Under <b>Requests → Request page</b> you print a poster with a QR code to hang up."),
 });

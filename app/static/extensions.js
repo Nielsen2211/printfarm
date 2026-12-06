@@ -18,15 +18,33 @@
 //     id: "queue", order: 10, module: "queue",
 //     render(printer) { return "<div class='…'>…</div>" },  // one short line under the job on a printer card; "" for none
 //   });                                                      // only the first non-empty note is shown
+//
+//   registerSettingsSection({
+//     id: "inhouse", order: 10, module: "inhouse",
+//     render(el) { ... },                                    // a card on the Settings page, right after "Features"
+//   });
 import { moduleOn } from "./store.js";
 
-const dash = [], printer = [], cardNotes = [];
+const dash = [], printer = [], cardNotes = [], settingsCards = [];
 const on = (s) => !s.module || moduleOn(s.module);
 const add = (list, s) => { list.push({ order: 100, ...s }); list.sort((a, b) => a.order - b.order); };
 
 export const registerDashboardSection = (s) => add(dash, s);
 export const registerPrinterSection = (s) => add(printer, s);
 export const registerPrinterCardNote = (s) => add(cardNotes, s);
+export const registerSettingsSection = (s) => add(settingsCards, s);
+
+/** Draw every settings card of the modules that are on into el. */
+export function renderSettingsSections(el) {
+  el.innerHTML = "";
+  settingsCards.filter(on).forEach((s) => {
+    const box = document.createElement("div");
+    box.dataset.section = s.id;
+    box.style.display = "contents";
+    el.append(box);
+    try { s.render(box); } catch (e) { console.error(e); }
+  });
+}
 
 /** Draw every dashboard section into el; returns a cleanup function. */
 export function renderDashboardSections(el) {

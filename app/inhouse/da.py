@@ -103,4 +103,7 @@ add_translations("da", {
     "Between 1 and {n} pieces": "Mellem 1 og {n} stk.",
     "Add your 3D file or paste a link to the model": "Tilføj din 3D-fil eller indsæt et link til modellen",
     "Misprint": "Fejlprint", "Yes": "Ja",
+    "Pick a colour like #1f6feb": "Vælg en farve som #1f6feb",
+    "The logo is too big. Use a picture under 3 MB.": "Logoet er for stort. Brug et billede under 3 MB.",
+    "Use a PNG or JPG picture for the logo.": "Brug et PNG- eller JPG-billede til logoet.",
 })

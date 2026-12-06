@@ -4,6 +4,7 @@ import "./inhouse-common.js";
 import { $, $$, act, api, esc, icon, toast, confirmModal, emptyState } from "./ui.js";
 import { LANGUAGES, LOCALE, lang, setLang, t } from "./i18n.js";
 import { closeModal, openModal } from "./modal.js";
+import { DEFAULT_WELCOME, applyBrand, brandMark } from "./request-brand.js";
 import {
   DESIGN, OPEN, PRIORITY, STATUS, buyList, extrasLabel, fmtDay, fmtEta, fmtSize, kindTag, nextStep, priorityTag,
   statusBadge, timeline, today,
@@ -18,8 +19,10 @@ document.documentElement.lang = lang;
 async function boot() {
   try { S.info = await api(`${P}/info`); } catch (e) { return fatal(e.message); }
   S.me = S.info.me;
-  document.title = `${t("Requests")} · ${S.info.name || "PrintFarm"}`;
   if (!S.info.enabled) return fatal(t("Requests are switched off. Ask the print room to turn them on."));
+  S.brand = S.info.brand || { name: S.info.name };
+  document.title = `${t("Requests")} · ${S.brand.name || "PrintFarm"}`;
+  applyBrand(S.brand);
   window.addEventListener("hashchange", route);
   window.addEventListener("pf:login-required", () => { S.me = null; route(); });
   route();
@@ -33,7 +36,7 @@ async function boot() {
 
 function fatal(msg) {
   main.innerHTML = `<div class="login-wrap"><div class="card pad-lg login"><div class="login-logo">${icon("inbox")}</div>
-    <h1>${esc(S.info?.name || t("Requests"))}</h1><p class="muted login-lead">${esc(msg)}</p></div></div>`;
+    <h1>${esc(S.brand?.name || t("Requests"))}</h1><p class="muted login-lead">${esc(msg)}</p></div></div>`;
 }
 
 function route(quiet = false) {
@@ -57,7 +60,7 @@ function route(quiet = false) {
 function chrome(view) {
   const top = $("#rq-top"), tabs = $("#rq-tabs");
   top.hidden = tabs.hidden = false;
-  top.innerHTML = `<a class="rq-brand" href="#/"><span class="logo">${icon("inbox")}</span><span>${esc(S.info.name || t("Requests"))}</span></a>
+  top.innerHTML = `<a class="rq-brand" href="#/">${brandMark(S.brand)}<span>${esc(S.brand.name || t("Requests"))}</span></a>
     <span class="spacer"></span><a class="rq-me" href="#/me">${icon("users")}<span>${esc(S.me.name)}</span></a>`;
   const items = [["", "My requests", "inbox"], ["new", "New", "plus"], ["parts", "Spare parts", "box"]];
   if (S.me.role === "approver") items.push(["approve", "Approve", "check"]);
@@ -69,13 +72,13 @@ function chrome(view) {
 function authShell(title, lead, body) {
   $("#rq-top").hidden = $("#rq-tabs").hidden = true;
   main.innerHTML = `<div class="login-wrap"><div class="card pad-lg login rq-login">
-    <div class="login-logo">${icon("inbox")}</div><h1>${esc(title)}</h1><p class="muted login-lead">${lead}</p>${body}
+    ${brandMark(S.brand, "login-logo")}<h1>${esc(title)}</h1><p class="muted login-lead">${lead}</p>${body}
     <div class="rq-lang">${Object.entries(LANGUAGES).map(([c, n]) => `<button type="button" class="btn ghost sm" data-lang="${c}" ${c === lang ? "aria-pressed=\"true\"" : ""}>${n}</button>`).join("")}</div></div></div>`;
   $$("[data-lang]", main).forEach((b) => b.onclick = () => setLang(b.dataset.lang));
 }
 
 function login() {
-  authShell(S.info.name || t("Requests"), t("Order 3D printed parts and tools from the print room."), `
+  authShell(S.brand.name || t("Requests"), esc(S.brand.welcome) || t(DEFAULT_WELCOME), `
     <form class="form" id="rq-login" novalidate>
       <div class="field"><label for="rq-l">${t("Login")}</label><input id="rq-l" autocomplete="username" autocapitalize="off" required placeholder="${esc(t("E-mail or initials"))}"></div>
       <div class="field"><label for="rq-p">${t("Password")}</label><input id="rq-p" type="password" autocomplete="current-password" required></div>
