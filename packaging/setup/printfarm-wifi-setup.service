@@ -1,0 +1,15 @@
+# PrintFarm setup Wi-Fi: when the Pi finds no network after starting, it opens its own Wi-Fi "PrintFarm-Setup"
+# (password "printfarm"). Join it with a phone and open http://192.168.4.1 to choose your Wi-Fi.
+# Turn it off in the SSH menu (printfarm-setup → Wi-Fi → A) or in PrintFarm (Settings → Wi-Fi).
+[Unit]
+Description=PrintFarm setup Wi-Fi (opens when there is no network)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/sbin/printfarm-wifi auto
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

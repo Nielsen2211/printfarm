@@ -42,3 +42,30 @@
 }
 .pn-head { margin: 0 !important; padding: 1.1rem 1.3rem .5rem; flex-wrap: wrap; }
 .pn-head h2 { margin: 0; }
+
+/* ---- Wi-Fi (wifi.js) ---- */
+.wf-now { display: grid; gap: .8rem; }
+.wf-line { display: flex; align-items: center; gap: .8rem; }
+.wf-line > div { flex: 1; display: flex; flex-direction: column; }
+.wf-ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--bg-2); color: var(--ink-3); flex: none; }
+.wf-ic.ok { background: var(--accent-soft); color: var(--accent); }
+.wf-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; flex: none; }
+.wf-bars i { width: 4px; border-radius: 2px; background: var(--line-2); }
+.wf-bars i:nth-child(1) { height: 25%; } .wf-bars i:nth-child(2) { height: 50%; }
+.wf-bars i:nth-child(3) { height: 75%; } .wf-bars i:nth-child(4) { height: 100%; }
+.wf-bars i.on { background: var(--accent); }
+.wf-bars.b1 i.on { background: var(--failed); } .wf-bars.b2 i.on { background: var(--paused); }
+.wf-list { overflow: hidden; }
+.wf-head { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: 1rem 1.2rem .7rem; }
+.wf-head h2 { margin: 0; flex: 1; font-size: 1.05rem; }
+.wf-actions { display: flex; gap: .3rem; }
+.wf-meta { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .wf-net .band { display: none; } .wf-net { padding: .75rem 1rem; } }
+.wf-net { display: flex; align-items: center; gap: .7rem; width: 100%; padding: .8rem 1.2rem; border: 0; border-top: 1px solid var(--line);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wf-net:hover:not(:disabled) { background: var(--bg-2); }
+.wf-net:disabled { cursor: default; }
+.wf-net.in-use { background: var(--accent-soft); }
+.wf-net .wf-name { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.wf-net .tag svg { width: 12px; height: 12px; margin-right: .2rem; vertical-align: -1px; }
+.wf-saved { display: grid; gap: .5rem; margin-top: .6rem; }

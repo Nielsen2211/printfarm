@@ -1,0 +1,1970 @@
+#!/usr/bin/env python3
+"""PrintFarm setup menu: a simple screen for the terminal, shown when you log in to the Raspberry Pi over SSH.
+
+  printfarm-setup            open the menu (asks sudo for the parts that change the computer)
+  printfarm-setup --login    the same, started by /etc/profile.d/printfarm-setup.sh at an SSH login
+
+Wi-Fi (networks nearby, password, forget, setup Wi-Fi), the address with a QR code for a phone, the network cable,
+the printer network, names, the PrintFarm password, updates, backups, status and logs, restart and shut down.
+"Open the command line" (or Q) leaves the menu for the normal shell; type printfarm-setup to come back.
+
+Plain Python (curses, no extra packages), English and Danish (L switches). Wi-Fi changes go through the root helper
+printfarm-wifi; everything about PrintFarm itself goes through PrintFarm's own API on this computer, with the local
+admin key in <data>/.local-admin (app/auth/local.py), so the menu and the web page always agree.
+"""
+from __future__ import annotations
+
+import curses
+import json
+import locale
+import os
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+VERSION = 1
+SERVICE = "printfarm"
+HERE = os.path.dirname(os.path.realpath(__file__))
+HELPERS = ["/usr/local/sbin/printfarm-wifi", "/usr/lib/printfarm/printfarm-wifi", os.path.join(HERE, "printfarm-wifi")]
+OWN_NAME = "The Pi's own name on the network (also for ssh)."
+HUSH = ".hushprintfarm"          # in the user's home folder: don't open the menu at login
+COUNTRIES = [("DK", "Danmark"), ("SE", "Sverige"), ("NO", "Norge"), ("DE", "Deutschland"), ("NL", "Nederland"),
+             ("GB", "United Kingdom"), ("IE", "Ireland"), ("FI", "Suomi"), ("PL", "Polska"), ("FR", "France"),
+             ("ES", "España"), ("IT", "Italia"), ("US", "United States"), ("CA", "Canada"), ("AU", "Australia")]
+
+# ---------------------------------------------------------------------------------------------- language
+DA = {
+    "Setup": "Opsætning",
+    "Wi-Fi": "Wifi",
+    "Find networks nearby and connect": "Find netværk i nærheden og forbind",
+    "Address & QR code": "Adresse og QR-kode",
+    "Open PrintFarm on your phone or computer": "Åbn PrintFarm på din telefon eller computer",
+    "Network cable": "Netværkskabel",
+    "Printer network": "Printernetværk",
+    "Names": "Navne",
+    "Password": "Adgangskode",
+    "Updates": "Opdateringer",
+    "Backup": "Backup",
+    "Status & logs": "Status og log",
+    "Restart & shut down": "Genstart og sluk",
+    "Show this menu when I log in": "Vis denne menu, når jeg logger ind",
+    "Open the command line": "Åbn kommandolinjen",
+    "Leave the menu (type printfarm-setup to come back)": "Forlad menuen (skriv printfarm-setup for at komme tilbage)",
+    "choose": "vælg", "open": "åbn", "back": "tilbage", "command line": "kommandolinje", "search again": "søg igen",
+    "hidden network": "skjult netværk", "saved networks": "gemte netværk", "country": "land", "setup Wi-Fi": "opsætnings-wifi",
+    "show password": "vis adgangskode", "OK": "OK", "cancel": "annullér", "next address": "næste adresse",
+    "refresh": "opdatér", "on": "til", "off": "fra", "yes": "ja", "no": "nej",
+    "PrintFarm is running": "PrintFarm kører",
+    "PrintFarm is starting…": "PrintFarm starter…",
+    "PrintFarm is not running": "PrintFarm kører ikke",
+    "Not connected": "Ikke forbundet",
+    "Connected to {ssid}": "Forbundet til {ssid}",
+    "Not plugged in": "Ikke sat i",
+    "Plugged in, waiting for an address": "Sat i, venter på en adresse",
+    "Plugged in": "Sat i",
+    "Setup Wi-Fi is on: {ssid}": "Opsætnings-wifi er tændt: {ssid}",
+    "Wi-Fi is the printers' network": "Wifi'en er printernes netværk",
+    "Wi-Fi is off": "Wifi er slukket",
+    "No Wi-Fi on this computer": "Ingen wifi på denne computer",
+    "Looking for Wi-Fi networks nearby…": "Leder efter wifi-netværk i nærheden…",
+    "No networks found. Press R to search again.": "Ingen netværk fundet. Tryk R for at søge igen.",
+    "Wi-Fi networks nearby": "Wifi-netværk i nærheden",
+    "connected": "forbundet", "saved": "gemt", "no password": "ingen kode", "connect": "forbind", "Menu at login": "Menu ved login",
+    "Connect to {ssid}": "Forbind til {ssid}",
+    "Wi-Fi password for {ssid}": "Wifi-adgangskode til {ssid}",
+    "Network name (as written on the router)": "Netværkets navn (som det står på routeren)",
+    "Connect with the saved password": "Forbind med den gemte adgangskode",
+    "Type a new password": "Skriv en ny adgangskode",
+    "Forget this network": "Glem dette netværk",
+    "Connecting to {ssid}…": "Forbinder til {ssid}…",
+    "Connected to {ssid}.": "Forbundet til {ssid}.",
+    "Open PrintFarm at:": "Åbn PrintFarm på:",
+    "Could not connect": "Kunne ikke forbinde",
+    "The password looks wrong. Check it and try again (it is case-sensitive).":
+        "Adgangskoden ser forkert ud. Tjek den og prøv igen (der er forskel på store og små bogstaver).",
+    "{ssid} could not be found. Is it nearby and switched on?": "{ssid} kunne ikke findes. Er det i nærheden og tændt?",
+    "The network did not answer in time. Try again closer to the router.":
+        "Netværket svarede ikke i tide. Prøv igen tættere på routeren.",
+    "This network uses a company login (802.1X) or old WEP security, which the menu can't set up.":
+        "Dette netværk bruger firma-login (802.1X) eller gammel WEP-sikkerhed, som menuen ikke kan sætte op.",
+    "A Wi-Fi password has 8 to 63 characters.": "En wifi-adgangskode har 8 til 63 tegn.",
+    "The Wi-Fi is the printers' own network right now. Turn the printer network off first.":
+        "Wifi'en er printernes eget netværk lige nu. Slå printernetværket fra først.",
+    "The Wi-Fi went back to how it was.": "Wifi'en er sat tilbage, som den var.",
+    "Your SSH connection will drop": "Din SSH-forbindelse bliver afbrudt",
+    "You are connected over this Wi-Fi. When the Pi moves to {ssid}, this window loses the connection. That is normal.":
+        "Du er forbundet over denne wifi. Når Pi'en skifter til {ssid}, mister dette vindue forbindelsen. Det er helt normalt.",
+    "Then connect your computer to {ssid} and log in again:": "Forbind så din computer til {ssid} og log ind igen:",
+    "If the password was wrong, the Pi goes back to the network it was on.":
+        "Hvis adgangskoden var forkert, går Pi'en tilbage til det netværk, den var på.",
+    "Switch network": "Skift netværk",
+    "Saved networks": "Gemte netværk",
+    "No saved networks yet.": "Ingen gemte netværk endnu.",
+    "Forget {ssid}?": "Glem {ssid}?",
+    "The Pi will not join it by itself any more.": "Pi'en går ikke længere selv på det.",
+    "Forget": "Glem",
+    "Where are you?": "Hvor er du?",
+    "Wi-Fi needs to know the country, because the rules for radio channels differ.":
+        "Wifi skal kende landet, fordi reglerne for radiokanaler er forskellige.",
+    "Other country (type the two-letter code)": "Andet land (skriv landekoden med to bogstaver)",
+    "Country code, e.g. DK": "Landekode, fx DK",
+    "Wi-Fi country set to {code}.": "Wifi-land sat til {code}.",
+    "Setup Wi-Fi": "Opsætnings-wifi",
+    "When the Pi finds no network after starting, it opens its own Wi-Fi so you can set it up without a cable or screen.":
+        "Når Pi'en ikke finder noget netværk efter start, åbner den sit eget wifi, så du kan sætte den op uden kabel eller skærm.",
+    "Join {ssid} (password {password}) with a phone and open {url}, or log in here with ssh.":
+        "Gå på {ssid} (adgangskode {password}) med en telefon og åbn {url}, eller log ind her med ssh.",
+    "Open it by itself when there is no network": "Åbn det af sig selv, når der ikke er netværk",
+    "Start it now": "Start det nu",
+    "Stop it now": "Stop det nu",
+    "Starting the setup Wi-Fi…": "Starter opsætnings-wifi…",
+    "Your SSH connection will drop if you are on Wi-Fi. Continue?": "Din SSH-forbindelse bliver afbrudt, hvis du er på wifi. Fortsæt?",
+    "Hidden network": "Skjult netværk",
+    "Addresses": "Adresser",
+    "Point your phone's camera here": "Peg telefonens kamera herhen",
+    "Make the window bigger to see the QR code.": "Gør vinduet større for at se QR-koden.",
+    "Use the name if it opens; the number always works on the same network.":
+        "Brug navnet, hvis det virker; tallet virker altid på samme netværk.",
+    "No address yet. Connect the Pi to Wi-Fi or plug in a network cable.":
+        "Ingen adresse endnu. Forbind Pi'en til wifi eller sæt et netværkskabel i.",
+    "Status": "Status", "Address": "Adresse", "Router": "Router", "Hardware address": "Hardwareadresse",
+    "Speed": "Hastighed",
+    "No network port on this computer.": "Ingen netværksport på denne computer.",
+    "A cable is the most stable connection. With a cable in, the Wi-Fi can become the printers' own network.":
+        "Et kabel er den mest stabile forbindelse. Med kabel i kan wifi'en blive printernes eget netværk.",
+    "Give the printers their own Wi-Fi from this Pi. The Pi stays on your network by cable, and the printers are hidden behind it.":
+        "Giv printerne deres eget wifi fra denne Pi. Pi'en bliver på dit netværk med kabel, og printerne gemmes bag den.",
+    "On": "Til", "Off": "Fra",
+    "Network name": "Netværksnavn", "Printers on it": "Printere på det", "Internet for printers": "Internet til printerne",
+    "Turn on": "Slå til", "Turn off": "Slå fra",
+    "Printers may use the internet": "Printerne må bruge internettet",
+    "Starting the printer network…": "Starter printernetværket…",
+    "Turning the printer network off…": "Slår printernetværket fra…",
+    "The printer network is on. Connect the printers to {ssid} (password {password}).":
+        "Printernetværket er tændt. Forbind printerne til {ssid} (adgangskode {password}).",
+    "The printer network is off. The Wi-Fi is back to how it was.": "Printernetværket er slukket. Wifi'en er som før.",
+    "You are logged in over the Wi-Fi. Log in over the cable instead, or you would lose the connection.":
+        "Du er logget ind over wifi. Log ind over kablet i stedet, ellers mister du forbindelsen.",
+    "PrintFarm is not running. Start it under Status & logs.": "PrintFarm kører ikke. Start den under Status og log.",
+    "PrintFarm address": "PrintFarm-adresse",
+    "Computer name": "Computerens navn",
+    "The name phones and computers use to open PrintFarm.": "Navnet telefoner og computere bruger til at åbne PrintFarm.",
+    "The Pi's own name on the network (also for ssh).": "Pi'ens eget navn på netværket (også til ssh).",
+    "New name (letters, digits and dashes)": "Nyt navn (bogstaver, tal og bindestreger)",
+    "Use letters a-z, digits and dashes (max 63).": "Brug bogstaverne a-z, tal og bindestreger (højst 63).",
+    "Saved. PrintFarm is now at {url}": "Gemt. PrintFarm er nu på {url}",
+    "Saved. Log in with: ssh {user}@{name}.local": "Gemt. Log ind med: ssh {user}@{name}.local",
+    "Login is on": "Login er slået til",
+    "No password yet": "Ingen adgangskode endnu",
+    "Set a password": "Vælg en adgangskode",
+    "Change the password": "Skift adgangskoden",
+    "Turn login off": "Slå login fra",
+    "Anyone on your network can open PrintFarm until you set a password.":
+        "Alle på dit netværk kan åbne PrintFarm, indtil du vælger en adgangskode.",
+    "PrintFarm asks for this password in the browser. Forgot it? Choose a new one here.":
+        "PrintFarm spørger efter denne adgangskode i browseren. Glemt den? Vælg en ny her.",
+    "New password (at least 8 characters)": "Ny adgangskode (mindst 8 tegn)",
+    "The same password again": "Den samme adgangskode igen",
+    "The two passwords are not the same.": "De to adgangskoder er ikke ens.",
+    "Password saved. Every device logs in again with the new password.":
+        "Adgangskoden er gemt. Alle enheder logger ind igen med den nye adgangskode.",
+    "Turn login off? Anyone on your network can then open PrintFarm.":
+        "Slå login fra? Så kan alle på dit netværk åbne PrintFarm.",
+    "Login is off.": "Login er slået fra.",
+    "Version {v}": "Version {v}",
+    "Checking for a new version…": "Leder efter en ny version…",
+    "You have the newest version.": "Du har den nyeste version.",
+    "Version {v} is ready ({n} changes):": "Version {v} er klar ({n} ændringer):",
+    "Update now": "Opdatér nu",
+    "Check again": "Tjek igen",
+    "Check for updates": "Se efter opdateringer",
+    "Update the Raspberry Pi system": "Opdatér Raspberry Pi-systemet",
+    "Updating PrintFarm… A backup is made first.": "Opdaterer PrintFarm… Der tages en backup først.",
+    "Updated. PrintFarm is starting again.": "Opdateret. PrintFarm starter igen.",
+    "The update did not work. Nothing changed: {error}": "Opdateringen virkede ikke. Intet er ændret: {error}",
+    "Security fixes and new programs for the Pi itself. Takes a few minutes.":
+        "Sikkerhedsrettelser og nye programmer til selve Pi'en. Tager et par minutter.",
+    "Press Enter to go back to the menu.": "Tryk Enter for at gå tilbage til menuen.",
+    "Make a backup now": "Tag backup nu",
+    "Last: {when}": "Seneste: {when}",
+    "PrintFarm or the whole Pi": "PrintFarm eller hele Pi'en",
+    "Making a backup…": "Tager backup…",
+    "Backup saved: {name}": "Backup gemt: {name}",
+    "No backups yet.": "Ingen backups endnu.",
+    "Backups are in {dir}. Download or restore one in the browser: Backup & update.":
+        "Backups ligger i {dir}. Hent eller gendan en i browseren: Backup og opdatering.",
+    "Running for {t}": "Kørt i {t}",
+    "Temperature": "Temperatur", "Memory": "Hukommelse", "Disk": "Disk", "Computer": "Computer", "Uptime": "Oppe i",
+    "{free} free of {total}": "{free} ledig af {total}",
+    "Show the live log": "Vis loggen live",
+    "Start PrintFarm": "Start PrintFarm",
+    "Restart PrintFarm": "Genstart PrintFarm",
+    "Restart the Pi": "Genstart Pi'en",
+    "Shut down the Pi": "Sluk Pi'en",
+    "Press Ctrl+C to stop.": "Tryk Ctrl+C for at stoppe.",
+    "Restarting PrintFarm…": "Genstarter PrintFarm…",
+    "Starting PrintFarm…": "Starter PrintFarm…",
+    "Restart the Pi now? Prints keep going on the printers, PrintFarm is back in about a minute.":
+        "Genstart Pi'en nu? Print fortsætter på printerne, PrintFarm er tilbage om cirka et minut.",
+    "Shut down the Pi now? Wait until the green light stops blinking before you pull the power.":
+        "Sluk Pi'en nu? Vent til det grønne lys holder op med at blinke, før du tager strømmen.",
+    "The Pi restarts. Log in again in about a minute.": "Pi'en genstarter. Log ind igen om cirka et minut.",
+    "The Pi shuts down. Bye!": "Pi'en slukker. Farvel!",
+    "This needs sudo (administrator rights).": "Dette kræver sudo (administratorrettigheder).",
+    "Something went wrong: {detail}": "Noget gik galt: {detail}",
+    "The Wi-Fi helper is missing. Run the PrintFarm installer again: sudo {dir}/install.sh":
+        "Wifi-hjælpeprogrammet mangler. Kør PrintFarms installationsprogram igen: sudo {dir}/install.sh",
+    "This computer does not use NetworkManager, which the Wi-Fi settings need.":
+        "Denne computer bruger ikke NetworkManager, som wifi-indstillingerne skal bruge.",
+    "Welcome! The menu opens when you log in. Use the arrow keys and Enter.":
+        "Velkommen! Menuen åbner, når du logger ind. Brug piletasterne og Enter.",
+    "The menu opens when you log in.": "Menuen åbner, når du logger ind.",
+    "The menu no longer opens by itself. Type printfarm-setup to open it.":
+        "Menuen åbner ikke længere af sig selv. Skriv printfarm-setup for at åbne den.",
+    "Type printfarm-setup to open the menu again.": "Skriv printfarm-setup for at åbne menuen igen.",
+    "Please wait…": "Vent venligst…",
+    "Dansk": "English",
+}
+LANG = ["en"]
+
+
+def T(text: str, **kw) -> str:
+    s = DA.get(text, text) if LANG[0] == "da" else text
+    return s.format(**kw) if kw else s
+
+
+# ---------------------------------------------------------------------------------------------- QR code
+# Byte mode, error correction M, versions 1-10: the same as app/static/qr.js (structure after Project Nayuki, MIT).
+_ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26]
+_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5]
+
+
+def _raw_modules(ver: int) -> int:
+    r = (16 * ver + 128) * ver + 64
+    if ver >= 2:
+        n = ver // 7 + 2
+        r -= (25 * n - 10) * n - 55
+        if ver >= 7:
+            r -= 36
+    return r
+
+
+def _data_cw(ver: int) -> int:
+    return _raw_modules(ver) // 8 - _ECC[ver] * _BLOCKS[ver]
+
+
+def _gf_mul(x: int, y: int) -> int:
+    z = 0
+    for i in range(7, -1, -1):
+        z = ((z << 1) ^ ((z >> 7) * 0x11D)) & 0xFF
+        z ^= ((y >> i) & 1) * x
+    return z
+
+
+def _rs_divisor(degree: int) -> list[int]:
+    r = [0] * degree
+    r[-1] = 1
+    root = 1
+    for _ in range(degree):
+        for j in range(degree):
+            r[j] = _gf_mul(r[j], root)
+            if j + 1 < degree:
+                r[j] ^= r[j + 1]
+        root = _gf_mul(root, 2)
+    return r
+
+
+def _rs_remainder(data: list[int], div: list[int]) -> list[int]:
+    r = [0] * len(div)
+    for b in data:
+        f = b ^ r.pop(0)
+        r.append(0)
+        for i, c in enumerate(div):
+            r[i] ^= _gf_mul(c, f)
+    return r
+
+
+def _align(ver: int) -> list[int]:
+    if ver == 1:
+        return []
+    n = ver // 7 + 2
+    step = (ver * 8 + n * 3 + 5) // (n * 4 - 4) * 2
+    out = [6]
+    pos = ver * 4 + 10
+    while len(out) < n:
+        out.insert(1, pos)
+        pos -= step
+    return out
+
+
+def qr_matrix(text: str) -> list[list[bool]]:
+    data_bytes = list(text.encode())
+    ver = 1
+    while ver <= 10 and 4 + (8 if ver < 10 else 16) + len(data_bytes) * 8 > _data_cw(ver) * 8:
+        ver += 1
+    if ver > 10:
+        raise ValueError("text too long for a QR code")
+    bits: list[int] = []
+
+    def put(v, n):
+        bits.extend((v >> i) & 1 for i in range(n - 1, -1, -1))
+    put(4, 4)
+    put(len(data_bytes), 8 if ver < 10 else 16)
+    for b in data_bytes:
+        put(b, 8)
+    cap = _data_cw(ver) * 8
+    put(0, min(4, cap - len(bits)))
+    put(0, (8 - len(bits) % 8) % 8)
+    pad = 0xEC
+    while len(bits) < cap:
+        put(pad, 8)
+        pad ^= 0xEC ^ 0x11
+    data = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
+    nb, ecc_len = _BLOCKS[ver], _ECC[ver]
+    raw = _raw_modules(ver) // 8
+    n_short, short_len = nb - raw % nb, raw // nb
+    div = _rs_divisor(ecc_len)
+    blocks, k = [], 0
+    for i in range(nb):
+        ln = short_len - ecc_len + (0 if i < n_short else 1)
+        dat = data[k:k + ln]
+        k += ln
+        ecc = _rs_remainder(dat, div)
+        if i < n_short:
+            dat = dat + [-1]
+        blocks.append(dat + ecc)
+    cws = [b[i] for i in range(len(blocks[0])) for b in blocks if b[i] != -1]
+    size = ver * 4 + 17
+    m = [[False] * size for _ in range(size)]
+    fn = [[False] * size for _ in range(size)]
+
+    def setm(x, y, dark):
+        m[y][x] = dark
+        fn[y][x] = True
+    for i in range(size):
+        setm(6, i, i % 2 == 0)
+        setm(i, 6, i % 2 == 0)
+    for cx, cy in ((3, 3), (size - 4, 3), (3, size - 4)):
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                d, x, y = max(abs(dx), abs(dy)), cx + dx, cy + dy
+                if 0 <= x < size and 0 <= y < size:
+                    setm(x, y, d not in (2, 4))
+    al = _align(ver)
+    for i, ax in enumerate(al):
+        for j, ay in enumerate(al):
+            if (i == 0 and j == 0) or (i == 0 and j == len(al) - 1) or (i == len(al) - 1 and j == 0):
+                continue
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    setm(ax + dx, ay + dy, max(abs(dx), abs(dy)) != 1)
+
+    def draw_format(mask):
+        d = mask
+        rem = d
+        for _ in range(10):
+            rem = (rem << 1) ^ ((rem >> 9) * 0x537)
+        b = ((d << 10) | rem) ^ 0x5412
+
+        def bit(i):
+            return (b >> i) & 1 != 0
+        for i in range(6):
+            setm(8, i, bit(i))
+        setm(8, 7, bit(6))
+        setm(8, 8, bit(7))
+        setm(7, 8, bit(8))
+        for i in range(9, 15):
+            setm(14 - i, 8, bit(i))
+        for i in range(8):
+            setm(size - 1 - i, 8, bit(i))
+        for i in range(8, 15):
+            setm(8, size - 15 + i, bit(i))
+        setm(8, size - 8, True)
+    draw_format(0)
+    if ver >= 7:
+        rem = ver
+        for _ in range(12):
+            rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
+        b = (ver << 12) | rem
+        for i in range(18):
+            dark, a, c = (b >> i) & 1 != 0, size - 11 + i % 3, i // 3
+            setm(a, c, dark)
+            setm(c, a, dark)
+    i = 0
+    right = size - 1
+    while right >= 1:
+        if right == 6:
+            right = 5
+        for vert in range(size):
+            for j in range(2):
+                x = right - j
+                up = ((right + 1) & 2) == 0
+                y = size - 1 - vert if up else vert
+                if not fn[y][x] and i < len(cws) * 8:
+                    m[y][x] = (cws[i >> 3] >> (7 - (i & 7))) & 1 != 0
+                    i += 1
+        right -= 2
+    masks = [lambda x, y: (x + y) % 2 == 0, lambda x, y: y % 2 == 0, lambda x, y: x % 3 == 0,
+             lambda x, y: (x + y) % 3 == 0, lambda x, y: (x // 3 + y // 2) % 2 == 0,
+             lambda x, y: (x * y) % 2 + (x * y) % 3 == 0, lambda x, y: ((x * y) % 2 + (x * y) % 3) % 2 == 0,
+             lambda x, y: ((x + y) % 2 + (x * y) % 3) % 2 == 0]
+
+    def apply(k):
+        for y in range(size):
+            for x in range(size):
+                if not fn[y][x] and masks[k](x, y):
+                    m[y][x] = not m[y][x]
+    best, best_score = 0, None
+    for k in range(8):
+        apply(k)
+        draw_format(k)
+        s = _penalty(m)
+        if best_score is None or s < best_score:
+            best, best_score = k, s
+        apply(k)
+    apply(best)
+    draw_format(best)
+    return m
+
+
+def _penalty(m) -> int:
+    size = len(m)
+    score = 0
+    for get in (lambda a, b: m[a][b], lambda a, b: m[b][a]):
+        for a in range(size):
+            seq = [get(a, b) for b in range(size)]
+            run = 1
+            for b in range(1, size + 1):
+                if b < size and seq[b] == seq[b - 1]:
+                    run += 1
+                else:
+                    if run >= 5:
+                        score += run - 2
+                    run = 1
+            s = "".join("1" if v else "0" for v in seq)
+            score += 40 * (s.count("10111010000") + s.count("00001011101"))
+    for y in range(size - 1):
+        for x in range(size - 1):
+            c = m[y][x]
+            if c == m[y][x + 1] == m[y + 1][x] == m[y + 1][x + 1]:
+                score += 3
+    dark = sum(v for row in m for v in row)
+    total = size * size
+    score += (-(-abs(dark * 20 - total * 10) // total) - 1) * 10
+    return score
+
+
+def qr_lines(text: str, quiet: int = 2) -> list[str]:
+    """The QR code as text, two modules per character (▀ ▄ █), for a terminal with dark text on a light background."""
+    m = qr_matrix(text)
+    n = len(m) + quiet * 2
+
+    def dark(x, y):
+        x, y = x - quiet, y - quiet
+        return 0 <= x < len(m) and 0 <= y < len(m) and m[y][x]
+    out = []
+    for y in range(0, n, 2):
+        row = ""
+        for x in range(n):
+            top, bot = dark(x, y), dark(x, y + 1) if y + 1 < n else False
+            row += "█" if top and bot else "▀" if top else "▄" if bot else " "
+        out.append(row)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- the machine
+def run(*args: str, timeout: float = 15, input: str | None = None) -> tuple[int, str]:
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, input=input)
+        return p.returncode, (p.stdout or p.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+
+
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def find_install() -> dict:
+    """Where PrintFarm lives (folder, data folder, port) from its systemd service, or from the environment."""
+    out = {"dir": "", "data": os.environ.get("PRINTFARM_SETUP_DATA", ""), "port": 0,
+           "url": os.environ.get("PRINTFARM_SETUP_URL", "")}
+    code, text = run("systemctl", "show", SERVICE, "-p", "WorkingDirectory", "-p", "ExecStart", "-p", "LoadState")
+    if code == 0 and "LoadState=loaded" in text:
+        wd = re.search(r"^WorkingDirectory=(.*)$", text, re.M)
+        out["dir"] = wd.group(1).strip() if wd else ""
+        argv = re.search(r"argv\[\]=([^;]*)", text)
+        args = shlex.split(argv.group(1)) if argv else []
+        for flag, key in (("--data", "data"), ("--port", "port")):
+            if flag in args and args.index(flag) + 1 < len(args):
+                out[key] = args[args.index(flag) + 1]
+        if not out["data"] and out["dir"]:
+            out["data"] = os.path.join(out["dir"], "data")
+        elif out["data"] and not os.path.isabs(out["data"]):
+            out["data"] = os.path.join(out["dir"], out["data"])
+    if not out["dir"]:
+        out["dir"] = os.path.dirname(os.path.dirname(HERE)) if HERE.endswith("packaging/setup") else "/opt/printfarm"
+    out["data"] = out["data"] or os.path.join(out["dir"], "data")
+    try:
+        with open(os.path.join(out["data"], ".port")) as f:
+            out["port"] = int(f.read().strip())
+    except (OSError, ValueError):
+        out["port"] = int(out["port"] or 80)
+    if not out["url"]:
+        out["url"] = f"http://127.0.0.1:{out['port']}"
+    return out
+
+
+class ApiError(Exception):
+    def __init__(self, msg: str, status: int = 0):
+        super().__init__(msg)
+        self.status = status
+
+
+class Api:
+    """PrintFarm's own API on this computer, as the owner (local admin key, see app/auth/local.py)."""
+
+    def __init__(self, inst: dict):
+        self.base = inst["url"].rstrip("/")
+        self.data = inst["data"]
+
+    def token(self) -> str:
+        try:
+            with open(os.path.join(self.data, ".local-admin")) as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 15):
+        req = urllib.request.Request(self.base + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        req.add_header("X-PrintFarm-Local", self.token())
+        req.add_header("X-Lang", LANG[0])
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                text = r.read().decode() or "null"
+                return json.loads(text)
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read().decode()).get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+            if isinstance(detail, list):
+                detail = "; ".join(str(d.get("msg", d)) for d in detail)
+            raise ApiError(str(detail or e.reason), e.code)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise ApiError(T("PrintFarm is not running. Start it under Status & logs."), 0) from e
+
+    def get(self, path, **kw):
+        return self.call("GET", path, **kw)
+
+    def post(self, path, body=None, **kw):
+        return self.call("POST", path, {} if body is None else body, **kw)
+
+    def put(self, path, body, **kw):
+        return self.call("PUT", path, body, **kw)
+
+    def alive(self) -> bool:
+        try:
+            self.call("GET", "/api/info", timeout=3)
+            return True
+        except ApiError:
+            return False
+
+
+class HelperError(Exception):
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+
+def helper_cmd() -> list[str] | None:
+    fake = os.environ.get("PRINTFARM_WIFI_HELPER")
+    if fake:
+        return [sys.executable, fake] if fake.endswith(".py") else [fake]
+    path = next((p for p in HELPERS if os.path.exists(p)), None)
+    if not path:
+        return None
+    return [path] if is_root() else ["sudo", "-n", path]
+
+
+def wifi(cmd: str, payload: dict | None = None, timeout: float = 60) -> dict:
+    base = helper_cmd()
+    if not base:
+        raise HelperError("no_helper")
+    try:
+        # its own session: a Wi-Fi change finishes even when this SSH connection drops halfway
+        p = subprocess.run([*base, cmd], input=json.dumps(payload or {}), capture_output=True, text=True,
+                           timeout=timeout, start_new_session=True)
+    except subprocess.TimeoutExpired:
+        raise HelperError("timeout")
+    except OSError as e:
+        raise HelperError("no_helper", str(e))
+    try:
+        data = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
+    except ValueError:
+        data = {}
+    if p.returncode != 0 or "error" in data:
+        if "password is required" in p.stderr:
+            raise HelperError("no_sudo")
+        raise HelperError(data.get("error") or "failed", data.get("detail") or p.stderr.strip()[:200])
+    return data
+
+
+def wifi_error(e: HelperError, ssid: str = "", inst: dict | None = None) -> str:
+    return {
+        "wrong_password": T("The password looks wrong. Check it and try again (it is case-sensitive)."),
+        "not_found": T("{ssid} could not be found. Is it nearby and switched on?", ssid=ssid),
+        "timeout": T("The network did not answer in time. Try again closer to the router."),
+        "unsupported_security": T("This network uses a company login (802.1X) or old WEP security, which the menu can't set up."),
+        "bad_password": T("A Wi-Fi password has 8 to 63 characters."),
+        "printer_network_on": T("The Wi-Fi is the printers' own network right now. Turn the printer network off first."),
+        "no_helper": T("The Wi-Fi helper is missing. Run the PrintFarm installer again: sudo {dir}/install.sh",
+                       dir=(inst or {}).get("dir", "/opt/printfarm")),
+        "no_sudo": T("This needs sudo (administrator rights)."),
+        "not_root": T("This needs sudo (administrator rights)."),
+        "no_networkmanager": T("This computer does not use NetworkManager, which the Wi-Fi settings need."),
+        "no_wifi": T("No Wi-Fi on this computer"),
+    }.get(e.code, T("Something went wrong: {detail}", detail=e.detail or e.code))
+
+
+def ssh_server_ip(ssh: str) -> str:
+    p = (ssh or "").split()
+    return p[2] if len(p) >= 3 else ""
+
+
+def hostname() -> str:
+    return socket.gethostname().split(".")[0]
+
+
+def login_user() -> str:
+    return os.environ.get("SUDO_USER") or os.environ.get("USER") or "pi"
+
+
+def user_home(user: str) -> str:
+    try:
+        import pwd
+        return pwd.getpwnam(user).pw_dir
+    except (ImportError, KeyError):
+        return os.path.expanduser("~")
+
+
+def fmt_bytes(n: float) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+    return ""
+
+
+def fmt_dur(s: float) -> str:
+    s = int(s)
+    d, h, m = s // 86400, s % 86400 // 3600, s % 3600 // 60
+    if LANG[0] == "da":
+        return f"{d} d {h} t" if d else f"{h} t {m} min" if h else f"{m} min"
+    return f"{d}d {h}h" if d else f"{h}h {m}m" if h else f"{m} min"
+
+
+def sysinfo() -> dict:
+    out = {}
+    try:
+        with open("/proc/uptime") as f:
+            out["uptime"] = float(f.read().split()[0])
+    except (OSError, ValueError):
+        pass
+    for path in ("/sys/class/thermal/thermal_zone0/temp",):
+        try:
+            with open(path) as f:
+                out["temp"] = int(f.read().strip()) / 1000
+        except (OSError, ValueError):
+            pass
+    try:
+        mem = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":")
+                mem[k] = int(v.split()[0]) * 1024
+        out["mem"] = (mem["MemAvailable"], mem["MemTotal"])
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        du = shutil.disk_usage("/")
+        out["disk"] = (du.free, du.total)
+    except OSError:
+        pass
+    try:
+        with open("/proc/device-tree/model") as f:
+            out["model"] = f.read().strip("\x00\n ")
+    except OSError:
+        out["model"] = ""
+    return out
+
+
+def service_state() -> str:
+    code, text = run("systemctl", "is-active", SERVICE, timeout=5)
+    return text.strip() if text.strip() else ("active" if code == 0 else "unknown")
+
+
+def interface_addresses() -> list[tuple[str, str]]:
+    code, text = run("ip", "-4", "-j", "addr", "show", timeout=5)
+    try:
+        data = json.loads(text) if code == 0 else []
+    except ValueError:
+        data = []
+    out = []
+    for d in data:
+        if d.get("ifname") == "lo" or d.get("ifname", "").startswith(("docker", "br-", "veth", "tailscale")):
+            continue
+        for a in d.get("addr_info", []):
+            if a.get("family") == "inet":
+                out.append((d["ifname"], a["local"]))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- screen
+class Back(Exception):
+    """Esc: one screen back."""
+
+
+class Screen:
+    def __init__(self, scr, utf8: bool):
+        self.s = scr
+        self.utf8 = utf8
+        curses.curs_set(0)
+        scr.keypad(True)
+        self.c = {}
+        if curses.has_colors():
+            curses.start_color()
+            try:
+                curses.use_default_colors()
+                bg = -1
+            except curses.error:
+                bg = curses.COLOR_BLACK
+            many = curses.COLORS >= 256
+            violet = 62 if many else curses.COLOR_BLUE
+            light = 147 if many else curses.COLOR_MAGENTA
+            grey = 245 if many else curses.COLOR_WHITE
+            pairs = {"head": (curses.COLOR_WHITE, violet), "sel": (curses.COLOR_WHITE, violet),
+                     "accent": (light if many else curses.COLOR_MAGENTA, bg), "ok": (curses.COLOR_GREEN, bg),
+                     "warn": (curses.COLOR_YELLOW, bg), "err": (curses.COLOR_RED, bg), "dim": (grey, bg),
+                     "qr": (curses.COLOR_BLACK, curses.COLOR_WHITE), "key": (curses.COLOR_BLACK, light if many else curses.COLOR_WHITE)}
+            for i, (k, (fg, b)) in enumerate(pairs.items(), start=1):
+                try:
+                    curses.init_pair(i, fg, b)
+                    self.c[k] = curses.color_pair(i)
+                except curses.error:
+                    self.c[k] = 0
+        for k in ("head", "sel", "accent", "ok", "warn", "err", "dim", "qr", "key"):
+            self.c.setdefault(k, curses.A_REVERSE if k in ("head", "sel", "qr", "key") else 0)
+        self.c["dim"] |= curses.A_DIM if not curses.has_colors() else 0
+        self.sym = ({"dot": "●", "ring": "○", "arrow": "›", "ok": "✓", "x": "✕", "warn": "!", "bar": "─", "logo": "◆",
+                     "bars": "▂▄▆█", "lock": "•", "up": "↑", "down": "↓", "ell": "…"} if utf8 else
+                    {"dot": "*", "ring": "o", "arrow": ">", "ok": "+", "x": "x", "warn": "!", "bar": "-", "logo": "#",
+                     "bars": "....", "lock": "*", "up": "^", "down": "v", "ell": "..."})
+
+    # ---- drawing
+    def size(self):
+        return self.s.getmaxyx()
+
+    def put(self, y, x, text, attr=0, width=None):
+        h, w = self.size()
+        if y < 0 or y >= h or x >= w:
+            return
+        room = w - x - (1 if y == h - 1 else 0)
+        if width is not None:
+            room = min(room, width)
+        if room <= 0:
+            return
+        text = str(text)
+        if len(text) > room:
+            text = text[:max(0, room - 1)] + (self.sym["ell"] if room > 1 else "")
+        try:
+            self.s.addstr(y, x, text, attr)
+        except curses.error:
+            pass
+
+    def frame(self, title: str, hints: list[tuple[str, str]]):
+        """Header bar, title and key hints; returns the first free row."""
+        self.s.erase()
+        h, w = self.size()
+        self.put(0, 0, " " * w, self.c["head"])
+        self.put(0, 1, f"{self.sym['logo']} PrintFarm", self.c["head"] | curses.A_BOLD)
+        self.put(0, 13, f"· {T('Setup')}", self.c["head"])
+        right = f"{hostname()}  {time.strftime('%H:%M')} "
+        self.put(0, max(24, w - len(right)), right, self.c["head"])
+        if title:
+            self.put(2, 2, title, curses.A_BOLD)
+        # key hints at the bottom, on two lines when they don't fit on one
+        lines, cur, x = [], [], 1
+        for key, label in hints:
+            need = len(key) + len(label) + 5
+            if x + need > w and cur:
+                lines.append(cur)
+                cur, x = [], 1
+            cur.append((key, label))
+            x += need
+        if cur:
+            lines.append(cur)
+        for row, items in zip(range(h - len(lines[-2:]), h), lines[-2:]):
+            x = 1
+            for key, label in items:
+                self.put(row, x, f" {key} ", self.c["key"] | curses.A_BOLD)
+                self.put(row, x + len(key) + 3, label, self.c["dim"])
+                x += len(key) + len(label) + 5
+        self.footer_rows = len(lines[-2:])
+        return 4
+
+    def wrap(self, y, x, text, attr=0, width=None) -> int:
+        h, w = self.size()
+        width = width or (w - x - 2)
+        import textwrap
+        for line in textwrap.wrap(text, max(10, width)) or [""]:
+            self.put(y, x, line, attr)
+            y += 1
+        return y
+
+    def bars(self, signal_pct: int) -> list[tuple[str, int]]:
+        n = 0 if signal_pct <= 0 else 1 if signal_pct < 35 else 2 if signal_pct < 55 else 3 if signal_pct < 75 else 4
+        b = self.sym["bars"]
+        col = self.c["ok"] if n >= 3 else self.c["warn"] if n == 2 else self.c["err"]
+        return [(b[i], col if i < n else self.c["dim"]) for i in range(4)]
+
+    def bar_text(self, signal_pct: int) -> str:
+        """Signal as text for a list row: ▂▄·· (2 of 4 bars)."""
+        n = sum(1 for _, a in self.bars(signal_pct) if a != self.c["dim"])
+        return self.sym["bars"][:n] + ("·" if self.utf8 else ".") * (4 - n)
+
+    def key(self, timeout_ms: int = -1):
+        self.s.timeout(timeout_ms)
+        try:
+            k = self.s.get_wch()
+        except curses.error:
+            return None
+        except KeyboardInterrupt:
+            return "\x1b"
+        if k == curses.KEY_RESIZE:
+            return "resize"
+        return k
+
+    # ---- building blocks
+    def menu(self, title, items, *, intro=None, hints=None, sel=0, refresh_ms=-1, on_tick=None, keys=()):
+        """A list to choose from. items: (label, value_text, value_attr) or None for a gap.
+        Returns (index, key): key is None for Enter, or one of ``keys``."""
+        rows = [i for i, it in enumerate(items) if it is not None]
+        if not rows:
+            rows = []
+        sel = min(max(sel, 0), len(rows) - 1) if rows else 0
+        top = 0
+        while True:
+            if on_tick:
+                items = on_tick() or items
+            y = self.frame(title, hints or [(f"{self.sym['up']}{self.sym['down']}", T("choose")), ("Enter", T("open")),
+                                            ("Esc", T("back"))])
+            h, w = self.size()
+            if intro:
+                y = intro(y) or y
+            avail = h - y - 1 - getattr(self, "footer_rows", 1)
+            # keep the selection in view
+            pos = [i for i, it in enumerate(items)]
+            sel_row = rows[sel] if rows else 0
+            if sel_row - top >= avail:
+                top = sel_row - avail + 1
+            if sel_row < top:
+                top = sel_row
+            for i in pos[top:top + max(avail, 0)]:
+                it = items[i]
+                if it is not None:
+                    label, value, vattr = (list(it) + ["", 0])[:3]
+                    chosen = rows and i == rows[sel]
+                    attr = self.c["sel"] | curses.A_BOLD if chosen else 0
+                    if chosen:
+                        self.put(y, 2, " " * (w - 4), self.c["sel"])
+                    self.put(y, 3, f"{self.sym['arrow'] if chosen else ' '} {label}", attr,
+                             width=max(30, min(36, w // 2 - 4)) - 4 if value else None)
+                    if value:
+                        vx = max(30, min(36, w // 2 - 4))
+                        self.put(y, vx, value, (self.c["sel"] if chosen else vattr), width=w - vx - 3)
+                y += 1
+            self.s.refresh()
+            k = self.key(refresh_ms)
+            if k is None or k == "resize":
+                continue
+            if k in (curses.KEY_UP, "k") and rows:
+                sel = (sel - 1) % len(rows)
+            elif k in (curses.KEY_DOWN, "j", "\t") and rows:
+                sel = (sel + 1) % len(rows)
+            elif k in (curses.KEY_HOME,):
+                sel = 0
+            elif k in (curses.KEY_END,):
+                sel = len(rows) - 1
+            elif k in ("\n", "\r", curses.KEY_ENTER, " ") and rows:
+                return rows[sel], None
+            elif k in ("\x1b", curses.KEY_BACKSPACE, "\x7f", curses.KEY_LEFT):
+                raise Back()
+            elif isinstance(k, str) and k.lower() in keys:
+                return (rows[sel] if rows else -1), k.lower()
+            elif isinstance(k, str) and k.isdigit() and rows:
+                n = int(k)
+                labels = [str(items[r][0]).strip()[:2].strip() for r in rows]
+                hit = next((j for j, lab in enumerate(labels) if lab == k), None)
+                if hit is not None:
+                    return rows[hit], None
+                if 0 < n <= len(rows):
+                    sel = n - 1
+
+    def ask(self, title, label, *, secret=False, initial="", note="", maxlen=64) -> str:
+        text = list(initial)
+        show = not secret
+        curses.curs_set(1)
+        try:
+            while True:
+                hints = [("Enter", T("OK")), ("Esc", T("cancel"))] + ([("Tab", T("show password"))] if secret else [])
+                y = self.frame(title, hints)
+                h, w = self.size()
+                if note:
+                    y = self.wrap(y, 3, note, self.c["dim"]) + 1
+                self.put(y, 3, label)
+                box_w = min(w - 6, 60)
+                self.put(y + 1, 3, " " * box_w, self.c["key"])
+                shown = "".join(text) if show else ("•" if self.utf8 else "*") * len(text)
+                shown = shown[-(box_w - 2):]
+                self.put(y + 1, 4, shown, self.c["key"])
+                try:
+                    self.s.move(y + 1, 4 + len(shown))
+                except curses.error:
+                    pass
+                self.s.refresh()
+                k = self.key()
+                if k in ("\n", "\r", curses.KEY_ENTER):
+                    return "".join(text)
+                if k == "\x1b":
+                    raise Back()
+                if k == "\t" and secret:
+                    show = not show
+                elif k in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                    if text:
+                        text.pop()
+                elif k == "\x15":   # Ctrl+U
+                    text = []
+                elif isinstance(k, str) and k.isprintable() and len(text) < maxlen:
+                    text.append(k)
+        finally:
+            curses.curs_set(0)
+
+    def show(self, title, lines, *, kind="info", wait=True):
+        """A message: lines are text or (text, attr). Waits for a key."""
+        y = self.frame(title, [("Enter", T("OK"))])
+        mark = {"ok": (self.sym["ok"], self.c["ok"]), "err": (self.sym["x"], self.c["err"]),
+                "warn": (self.sym["warn"], self.c["warn"])}.get(kind)
+        for i, line in enumerate(lines):
+            text, attr = line if isinstance(line, tuple) else (line, 0)
+            if i == 0 and mark:
+                self.put(y, 3, mark[0], mark[1] | curses.A_BOLD)
+                y = self.wrap(y, 5, text, attr | curses.A_BOLD)
+            else:
+                y = self.wrap(y, 5 if mark else 3, text, attr)
+        self.s.refresh()
+        while wait:
+            k = self.key()
+            if k not in (None, "resize"):
+                return
+
+    def confirm(self, title, text, yes, no=None, danger=False) -> bool:
+        def intro(y):
+            return self.wrap(y, 3, text, self.c["warn"] if danger else 0) + 1
+        try:
+            i, _ = self.menu(title, [(yes, "", 0), (no or T("cancel"), "", 0)], intro=intro,
+                             hints=[("Enter", T("choose")), ("Esc", T("cancel"))])
+        except Back:
+            return False
+        return i == 0
+
+    def busy(self, title, text, fn, *args, **kw):
+        """Run fn in the background with a spinner; returns its result or raises its error."""
+        box = {}
+
+        def work():
+            try:
+                box["r"] = fn(*args, **kw)
+            except BaseException as e:   # noqa: BLE001 - handed back to the caller
+                box["e"] = e
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" if self.utf8 else "|/-\\"
+        i = 0
+        started = time.monotonic()
+        while t.is_alive():
+            y = self.frame(title, [])
+            self.put(y, 3, spin[i % len(spin)], self.c["accent"] | curses.A_BOLD)
+            y = self.wrap(y, 5, text)
+            secs = int(time.monotonic() - started)
+            if secs >= 3:
+                self.put(y + 1, 5, f"{secs} s", self.c["dim"])
+            self.s.refresh()
+            self.key(120)
+            i += 1
+        if "e" in box:
+            raise box["e"]
+        return box.get("r")
+
+    def outside(self, argv: list[str], note: str = "", wait=True, ctrl_c=False):
+        """Leave curses and run a program in the normal terminal (apt, journalctl)."""
+        curses.def_prog_mode()
+        curses.endwin()
+        print()
+        if note:
+            print(f"  {note}\n")
+        try:
+            subprocess.run(argv)
+        except KeyboardInterrupt:
+            pass
+        except OSError as e:
+            print(e)
+        if wait:
+            try:
+                input(f"\n  {T('Press Enter to go back to the menu.')}")
+            except (KeyboardInterrupt, EOFError):
+                pass
+        curses.reset_prog_mode()
+        self.s.refresh()
+
+
+# ---------------------------------------------------------------------------------------------- the menu
+class App:
+    def __init__(self, ui: Screen, inst: dict, ssh: str, login: bool):
+        self.ui, self.inst, self.ssh, self.login = ui, inst, ssh, login
+        self.api = Api(inst)
+        self.st: dict = {}
+        self.lock = threading.Lock()
+        self.refreshing = False
+        self.last_refresh = 0.0
+
+    # ---- status, refreshed in the background
+    def refresh(self, wait=False):
+        if self.refreshing:
+            return
+        self.refreshing = True
+
+        def work():
+            st = {"service": service_state(), "alive": self.api.alive()}
+            try:
+                st["wifi"] = wifi("status", timeout=20)
+            except HelperError as e:
+                st["wifi_error"] = e.code
+            if st["alive"]:
+                for key, path in (("name", "/api/localname"), ("auth", "/api/auth/status"), ("pn", "/api/printernet"),
+                                  ("system", "/api/system")):
+                    try:
+                        st[key] = self.api.get(path, timeout=8)
+                    except ApiError:
+                        pass
+            with self.lock:
+                self.st = st
+                self.last_refresh = time.monotonic()
+            self.refreshing = False
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        if wait:
+            t.join(30)
+
+    def url(self) -> str:
+        n = self.st.get("name") or {}
+        if n.get("url"):
+            return n["url"]
+        port = int(self.inst.get("port") or 80)
+        return f"http://{hostname()}.local" + ("" if port == 80 else f":{port}")
+
+    def via_wifi(self) -> bool:
+        ip = ssh_server_ip(self.ssh)
+        w = (self.st.get("wifi") or {}).get("wifi") or {}
+        return bool(ip) and any(a.split("/")[0] == ip for a in w.get("addresses") or [])
+
+    def status_block(self, y: int) -> int:
+        ui, c, s = self.ui, self.ui.c, self.ui.sym
+        st = self.st
+        h, w = ui.size()
+        y -= 2      # the main screen has no title: the status goes right under the bar
+        if not st:
+            ui.put(y, 3, T("Please wait…"), c["dim"])
+            return y + 4
+        labels = ["PrintFarm", T("Wi-Fi"), T("Network cable")]
+        vx = 5 + max(len(x) for x in labels) + 3
+
+        def line(y, state, label, value="", vattr=0):
+            col = {"ok": c["ok"], "warn": c["warn"], "err": c["err"]}.get(state, c["dim"])
+            ui.put(y, 3, s["dot"] if state in ("ok", "warn", "err") else s["ring"], col | curses.A_BOLD)
+            ui.put(y, 5, label, curses.A_BOLD if state else 0)
+            if value:
+                ui.put(y, vx, value, vattr)
+        svc = st.get("service")
+        if st.get("alive"):
+            line(y, "ok", "PrintFarm", self.url(), c["accent"] | curses.A_BOLD)
+        elif svc in ("activating", "active"):
+            line(y, "warn", "PrintFarm", T("PrintFarm is starting…"), c["warn"])
+        else:
+            line(y, "err", "PrintFarm", T("PrintFarm is not running"), c["err"])
+        y += 1
+        ws = st.get("wifi") or {}
+        wf = ws.get("wifi")
+        if st.get("wifi_error") or not wf:
+            err = st.get("wifi_error")
+            line(y, "", T("Wi-Fi"), T("No Wi-Fi on this computer") if err in ("no_wifi", None)
+                 else wifi_error(HelperError(err), inst=self.inst), c["dim"])
+        elif wf.get("mode") == "hotspot":
+            line(y, "warn", T("Wi-Fi"), T("Setup Wi-Fi is on: {ssid}", ssid=ws["hotspot"]["ssid"]), c["warn"])
+        elif wf.get("mode") == "printers":
+            line(y, "ok", T("Wi-Fi"), T("Wi-Fi is the printers' network"), c["accent"])
+        elif ws.get("blocked"):
+            line(y, "warn", T("Wi-Fi"), T("Wi-Fi is off"), c["warn"])
+        elif wf.get("connected"):
+            line(y, "ok", T("Wi-Fi"))
+            x = vx
+            for ch, a in ui.bars(wf.get("signal", 0)):
+                ui.put(y, x, ch, a)
+                x += 1
+            name = wf.get("ssid") or wf.get("connection") or ""
+            ui.put(y, x + 1, name, curses.A_BOLD, width=24)
+            ui.put(y, x + 3 + min(len(name), 24), (wf.get("addresses") or [""])[0].split("/")[0], c["dim"])
+        else:
+            line(y, "", T("Wi-Fi"), T("Not connected"), c["dim"])
+        y += 1
+        eth = ws.get("ethernet")
+        if eth:
+            on = eth.get("connected") and eth.get("addresses")
+            line(y, "ok" if on else "", T("Network cable"), eth["addresses"][0].split("/")[0] if on else
+                 T("Plugged in, waiting for an address") if eth.get("carrier") else T("Not plugged in"), 0 if on else c["dim"])
+            y += 1
+        ui.put(y, 2, s["bar"] * (w - 4), c["dim"])
+        return y + 2
+
+    def main(self):
+        self.refresh(wait=True)
+        if self.login:
+            self.welcome = True
+        sel = 0
+        while True:
+            st = self.st
+            auth = st.get("auth") or {}
+            pn = st.get("pn") or {}
+            sysv = (st.get("system") or {}).get("version", "")
+            ws = st.get("wifi") or {}
+            wf = ws.get("wifi") or {}
+            hush = os.path.exists(os.path.join(user_home(login_user()), HUSH))
+            dim, ok, warn = self.ui.c["dim"], self.ui.c["ok"], self.ui.c["warn"]
+            eth = ws.get("ethernet") or {}
+            eth_text = (eth["addresses"][0].split("/")[0] if eth.get("connected") and eth.get("addresses") else
+                        T("Not plugged in") if not eth.get("carrier") else T("Plugged in")) if eth else ""
+            last = (st.get("system") or {}).get("last_backup")
+            info = sysinfo()
+            status_text = " · ".join(x for x in (f"{info['temp']:.0f} °C" if "temp" in info else "",
+                                                 T("Uptime") + " " + fmt_dur(info["uptime"]) if "uptime" in info else "") if x)
+            items = [
+                (f"1  {T('Wi-Fi')}", T("Find networks nearby and connect"), dim),
+                (f"2  {T('Address & QR code')}", T("Open PrintFarm on your phone or computer"), dim),
+                (f"3  {T('Network cable')}", eth_text, dim),
+                (f"4  {T('Printer network')}", (T("On") if pn.get("on") else T("Off")) if pn else "", ok if pn.get("on") else dim),
+                (f"5  {T('Names')}", ((st.get("name") or {}).get("host") or f"{hostname()}.local"), dim),
+                (f"6  {T('Password')}", (T("Login is on") if auth.get("enabled") else T("No password yet")) if auth else "",
+                 ok if auth.get("enabled") else warn),
+                (f"7  {T('Updates')}", T("Version {v}", v=sysv) if sysv else "", dim),
+                (f"8  {T('Backup')}", T("Last: {when}", when=time.strftime("%Y-%m-%d %H:%M", time.localtime(last["created_at"])))
+                 if last else T("No backups yet."), dim),
+                (f"9  {T('Status & logs')}", status_text, dim),
+                (f"0  {T('Restart & shut down')}", T("PrintFarm or the whole Pi"), dim),
+                None,
+                (f"   {T('Menu at login')}", T("off") if hush else T("on"), dim),
+                (f"Q  {T('Open the command line')}", "", dim),
+            ]
+            if wf.get("mode") == "hotspot":
+                items[0] = (items[0][0], T("Setup Wi-Fi is on: {ssid}", ssid=ws["hotspot"]["ssid"]), warn)
+
+            def tick():
+                if time.monotonic() - self.last_refresh > 8:
+                    self.refresh()
+                return None
+            try:
+                idx, key = self.ui.menu("", items, intro=self.status_block, sel=sel, refresh_ms=1000, on_tick=tick,
+                                        keys=("q", "l"),
+                                        hints=[(f"{self.ui.sym['up']}{self.ui.sym['down']}", T("choose")), ("Enter", T("open")),
+                                               ("L", T("Dansk")), ("Q", T("command line"))])
+            except Back:
+                return
+            if key == "q":
+                return
+            if key == "l":
+                LANG[0] = "en" if LANG[0] == "da" else "da"
+                continue
+            sel = [i for i, it in enumerate(items) if it is not None].index(idx)
+            actions = [self.wifi_menu, self.address, self.cable, self.printer_network, self.names, self.password,
+                       self.updates, self.backup, self.status, self.power, None, self.toggle_login, lambda: "quit"]
+            fn = actions[idx]
+            try:
+                if fn and fn() == "quit":
+                    return
+            except Back:
+                pass
+            self.refresh()
+
+    # ---- Wi-Fi
+    def wifi_menu(self):
+        ui = self.ui
+        try:
+            st = ui.busy(T("Wi-Fi"), T("Please wait…"), wifi, "status")
+        except HelperError as e:
+            ui.show(T("Wi-Fi"), [wifi_error(e, inst=self.inst)], kind="err")
+            return
+        if not st.get("wifi"):
+            ui.show(T("Wi-Fi"), [T("No Wi-Fi on this computer")], kind="warn")
+            return
+        if st.get("blocked") or not st.get("country"):
+            self.country(first=True)
+        nets = self.scan()
+        sel = 0
+        while True:
+            st = self.st.get("wifi") or st
+            wf = st.get("wifi") or {}
+            saved = {n["ssid"] for n in st.get("saved", [])}
+            items = []
+            for n in nets:
+                sec = T("no password") if n["security"] == "open" else "802.1X" if n["security"] == "enterprise" else \
+                    n.get("security_text") or "WPA"
+                tag = T("connected") if n["in_use"] else T("saved") if n["ssid"] in saved else ""
+                items.append((n["ssid"], f"{sec:<11.11} {n['band']:<8} {tag}", self.ui.c["ok"] if n["in_use"] else self.ui.c["dim"]))
+
+            def intro(y):
+                c, s = ui.c, ui.sym
+                if wf.get("mode") == "hotspot":
+                    ui.put(y, 3, T("Setup Wi-Fi is on: {ssid}", ssid=st["hotspot"]["ssid"]), c["warn"] | curses.A_BOLD)
+                elif wf.get("connected") and wf.get("mode") == "client":
+                    ui.put(y, 3, s["dot"], c["ok"] | curses.A_BOLD)
+                    ui.put(y, 5, T("Connected to {ssid}", ssid=wf.get("ssid") or wf.get("connection")), curses.A_BOLD)
+                    ui.put(y, 7 + len(T("Connected to {ssid}", ssid=wf.get("ssid") or "")),
+                           (wf.get("addresses") or [""])[0].split("/")[0], c["dim"])
+                else:
+                    ui.put(y, 3, s["ring"], c["dim"])
+                    ui.put(y, 5, T("Not connected"), c["dim"])
+                ui.put(y + 2, 3, T("Wi-Fi networks nearby"), c["accent"] | curses.A_BOLD)
+                if not nets:
+                    ui.put(y + 4, 5, T("No networks found. Press R to search again."), c["dim"])
+                return y + 4
+
+            hints = [("Enter", T("connect")), ("R", T("search again")), ("H", T("hidden network")), ("S", T("saved networks")),
+                     ("C", T("country")), ("A", T("setup Wi-Fi")), ("Esc", T("back"))]
+            # signal bars go in front of the names
+            items = [(f"{ui.bar_text(n['signal'])}  {label}", v, a) for n, (label, v, a) in zip(nets, items)]
+            try:
+                idx, key = ui.menu(T("Wi-Fi"), items, intro=intro, hints=hints, sel=sel, keys=("r", "h", "s", "c", "a"))
+            except Back:
+                return
+            sel = max(idx, 0)
+            if key == "r":
+                nets = self.scan()
+            elif key == "h":
+                try:
+                    ssid = ui.ask(T("Hidden network"), T("Network name (as written on the router)"), maxlen=32)
+                except Back:
+                    continue
+                if ssid:
+                    self.connect({"ssid": ssid, "security": "", "in_use": False}, hidden=True)
+                    nets = self.scan(quiet=True) or nets
+            elif key == "s":
+                self.saved()
+            elif key == "c":
+                self.country()
+            elif key == "a":
+                self.hotspot()
+            elif key is None and 0 <= idx < len(nets):
+                self.connect(nets[idx], saved=nets[idx]["ssid"] in saved)
+                nets = self.scan(quiet=True) or nets
+
+    def scan(self, quiet=False) -> list[dict]:
+        try:
+            res = self.ui.busy(T("Wi-Fi"), T("Looking for Wi-Fi networks nearby…"), wifi, "scan", timeout=45)
+        except HelperError as e:
+            if not quiet:
+                self.ui.show(T("Wi-Fi"), [wifi_error(e, inst=self.inst)], kind="err")
+            return []
+        self.refresh(wait=True)
+        return res.get("networks", [])
+
+    def connect(self, net: dict, saved=False, hidden=False):
+        ui = self.ui
+        ssid = net["ssid"]
+        if net.get("in_use"):
+            try:
+                i, _ = ui.menu(ssid, [(T("Forget this network"), "", 0)])
+            except Back:
+                return
+            self.forget_ssid(ssid)
+            return
+        if net.get("security") in ("enterprise", "wep"):
+            ui.show(ssid, [T("This network uses a company login (802.1X) or old WEP security, which the menu can't set up.")], kind="warn")
+            return
+        payload = {"ssid": ssid, "hidden": hidden, "security": net.get("security") or ""}
+        if saved:
+            try:
+                i, _ = ui.menu(T("Connect to {ssid}", ssid=ssid), [(T("Connect with the saved password"), "", 0),
+                                                                    (T("Type a new password"), "", 0),
+                                                                    (T("Forget this network"), "", 0)])
+            except Back:
+                return
+            if i == 2:
+                self.forget_ssid(ssid)
+                return
+            saved = i == 0
+        if not saved and net.get("security") != "open":
+            while True:
+                try:
+                    pw = ui.ask(T("Connect to {ssid}", ssid=ssid), T("Wi-Fi password for {ssid}", ssid=ssid), secret=True)
+                except Back:
+                    return
+                if re.match(r"^(?:[ -~]{8,63}|[0-9A-Fa-f]{64})$", pw):
+                    break
+                ui.show(T("Connect to {ssid}", ssid=ssid), [T("A Wi-Fi password has 8 to 63 characters.")], kind="warn")
+            payload["password"] = pw
+        if self.via_wifi():
+            user = login_user()
+            text = (T("You are connected over this Wi-Fi. When the Pi moves to {ssid}, this window loses the connection. That is normal.", ssid=ssid)
+                    + "\n\n" + T("Then connect your computer to {ssid} and log in again:", ssid=ssid)
+                    + f"  ssh {user}@{hostname()}.local\n\n" + T("If the password was wrong, the Pi goes back to the network it was on."))
+
+            def intro(y):
+                for para in text.split("\n\n"):
+                    y = ui.wrap(y, 3, para) + 1
+                return y
+            try:
+                i, _ = ui.menu(T("Your SSH connection will drop"), [(T("Switch network"), "", 0), (T("cancel"), "", 0)], intro=intro)
+            except Back:
+                return
+            if i != 0:
+                return
+        try:
+            ui.busy(T("Wi-Fi"), T("Connecting to {ssid}…", ssid=ssid), wifi, "connect", payload, timeout=150)
+        except HelperError as e:
+            ui.show(T("Could not connect"), [wifi_error(e, ssid, self.inst), T("The Wi-Fi went back to how it was.")], kind="err")
+            return
+        self.refresh(wait=True)
+        wf = (self.st.get("wifi") or {}).get("wifi") or {}
+        ip = (wf.get("addresses") or [""])[0].split("/")[0]
+        lines = [T("Connected to {ssid}.", ssid=ssid), "", T("Open PrintFarm at:"), (f"  {self.url()}", self.ui.c["accent"] | curses.A_BOLD)]
+        if ip:
+            lines.append((f"  http://{ip}" + ("" if int(self.inst.get("port") or 80) == 80 else f":{self.inst['port']}"), self.ui.c["dim"]))
+        ui.show(T("Wi-Fi"), lines, kind="ok")
+
+    def forget_ssid(self, ssid: str):
+        st = self.st.get("wifi") or {}
+        for n in st.get("saved", []):
+            if n["ssid"] == ssid:
+                self.forget(n)
+                return
+
+    def forget(self, n: dict):
+        ui = self.ui
+        if not ui.confirm(T("Forget {ssid}?", ssid=n["ssid"]), T("The Pi will not join it by itself any more."), T("Forget"), danger=True):
+            return
+        try:
+            ui.busy(T("Saved networks"), T("Please wait…"), wifi, "forget", {"uuid": n["uuid"]})
+        except HelperError as e:
+            ui.show(T("Saved networks"), [wifi_error(e, inst=self.inst)], kind="err")
+        self.refresh(wait=True)
+
+    def saved(self):
+        ui = self.ui
+        while True:
+            self.refresh(wait=True)
+            nets = (self.st.get("wifi") or {}).get("saved", [])
+            items = [(n["ssid"], T("connected") if n["active"] else "", ui.c["ok"]) for n in nets]
+
+            def intro(y):
+                if not nets:
+                    ui.put(y, 3, T("No saved networks yet."), ui.c["dim"])
+                return y + (2 if not nets else 0)
+            try:
+                idx, _ = ui.menu(T("Saved networks"), items, intro=intro)
+            except Back:
+                return
+            if 0 <= idx < len(nets):
+                self.forget(nets[idx])
+
+    def country(self, first=False):
+        ui = self.ui
+        guess = (os.environ.get("LANG", "") or "").split(".")[0][-2:].upper()
+        items = [(f"{code}  {name}", "", 0) for code, name in COUNTRIES] + [(T("Other country (type the two-letter code)"), "", 0)]
+        sel = next((i for i, (code, _) in enumerate(COUNTRIES) if code == guess), 0 if LANG[0] == "da" else 0)
+
+        def intro(y):
+            return ui.wrap(y, 3, T("Wi-Fi needs to know the country, because the rules for radio channels differ."), ui.c["dim"]) + 1
+        try:
+            idx, _ = ui.menu(T("Where are you?"), items, intro=intro, sel=sel)
+            code = COUNTRIES[idx][0] if idx < len(COUNTRIES) else ui.ask(T("Where are you?"), T("Country code, e.g. DK"), maxlen=2).upper()
+        except Back:
+            return
+        if not re.match(r"^[A-Z]{2}$", code):
+            return
+        try:
+            ui.busy(T("Where are you?"), T("Please wait…"), wifi, "country", {"country": code}, timeout=90)
+        except HelperError as e:
+            ui.show(T("Where are you?"), [wifi_error(e, inst=self.inst)], kind="err")
+            return
+        if not first:
+            ui.show(T("Where are you?"), [T("Wi-Fi country set to {code}.", code=code)], kind="ok")
+
+    def hotspot(self):
+        ui = self.ui
+        while True:
+            self.refresh(wait=True)
+            st = self.st.get("wifi") or {}
+            hs = st.get("hotspot") or {}
+            items = [(T("Open it by itself when there is no network"), T("on") if hs.get("auto", True) else T("off"),
+                      ui.c["ok"] if hs.get("auto", True) else ui.c["dim"]),
+                     (T("Stop it now") if hs.get("active") else T("Start it now"), "", 0)]
+
+            def intro(y):
+                y = ui.wrap(y, 3, T("When the Pi finds no network after starting, it opens its own Wi-Fi so you can set it up without a cable or screen.")) + 1
+                y = ui.wrap(y, 3, T("Join {ssid} (password {password}) with a phone and open {url}, or log in here with ssh.",
+                                    ssid=hs.get("ssid", "PrintFarm-Setup"), password=hs.get("password", "printfarm"),
+                                    url=f"http://{hs.get('address', '192.168.4.1')}"), ui.c["accent"]) + 1
+                return y
+            try:
+                idx, _ = ui.menu(T("Setup Wi-Fi"), items, intro=intro)
+            except Back:
+                return
+            try:
+                if idx == 0:
+                    ui.busy(T("Setup Wi-Fi"), T("Please wait…"), wifi, "set-auto", {"hotspot": not hs.get("auto", True)})
+                elif hs.get("active"):
+                    ui.busy(T("Setup Wi-Fi"), T("Please wait…"), wifi, "hotspot-off", timeout=90)
+                else:
+                    if self.via_wifi() and not ui.confirm(T("Setup Wi-Fi"), T("Your SSH connection will drop if you are on Wi-Fi. Continue?"),
+                                                         T("Start it now"), danger=True):
+                        continue
+                    ui.busy(T("Setup Wi-Fi"), T("Starting the setup Wi-Fi…"), wifi, "hotspot-on", timeout=90)
+            except HelperError as e:
+                ui.show(T("Setup Wi-Fi"), [wifi_error(e, inst=self.inst)], kind="err")
+
+    # ---- address and QR code
+    def address(self):
+        ui = self.ui
+        self.refresh(wait=True)
+        port = int(self.inst.get("port") or 80)
+        sfx = "" if port == 80 else f":{port}"
+        urls = [self.url()]
+        ws = self.st.get("wifi") or {}
+        hs = (ws.get("wifi") or {}).get("mode") == "hotspot"
+        ips = [a.split("/")[0] for d in (ws.get("ethernet"), ws.get("wifi")) if d for a in d.get("addresses") or []]
+        ips += [ip for _iface, ip in interface_addresses()]
+        for ip in ips:
+            urls.append(f"http://{ip}{sfx}")
+        urls = list(dict.fromkeys(urls))
+        i = 0
+        while True:
+            y = ui.frame(T("Address & QR code"), [("Tab", T("next address")), ("Esc", T("back"))])
+            h, w = ui.size()
+            if not ips:
+                y = ui.wrap(y, 3, T("No address yet. Connect the Pi to Wi-Fi or plug in a network cable."), ui.c["warn"], width=min(w - 6, 60)) + 1
+            ui.put(y, 3, T("Addresses"), ui.c["accent"] | curses.A_BOLD)
+            for j, u in enumerate(urls[:6]):
+                ui.put(y + 1 + j, 3, ui.sym["arrow"] if j == i else " ", ui.c["accent"] | curses.A_BOLD)
+                ui.put(y + 1 + j, 5, u, curses.A_BOLD if j == i else ui.c["dim"])
+            ty = ui.wrap(y + 2 + min(len(urls), 6), 3, T("Use the name if it opens; the number always works on the same network."), ui.c["dim"], width=40 if w >= 90 else None)
+            lines = qr_lines(urls[i]) if ui.utf8 else []
+            qx, qy = (max(w - len(lines[0]) - 3, 48), y) if lines and w >= 90 else (3, ty + 1)
+            if lines and qy + len(lines) < h - 1 and qx + len(lines[0]) < w:
+                for k, line in enumerate(lines):
+                    ui.put(qy + k, qx, line, ui.c["qr"])
+                ui.put(qy + len(lines), qx, T("Point your phone's camera here"), ui.c["dim"])
+            else:
+                ui.put(ty + 1, 3, T("Make the window bigger to see the QR code."), ui.c["dim"])
+            ui.s.refresh()
+            k = ui.key()
+            if k in ("\t", curses.KEY_DOWN, curses.KEY_RIGHT, "j"):
+                i = (i + 1) % len(urls)
+            elif k in (curses.KEY_UP, "k", curses.KEY_BTAB):
+                i = (i - 1) % len(urls)
+            elif k in ("\x1b", "q", curses.KEY_LEFT, curses.KEY_BACKSPACE, "\x7f", "\n", "\r"):
+                return
+
+    # ---- cable
+    def cable(self):
+        ui = self.ui
+        self.refresh(wait=True)
+        eth = (self.st.get("wifi") or {}).get("ethernet")
+        if not eth:
+            ui.show(T("Network cable"), [T("No network port on this computer.")], kind="warn")
+            return
+        speed = ""
+        try:
+            with open(f"/sys/class/net/{eth['iface']}/speed") as f:
+                sp = int(f.read().strip())
+                speed = f"{sp} Mbit/s" if sp > 0 else ""
+        except (OSError, ValueError):
+            pass
+        on = eth.get("connected") and eth.get("addresses")
+        state = T("Plugged in") if on else T("Plugged in, waiting for an address") if eth.get("carrier") else T("Not plugged in")
+        rows = [(T("Status"), state), (T("Address"), ", ".join(a.split("/")[0] for a in eth.get("addresses") or []) or "–"),
+                (T("Router"), eth.get("gateway") or "–"), (T("Speed"), speed or "–"), (T("Hardware address"), eth.get("mac") or "–")]
+        y = ui.frame(T("Network cable"), [("Enter", T("back"))])
+        for k, v in rows:
+            ui.put(y, 3, k, ui.c["dim"])
+            ui.put(y, 24, v, curses.A_BOLD)
+            y += 1
+        ui.wrap(y + 1, 3, T("A cable is the most stable connection. With a cable in, the Wi-Fi can become the printers' own network."), ui.c["dim"])
+        ui.s.refresh()
+        while ui.key() in (None, "resize"):
+            pass
+
+    # ---- printer network
+    def need_app(self, title) -> bool:
+        if self.api.alive():
+            return True
+        self.ui.show(title, [T("PrintFarm is not running. Start it under Status & logs.")], kind="warn")
+        return False
+
+    def printer_network(self):
+        ui = self.ui
+        title = T("Printer network")
+        if not self.need_app(title):
+            return
+        while True:
+            try:
+                pn = ui.busy(title, T("Please wait…"), self.api.get, "/api/printernet", timeout=40)
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+                return
+            if not pn.get("supported"):
+                ui.show(title, [pn.get("reason_text") or "", pn.get("install_cmd", "") if pn.get("reason") in ("no_helper", "no_sudo") else ""], kind="warn")
+                return
+            s = pn.get("settings") or {}
+            on = pn.get("on")
+            n_clients = len(pn.get("clients") or [])
+            rows = [(T("Status"), T("On") if on else T("Off")), (T("Network name"), s.get("ssid", "")),
+                    (T("Password"), s.get("password", ""))]
+            if on:
+                rows += [(T("Printers on it"), str(n_clients)), (T("Internet for printers"), T("On") if s.get("internet") else T("Off"))]
+
+            def intro(y):
+                y = ui.wrap(y, 3, T("Give the printers their own Wi-Fi from this Pi. The Pi stays on your network by cable, and the printers are hidden behind it."), ui.c["dim"]) + 1
+                if pn.get("error"):
+                    y = ui.wrap(y, 3, pn["error"], ui.c["warn"]) + 1
+                for k, v in rows:
+                    ui.put(y, 3, k, ui.c["dim"])
+                    ui.put(y, 26, v, curses.A_BOLD | (ui.c["ok"] if v == T("On") else 0))
+                    y += 1
+                return y + 1
+            items = [(T("Turn off") if on else T("Turn on"), "", 0)]
+            if on:
+                items.append((T("Printers may use the internet"), T("on") if s.get("internet") else T("off"), ui.c["dim"]))
+            try:
+                idx, _ = ui.menu(title, items, intro=intro)
+            except Back:
+                return
+            try:
+                if idx == 1:
+                    ui.busy(title, T("Please wait…"), self.api.put, "/api/printernet/internet", {"internet": not s.get("internet")}, timeout=60)
+                elif on:
+                    if not ui.confirm(title, T("Turn off") + "?", T("Turn off"), danger=True):
+                        continue
+                    ui.busy(title, T("Turning the printer network off…"), self.api.post, "/api/printernet/off", timeout=120)
+                    ui.show(title, [T("The printer network is off. The Wi-Fi is back to how it was.")], kind="ok")
+                else:
+                    if self.via_wifi():
+                        ui.show(title, [T("You are logged in over the Wi-Fi. Log in over the cable instead, or you would lose the connection.")], kind="warn")
+                        continue
+                    body = {k: s.get(k) for k in ("ssid", "password", "country", "channel", "internet")}
+                    ui.busy(title, T("Starting the printer network…"), self.api.post, "/api/printernet/on", body, timeout=150)
+                    self.api.post("/api/printernet/confirm")
+                    ui.show(title, [T("The printer network is on. Connect the printers to {ssid} (password {password}).",
+                                      ssid=s.get("ssid", ""), password=s.get("password", ""))], kind="ok")
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+
+    # ---- names
+    def names(self):
+        ui = self.ui
+        while True:
+            self.refresh(wait=True)
+            n = self.st.get("name") or {}
+            items = [(T("PrintFarm address"), n.get("host") or "–", ui.c["accent"]), (T("Computer name"), f"{hostname()}.local", ui.c["dim"])]
+
+            def intro(y):
+                y = ui.wrap(y, 3, f"{T('PrintFarm address')}: {T('The name phones and computers use to open PrintFarm.')}", ui.c["dim"])
+                return ui.wrap(y, 3, f"{T('Computer name')}: {T(OWN_NAME)}", ui.c["dim"]) + 1
+            try:
+                idx, _ = ui.menu(T("Names"), items, intro=intro)
+            except Back:
+                return
+            current = (n.get("name") or "printfarm") if idx == 0 else hostname()
+            try:
+                new = ui.ask(items[idx][0], T("New name (letters, digits and dashes)"), initial=current, maxlen=63).strip().lower()
+            except Back:
+                continue
+            if not re.match(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", new):
+                ui.show(items[idx][0], [T("Use letters a-z, digits and dashes (max 63).")], kind="warn")
+                continue
+            if idx == 0:
+                if not self.need_app(T("Names")):
+                    continue
+                try:
+                    res = ui.busy(T("Names"), T("Please wait…"), self.api.put, "/api/localname", {"enabled": True, "name": new}, timeout=30)
+                    time.sleep(1)
+                    res = self.api.get("/api/localname")
+                    ui.show(T("Names"), [T("Saved. PrintFarm is now at {url}", url=res.get("url") or f"http://{new}.local")], kind="ok")
+                except ApiError as e:
+                    ui.show(T("Names"), [str(e)], kind="err")
+            else:
+                if not is_root():
+                    ui.show(T("Names"), [T("This needs sudo (administrator rights).")], kind="warn")
+                    continue
+                old = hostname()
+                code, out = run("hostnamectl", "set-hostname", new)
+                if code != 0:
+                    ui.show(T("Names"), [T("Something went wrong: {detail}", detail=out.strip()[:200])], kind="err")
+                    continue
+                try:
+                    with open("/etc/hosts") as f:
+                        hosts = f.read()
+                    hosts = re.sub(rf"^(127\.0\.1\.1\s+){re.escape(old)}\b.*$", rf"\g<1>{new}", hosts, flags=re.M)
+                    if not re.search(r"^127\.0\.1\.1\s", hosts, re.M):
+                        hosts += f"127.0.1.1\t{new}\n"
+                    with open("/etc/hosts", "w") as f:
+                        f.write(hosts)
+                except OSError:
+                    pass
+                run("systemctl", "try-restart", "avahi-daemon")
+                ui.show(T("Names"), [T("Saved. Log in with: ssh {user}@{name}.local", user=login_user(), name=new)], kind="ok")
+
+    # ---- password
+    def password(self):
+        ui = self.ui
+        title = T("Password")
+        if not self.need_app(title):
+            return
+        while True:
+            try:
+                st = self.api.get("/api/auth/status")
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+                return
+            on = st.get("enabled")
+            items = [(T("Change the password") if on else T("Set a password"), "", 0)] + ([(T("Turn login off"), "", 0)] if on else [])
+
+            def intro(y):
+                ui.put(y, 3, ui.sym["dot"], (ui.c["ok"] if on else ui.c["warn"]) | curses.A_BOLD)
+                ui.put(y, 5, T("Login is on") if on else T("No password yet"), curses.A_BOLD)
+                return ui.wrap(y + 2, 3, T("PrintFarm asks for this password in the browser. Forgot it? Choose a new one here.") if on
+                               else T("Anyone on your network can open PrintFarm until you set a password."), ui.c["dim"]) + 1
+            try:
+                idx, _ = ui.menu(title, items, intro=intro)
+            except Back:
+                return
+            try:
+                if idx == 1:
+                    if ui.confirm(title, T("Turn login off? Anyone on your network can then open PrintFarm."), T("Turn login off"), danger=True):
+                        self.api.post("/api/auth/password/remove", {"current": ""})
+                        ui.show(title, [T("Login is off.")], kind="ok")
+                    continue
+                try:
+                    a = ui.ask(title, T("New password (at least 8 characters)"), secret=True, maxlen=200)
+                    b = ui.ask(title, T("The same password again"), secret=True, maxlen=200)
+                except Back:
+                    continue
+                if a != b:
+                    ui.show(title, [T("The two passwords are not the same.")], kind="warn")
+                    continue
+                self.api.post("/api/auth/password", {"new": a, "remember": False})
+                ui.show(title, [T("Password saved. Every device logs in again with the new password.")], kind="ok")
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+
+    # ---- updates
+    def updates(self):
+        ui = self.ui
+        title = T("Updates")
+        check = None
+        while True:
+            sysv = {}
+            if self.api.alive():
+                try:
+                    sysv = self.api.get("/api/system")
+                except ApiError:
+                    pass
+            git = sysv.get("install") == "git"
+
+            def intro(y):
+                ui.put(y, 3, "PrintFarm", curses.A_BOLD)
+                ui.put(y, 14, T("Version {v}", v=sysv.get("version", "?")), ui.c["dim"])
+                y += 2
+                if check:
+                    if check.get("available"):
+                        ui.put(y, 3, T("Version {v} is ready ({n} changes):", v=check.get("new_version", ""), n=check.get("behind", 0)), ui.c["ok"] | curses.A_BOLD)
+                        y += 1
+                        for ch in check.get("changes", [])[:6]:
+                            ui.put(y, 5, f"{ui.sym['dot']} {ch.get('title', '')}", ui.c["dim"])
+                            y += 1
+                        if check.get("blocked"):
+                            y = ui.wrap(y, 3, check["blocked"], ui.c["warn"])
+                    else:
+                        ui.put(y, 3, f"{ui.sym['ok']} {T('You have the newest version.')}", ui.c["ok"])
+                        y += 1
+                return y + 1
+            items = []
+            if git:
+                ready = check and check.get("available") and not check.get("blocked")
+                items.append((T("Update now") if ready else T("Check again") if check else T("Check for updates"), "", 0))
+            items.append((T("Update the Raspberry Pi system"), "apt", ui.c["dim"]))
+            try:
+                idx, _ = ui.menu(title, items, intro=intro)
+            except Back:
+                return
+            if idx == len(items) - 1:
+                if not is_root():
+                    ui.show(title, [T("This needs sudo (administrator rights).")], kind="warn")
+                    continue
+                ui.outside(["sh", "-c", "apt-get update && apt-get -y full-upgrade && apt-get -y autoremove"],
+                           T("Security fixes and new programs for the Pi itself. Takes a few minutes."))
+                continue
+            try:
+                if check and check.get("available") and not check.get("blocked"):
+                    self.api.post("/api/system/update")
+                    st = ui.busy(title, T("Updating PrintFarm… A backup is made first."), self.wait_update, timeout=None)
+                    if st.get("state") == "failed":
+                        ui.show(title, [T("The update did not work. Nothing changed: {error}", error=st.get("error", ""))], kind="err")
+                    else:
+                        ui.show(title, [T("Updated. PrintFarm is starting again.")], kind="ok")
+                    check = None
+                else:
+                    check = ui.busy(title, T("Checking for a new version…"), self.api.post, "/api/system/update/check", timeout=90)
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+
+    def wait_update(self, timeout=None) -> dict:
+        end = time.monotonic() + 900
+        while time.monotonic() < end:
+            time.sleep(2)
+            try:
+                st = self.api.get("/api/system/update", timeout=5)
+            except ApiError:
+                st = {"state": "restarting"}
+            if st.get("state") == "failed":
+                return st
+            if st.get("state") in ("restarting", "idle", "done") or not st:
+                # wait until the new version answers
+                while time.monotonic() < end:
+                    time.sleep(2)
+                    if self.api.alive():
+                        try:
+                            return self.api.get("/api/system/update", timeout=5) or {"state": "done"}
+                        except ApiError:
+                            return {"state": "done"}
+        return {"state": "failed", "error": "timeout"}
+
+    # ---- backup
+    def backup(self):
+        ui = self.ui
+        title = T("Backup")
+        if not self.need_app(title):
+            return
+        while True:
+            try:
+                items_b = self.api.get("/api/system/backups")
+                sysv = self.api.get("/api/system")
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+                return
+
+            def intro(y):
+                if not items_b:
+                    ui.put(y, 3, T("No backups yet."), ui.c["dim"])
+                    y += 1
+                for b in items_b[:8]:
+                    ui.put(y, 3, time.strftime("%Y-%m-%d %H:%M", time.localtime(b.get("created_at", 0))), ui.c["dim"])
+                    ui.put(y, 21, b.get("kind", ""), ui.c["dim"])
+                    ui.put(y, 37, fmt_bytes(b.get("size", 0)), ui.c["dim"])
+                    y += 1
+                y += 1
+                return ui.wrap(y, 3, T("Backups are in {dir}. Download or restore one in the browser: Backup & update.",
+                                       dir=os.path.join(sysv.get("data_dir", self.inst["data"]), "backups")), ui.c["dim"]) + 1
+            try:
+                ui.menu(title, [(T("Make a backup now"), "", 0)], intro=intro)
+            except Back:
+                return
+            try:
+                b = ui.busy(title, T("Making a backup…"), self.api.post, "/api/system/backups", {}, timeout=600)
+                ui.show(title, [T("Backup saved: {name}", name=b.get("name", ""))], kind="ok")
+            except ApiError as e:
+                ui.show(title, [str(e)], kind="err")
+
+    # ---- status, logs, power
+    def status(self):
+        ui = self.ui
+        title = T("Status & logs")
+        while True:
+            self.refresh(wait=True)
+            info = sysinfo()
+            svc = self.st.get("service", "unknown")
+            alive = self.st.get("alive")
+            version = (self.st.get("system") or {}).get("version", "")
+            rows = [("PrintFarm", (T("PrintFarm is running") + (f" ({version})" if version else "")) if alive else
+                     T("PrintFarm is starting…") if svc == "activating" else T("PrintFarm is not running"))]
+            if info.get("model"):
+                rows.append((T("Computer"), info["model"]))
+            if "uptime" in info:
+                rows.append((T("Uptime"), fmt_dur(info["uptime"])))
+            if "temp" in info:
+                rows.append((T("Temperature"), f"{info['temp']:.0f} °C"))
+            if "mem" in info:
+                rows.append((T("Memory"), T("{free} free of {total}", free=fmt_bytes(info["mem"][0]), total=fmt_bytes(info["mem"][1]))))
+            if "disk" in info:
+                rows.append((T("Disk"), T("{free} free of {total}", free=fmt_bytes(info["disk"][0]), total=fmt_bytes(info["disk"][1]))))
+
+            def intro(y):
+                for k, v in rows:
+                    ui.put(y, 3, k, ui.c["dim"])
+                    attr = curses.A_BOLD
+                    if k == "PrintFarm":
+                        attr |= ui.c["ok"] if alive else ui.c["err"]
+                    if k == T("Temperature") and info.get("temp", 0) >= 75:
+                        attr |= ui.c["warn"]
+                    ui.put(y, 20, v, attr)
+                    y += 1
+                return y + 1
+            items = [(T("Show the live log"), "journalctl", ui.c["dim"]),
+                     (T("Restart PrintFarm") if alive or svc == "active" else T("Start PrintFarm"), "", 0)]
+            try:
+                idx, _ = ui.menu(title, items, intro=intro)
+            except Back:
+                return
+            if idx == 0:
+                ui.outside(["journalctl", "-u", SERVICE, "-n", "60", "-f", "--no-hostname", "-o", "short-iso"],
+                           T("Press Ctrl+C to stop."), wait=False)
+            else:
+                self.restart_service()
+
+    def restart_service(self):
+        ui = self.ui
+        if not is_root():
+            ui.show(T("Restart PrintFarm"), [T("This needs sudo (administrator rights).")], kind="warn")
+            return
+
+        def go():
+            run("systemctl", "restart", SERVICE, timeout=60)
+            for _ in range(60):
+                time.sleep(1)
+                if self.api.alive():
+                    return True
+            return False
+        ok = ui.busy(T("Restart PrintFarm"), T("Restarting PrintFarm…"), go)
+        ui.show(T("Restart PrintFarm"), [T("PrintFarm is running") if ok else T("PrintFarm is not running")], kind="ok" if ok else "err")
+
+    def power(self):
+        ui = self.ui
+        title = T("Restart & shut down")
+        items = [(T("Restart PrintFarm"), "", 0), (T("Restart the Pi"), "", 0), (T("Shut down the Pi"), "", ui.c["warn"])]
+        try:
+            idx, _ = ui.menu(title, items)
+        except Back:
+            return
+        if idx == 0:
+            self.restart_service()
+            return
+        if not is_root():
+            ui.show(title, [T("This needs sudo (administrator rights).")], kind="warn")
+            return
+        if idx == 1 and ui.confirm(title, T("Restart the Pi now? Prints keep going on the printers, PrintFarm is back in about a minute."), T("Restart the Pi")):
+            ui.show(title, [T("The Pi restarts. Log in again in about a minute.")], kind="ok", wait=False)
+            run("systemctl", "reboot")
+            time.sleep(30)
+        elif idx == 2 and ui.confirm(title, T("Shut down the Pi now? Wait until the green light stops blinking before you pull the power."), T("Shut down the Pi"), danger=True):
+            ui.show(title, [T("The Pi shuts down. Bye!")], kind="ok", wait=False)
+            run("systemctl", "poweroff")
+            time.sleep(30)
+
+    def toggle_login(self):
+        user = login_user()
+        path = os.path.join(user_home(user), HUSH)
+        if os.path.exists(path):
+            os.remove(path)
+            self.ui.show(T("Show this menu when I log in"), [T("The menu opens when you log in.")], kind="ok")
+        else:
+            try:
+                open(path, "w").close()
+                try:
+                    import pwd
+                    pw = pwd.getpwnam(user)
+                    os.chown(path, pw.pw_uid, pw.pw_gid)
+                except (ImportError, KeyError, OSError):
+                    pass
+            except OSError as e:
+                self.ui.show(T("Show this menu when I log in"), [str(e)], kind="err")
+                return
+            self.ui.show(T("Show this menu when I log in"), [T("The menu no longer opens by itself. Type printfarm-setup to open it.")], kind="ok")
+
+
+def pick_language(inst: dict, arg: str) -> str:
+    if arg in ("en", "da"):
+        return arg
+    try:
+        st = Api(inst).get("/api/settings", timeout=3)
+        if isinstance(st, dict) and st.get("language") in ("en", "da"):
+            return st["language"]
+    except ApiError:
+        pass
+    env = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    return "da" if env.startswith("da") else "en"
+
+
+def main(argv: list[str]) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="printfarm-setup", description="PrintFarm setup menu")
+    ap.add_argument("--login", action="store_true", help="started at an SSH login")
+    ap.add_argument("--lang", default="", help="en or da")
+    ap.add_argument("--ssh", default=os.environ.get("SSH_CONNECTION", ""), help=argparse.SUPPRESS)
+    ap.add_argument("--no-sudo", action="store_true", help="don't ask for sudo (only look, change nothing)")
+    a = ap.parse_args(argv[1:])
+    if not is_root() and not a.no_sudo and shutil.which("sudo") and not os.environ.get("PRINTFARM_WIFI_HELPER"):
+        # Changing Wi-Fi, names and the service needs root. Pass what sudo would drop as arguments.
+        args = ["sudo", sys.executable, os.path.realpath(__file__), "--ssh", a.ssh, "--lang", a.lang or ""]
+        if a.login:
+            args.append("--login")
+        if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0:
+            print("PrintFarm: sudo …")
+        os.execvp("sudo", args)
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("printfarm-setup needs a terminal (log in with ssh, then type printfarm-setup).")
+        return 1
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:      # e.g. ssh sent LANG=da_DK.UTF-8 and the Pi doesn't have that locale
+        for fallback in ("C.UTF-8", "C.utf8", "en_US.UTF-8", "en_GB.UTF-8"):
+            try:
+                locale.setlocale(locale.LC_ALL, fallback)
+                break
+            except locale.Error:
+                continue
+    env = " ".join(os.environ.get(k, "") for k in ("LC_ALL", "LC_CTYPE", "LANG")).lower()
+    utf8 = "utf" in (locale.getpreferredencoding(False) or "").lower() or "utf" in env
+    os.environ.setdefault("ESCDELAY", "25")
+    inst = find_install()
+    LANG[0] = pick_language(inst, a.lang)
+
+    def body(scr):
+        App(Screen(scr, utf8), inst, a.ssh, a.login).main()
+    try:
+        curses.wrapper(body)
+    except KeyboardInterrupt:
+        pass
+    print(f"\n  {T('Type printfarm-setup to open the menu again.')}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

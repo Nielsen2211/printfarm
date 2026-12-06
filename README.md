@@ -76,6 +76,10 @@ Virker `printfarm.local` ikke på en enhed (fx en ældre Android-telefon), så b
 4. Skriv dit **wifi** (navn og kode), et brugernavn og en adgangskode, når Imager spørger.
 5. Sæt kortet i Pi'en og tænd. Efter 2-3 minutter åbner du **http://printfarm.local**.
 
+**Glemte du wifi'en, eller har du intet kabel?** Finder Pi'en intet netværk efter start, åbner den sit eget wifi **PrintFarm-Setup** (kode `printfarm`). Gå på det med telefonen, åbn **http://192.168.4.1** og vælg dit wifi. Det samme kan du under **Indstillinger → Wifi**.
+
+**Menu over SSH:** Logger du ind på Pi'en med `ssh <bruger>@printfarm.local`, får du med det samme en enkel menu: søg og forbind til wifi i nærheden, adresse med QR-kode, netværkskabel, printernetværk, navne, PrintFarm-adgangskode, opdateringer, backup, status og log, genstart og sluk. `Q` giver dig den almindelige kommandolinje, og `printfarm-setup` åbner menuen igen (også på andre Linux-installationer). Menuen kan slås fra ved login i menuen selv.
+
 Billedet er Raspberry Pi OS Lite (64-bit) med PrintFarm, ffmpeg (til Bambu X1/H2-kameraer) og automatiske opdateringer fra appen. Det virker på Pi 3, 4 og 5; en Pi 4 eller 5 er det rareste.
 
 > **Mens repoet er privat:** Imager kan ikke selv hente billedet fra et privat repo. Hent `printfarm-pi-<version>.img.xz` i browseren (logget ind på GitHub), vælg **Use custom** i Imager, og sæt Pi'en til routeren med et netværkskabel, da Imager så ikke kan skrive wifi-koden ind. Opdateringer fra appen beder én gang om dit GitHub-login (brugernavn og et token) under **Backup og opdatering**.
