@@ -55,8 +55,10 @@ def is_secure(scope, headers: dict[str, str]) -> bool:
     return scope.get("scheme") in ("https", "wss") or headers.get("x-forwarded-proto", "").lower() == "https"
 
 
-def cross_site(headers: dict[str, str]) -> bool:
-    """True when a browser sends a request from another website (CSRF / WebSocket hijacking)."""
+def cross_site(headers: dict[str, str], extra=()) -> bool:
+    """True when a browser sends a request from another website (CSRF / WebSocket hijacking).
+
+    ``extra``: host names that are this PrintFarm too (its public link, whose proxy may rewrite the Host header)."""
     origin = headers.get("origin")
     if not origin or origin == "null":
         return bool(origin)
@@ -64,6 +66,7 @@ def cross_site(headers: dict[str, str]) -> bool:
     allowed = {headers.get("host", "").lower()}
     if headers.get("x-forwarded-host"):
         allowed.add(headers["x-forwarded-host"].split(",")[0].strip().lower())
+    allowed.update(extra)
     return host not in allowed
 
 
@@ -78,8 +81,9 @@ def read_cookie(headers: dict[str, str], name: str = COOKIE) -> str | None:
 class AuthGuard:
     """ASGI middleware: blocks cross-site writes always, and everything private when login is on."""
 
-    def __init__(self, app, auth: AuthService, api_keys=None):
+    def __init__(self, app, auth: AuthService, api_keys=None, public_hosts=None):
         self.app, self.auth, self.api_keys = app, auth, api_keys
+        self.public_hosts = public_hosts or (lambda: ())
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
@@ -95,7 +99,7 @@ class AuthGuard:
             scope.setdefault("state", {})["api_key"] = key
             return await self.app(scope, receive, send)
         unsafe = scope["type"] == "websocket" or scope.get("method") in UNSAFE
-        if unsafe and cross_site(headers):
+        if unsafe and cross_site(headers, self.public_hosts()):
             return await self._deny(scope, receive, send, 403, tr("Requests from other websites are not allowed."))
         public = (path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX)) and "/.." not in path
         if not public and self.auth.enabled:
@@ -202,11 +206,14 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         return status(request) | {"enabled": True, "logged_in": True}
 
     @r.post("/password/remove")
-    def remove_password(body: RemoveIn, response: Response):
+    async def remove_password(body: RemoveIn, response: Response):
         try:
             auth.remove_password(body.current)
         except PermissionError as e:
             raise HTTPException(403, str(e))
+        link = getattr(app.state, "publiclink", None)
+        if link is not None:  # never leave PrintFarm on the internet without a login
+            await link.check_login()
         response.delete_cookie(COOKIE, path="/")
         return {"enabled": False, "logged_in": True, "min_length": MIN_LENGTH}
 

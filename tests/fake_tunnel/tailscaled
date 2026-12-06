@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""Fake tailscaled: marks itself running until stopped."""
+import os, signal, sys, time
+sock = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--socket="))
+mark = os.path.join(os.path.dirname(sock), "daemon")
+def bye(*_):
+    if os.path.exists(mark): os.remove(mark)
+    sys.exit(0)
+signal.signal(signal.SIGTERM, bye)
+open(mark, "w").write(str(os.getpid()))
+while True:
+    time.sleep(0.5)
