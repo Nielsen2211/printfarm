@@ -145,6 +145,16 @@ Module id `business` (`ready=True` set in `business/routes.py`); on by default f
 - **Orders**: open → packed (stock moves out, packages recorded) → shipped. "Produce missing" creates runs rounded up to whole plates.
 - **Box math** (`packing.py`, pure): exact grid count for one product per box, 80 % volume rule for mixed boxes, weight limits, cheapest box that fits.
 - **UI**: `static/pages/business.js` (one sidebar entry with tabs: overview, products, runs, stock, orders, shipping; a setup-wizard step for the sender address) + `static/business.css`. Labels (100×150 mm, Code 128 barcode) and packing slips are a bare page under `#/business/print/...`. Live redraws on `business.update`.
+- **Price calculator, quotes, invoices** (`pricing.py` pure maths, `sales.py` service, `sales_routes.py`, `docpdf.py` layout,
+  `pdf.py` a small stdlib PDF writer with Helvetica metrics in `pdffonts.py`; migration 10 `business_docs`/`business_doc_lines`).
+  Rates in settings `pricing.*` (electricity and printer watts are shared with `filament.*`), documents' details in `sales.*`,
+  the logo in `<data>/business/`. Quote: draft -> sent -> accepted/declined (accepting can make an order, turning
+  calculator lines into products, and a draft invoice). Invoice: draft -> issued (gets the next number, locked) -> paid;
+  only drafts can be deleted, an issued invoice is cancelled with a credit note in the same number series. Prices are
+  stored excl. VAT; `private` shows them incl. VAT. `POST /api/business/price` with `simple: true` is the hobby page
+  `pages/price.js` ("What should it cost?", in the sidebar while the business module is off); it saves prices as draft
+  quotes without VAT, so they are there when the owner turns business on. UI: `static/business-sales.js`, Danish in
+  `lang/da/business-sales.js`, server Danish in `sales_da.py`.
 - Uses the queue only through `app.state.queue` (`add_item`, `cancel_by_tag`, `items(tag=)`) and `app.state.library` (`get`), and works without them.
 
 ## Print queue and file library

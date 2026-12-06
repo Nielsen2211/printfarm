@@ -377,6 +377,57 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX IF NOT EXISTS library_tags_tag ON library_tags(tag);
     """,
+    # 10: quotes, invoices and credit notes (app/business/sales.py). Prices are stored excl. VAT.
+    """
+    CREATE TABLE IF NOT EXISTS business_docs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,                    -- quote | invoice | credit
+        number TEXT NOT NULL DEFAULT '',       -- empty for an invoice that is still a draft
+        status TEXT NOT NULL DEFAULT 'draft',  -- quote: draft|sent|accepted|declined; invoice: draft|sent|paid|credited; credit: sent
+        lang TEXT NOT NULL DEFAULT 'en',       -- language of the PDF
+        title TEXT NOT NULL DEFAULT '',
+        customer TEXT NOT NULL DEFAULT '',
+        company TEXT NOT NULL DEFAULT '',
+        vat_number TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        zip TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        reference TEXT NOT NULL DEFAULT '',
+        intro TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        internal_note TEXT NOT NULL DEFAULT '',
+        issue_date TEXT,
+        due_date TEXT,                         -- quote: valid until; invoice: pay by
+        vat_pct REAL NOT NULL DEFAULT 25,
+        private INTEGER NOT NULL DEFAULT 0,    -- private customer: show prices incl. VAT
+        discount_pct REAL NOT NULL DEFAULT 0,
+        quote_id INTEGER REFERENCES business_docs(id) ON DELETE SET NULL,
+        invoice_id INTEGER REFERENCES business_docs(id) ON DELETE SET NULL,
+        order_id INTEGER REFERENCES business_orders(id) ON DELETE SET NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL,
+        sent_at REAL,
+        decided_at REAL,
+        paid_at REAL
+    );
+    CREATE INDEX IF NOT EXISTS business_docs_kind ON business_docs(kind, status);
+    CREATE TABLE IF NOT EXISTS business_doc_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id INTEGER NOT NULL REFERENCES business_docs(id) ON DELETE CASCADE,
+        pos INTEGER NOT NULL DEFAULT 0,
+        description TEXT NOT NULL DEFAULT '',
+        qty REAL NOT NULL DEFAULT 1,
+        unit TEXT NOT NULL DEFAULT 'pcs',      -- pcs | hours | none
+        unit_price REAL NOT NULL DEFAULT 0,    -- excl. VAT
+        cost REAL,                             -- your cost per unit (never on the PDF)
+        product_id INTEGER REFERENCES business_products(id) ON DELETE SET NULL,
+        file_id INTEGER,
+        calc TEXT NOT NULL DEFAULT ''          -- JSON: the calculator inputs, to open it again
+    );
+    """,
 ]
 
 
