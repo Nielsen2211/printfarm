@@ -81,8 +81,8 @@ def read_cookie(headers: dict[str, str], name: str = COOKIE) -> str | None:
 class AuthGuard:
     """ASGI middleware: blocks cross-site writes always, and everything private when login is on."""
 
-    def __init__(self, app, auth: AuthService, api_keys=None, public_hosts=None):
-        self.app, self.auth, self.api_keys = app, auth, api_keys
+    def __init__(self, app, auth: AuthService, api_keys=None, public_hosts=None, local=None):
+        self.app, self.auth, self.api_keys, self.local = app, auth, api_keys, local
         self.public_hosts = public_hosts or (lambda: ())
 
     async def __call__(self, scope, receive, send):
@@ -97,6 +97,10 @@ class AuthGuard:
                 return await self._deny(scope, receive, send, 401,
                                         tr("A valid API key is needed. Send it as: Authorization: Bearer pf_..."))
             scope.setdefault("state", {})["api_key"] = key
+            return await self.app(scope, receive, send)
+        if self.local is not None and scope["type"] == "http" and self.local.check(scope, headers):
+            # the SSH setup menu on this computer (see auth/local.py): the owner, without a login
+            scope.setdefault("state", {})["local_admin"] = True
             return await self.app(scope, receive, send)
         unsafe = scope["type"] == "websocket" or scope.get("method") in UNSAFE
         if unsafe and cross_site(headers, self.public_hosts()):
@@ -190,12 +194,17 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def set_password(body: PasswordIn, request: Request, response: Response):
         """Turn login on, or change the password. Other devices are logged out on a change."""
         was_on = auth.enabled
+        local = bool(request.scope.get("state", {}).get("local_admin"))
         try:
-            auth.set_password(body.new, body.current)
+            # the setup menu on the computer itself may set a new password without the old one (forgotten password)
+            auth.set_password(body.new, None if local else body.current, force=local)
         except PermissionError as e:
             raise HTTPException(403, str(e))
         except ValueError as e:
             raise HTTPException(400, str(e))
+        if local:
+            auth.revoke_others(None)   # every device logs in again with the new password
+            return status(request) | {"enabled": True, "logged_in": True}
         if was_on:
             sess = current(request)
             auth.revoke_others(sess["id"] if sess else None)
@@ -206,9 +215,12 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         return status(request) | {"enabled": True, "logged_in": True}
 
     @r.post("/password/remove")
-    async def remove_password(body: RemoveIn, response: Response):
+    async def remove_password(body: RemoveIn, request: Request, response: Response):
         try:
-            auth.remove_password(body.current)
+            if request.scope.get("state", {}).get("local_admin"):
+                auth.reset()      # the setup menu on the computer itself
+            else:
+                auth.remove_password(body.current)
         except PermissionError as e:
             raise HTTPException(403, str(e))
         link = getattr(app.state, "publiclink", None)

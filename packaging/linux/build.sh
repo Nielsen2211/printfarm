@@ -25,6 +25,8 @@ stage() {   # $1 = root folder to fill
   install -m 644 "$HERE/printfarm.service" "$R/usr/lib/systemd/system/printfarm.service"
   install -m 755 "$HERE/printfarm.sh" "$R/usr/bin/printfarm"
   install -D -m 755 "$ROOT/packaging/printernet/printfarm-printernet" "$R/usr/lib/printfarm/printfarm-printernet"
+  install -D -m 755 "$ROOT/packaging/setup/printfarm-wifi" "$R/usr/lib/printfarm/printfarm-wifi"
+  install -m 755 "$ROOT/packaging/setup/printfarm-setup" "$R/usr/bin/printfarm-setup"
   install -m 644 README.md "$R/usr/share/doc/printfarm/README.md"
 }
 
@@ -103,6 +105,7 @@ echo "%files"
 echo "/opt/printfarm"
 echo "/usr/lib/systemd/system/printfarm.service"
 echo "/usr/bin/printfarm"
+echo "/usr/bin/printfarm-setup"
 echo "/usr/lib/printfarm"
 echo "%doc /usr/share/doc/printfarm/README.md"
 } > "$R/SPECS/printfarm.spec"

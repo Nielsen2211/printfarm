@@ -1,0 +1,643 @@
+#!/usr/bin/python3 -I
+"""PrintFarm Wi-Fi helper: runs as root (sudo), so PrintFarm itself never needs root.
+
+Lets the owner put the computer (a Raspberry Pi) on a Wi-Fi network without a screen or a cable: from the SSH menu
+(printfarm-setup) or from the web page (Settings → Wi-Fi). When the computer finds no network at all after starting,
+it opens its own setup Wi-Fi "PrintFarm-Setup" (password "printfarm"): join it with a phone, open
+http://192.168.4.1 and pick your Wi-Fi.
+
+Built on NetworkManager (Raspberry Pi OS Bookworm/Trixie, Ubuntu, Fedora).
+
+  printfarm-wifi status                 Wi-Fi, cable, saved networks, setup Wi-Fi (JSON)
+  printfarm-wifi scan                   networks nearby, strongest first (JSON)
+  printfarm-wifi connect  < json        {"ssid","password","hidden"}: join a network (saved for next time)
+  printfarm-wifi forget   < json        {"uuid"}: forget a saved network
+  printfarm-wifi country  < json        {"country": "DK"}: Wi-Fi country (the Pi keeps Wi-Fi off until it has one)
+  printfarm-wifi hotspot-on | hotspot-off
+  printfarm-wifi auto                   (service) open the setup Wi-Fi when there is no network after starting
+
+Installed by install.sh as /usr/local/sbin/printfarm-wifi (root-owned) with a sudoers rule for the PrintFarm user that
+allows exactly this program. Every value it gets is checked here again: it never trusts its caller.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import uuid
+
+VERSION = 1
+HOTSPOT = "printfarm-setup"                 # NetworkManager connection name of the setup Wi-Fi
+HOTSPOT_SSID = "PrintFarm-Setup"
+HOTSPOT_PASSWORD = "printfarm"              # printed in the guide, on the Imager page and in the menu
+HOTSPOT_ADDRESS = "192.168.4.1"
+PRINTERNET = "printfarm-printers"           # the printer network (packaging/printernet): never touched here
+CONF_DIR = os.environ.get("PRINTFARM_WIFI_CONF_DIR", "/etc/printfarm")
+CONF = os.path.join(CONF_DIR, "wifi.json")  # {"hotspot": true} — the owner can turn the automatic setup Wi-Fi off
+RUN_DIR = os.environ.get("PRINTFARM_WIFI_RUN_DIR", "/run/printfarm-wifi")
+NM_DIR = os.environ.get("PRINTFARM_WIFI_NM_DIR", "/etc/NetworkManager")
+CONN_DIR = os.path.join(NM_DIR, "system-connections")
+BOOT_GRACE_S = 90        # after starting: how long to wait for a network before opening the setup Wi-Fi
+OFFLINE_S = 180          # later: how long without any network before opening it
+RETRY_S = 300            # with the setup Wi-Fi open and nobody on it: try the saved networks again this often
+
+SSID_MAX = 32
+PSK_RE = re.compile(r"^(?:[ -~]{8,63}|[0-9A-Fa-f]{64})$")
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+class Fail(Exception):
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+
+# ---------------------------------------------------------------------------------------------- pure parts (tested)
+def split_terse(line: str) -> list[str]:
+    """One line of `nmcli -t` output: fields split on ':', with '\\:' and '\\\\' unescaped."""
+    out, cur, esc = [], [], False
+    for ch in line:
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def security_kind(sec: str) -> str:
+    """nmcli SECURITY column → open | psk | sae | enterprise | wep."""
+    s = sec.upper()
+    if "802.1X" in s or "EAP" in s:
+        return "enterprise"
+    if "WPA3" in s and "WPA2" not in s and "WPA1" not in s:
+        return "sae"            # WPA3-only; mixed WPA2/WPA3 networks take a normal WPA2 password
+    if "WPA" in s:
+        return "psk"
+    if "WEP" in s:
+        return "wep"
+    return "open"
+
+
+def parse_scan(text: str, hide: tuple[str, ...] = ()) -> list[dict]:
+    """`nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ device wifi list` → one entry per name, strongest first.
+
+    Hidden networks (no name) and our own setup/printer networks are left out; the network in use comes first."""
+    best: dict[str, dict] = {}
+    for line in text.splitlines():
+        p = split_terse(line)
+        if len(p) < 6:
+            continue
+        in_use, ssid, signal_s, sec, chan, freq = p[:6]
+        if not ssid or ssid in hide:
+            continue
+        try:
+            sig = int(signal_s)
+        except ValueError:
+            sig = 0
+        mhz = int(re.match(r"\d*", freq).group(0) or 0)
+        net = {"ssid": ssid, "signal": sig, "security": security_kind(sec), "security_text": sec.strip() or "",
+               "band": "5 GHz" if mhz >= 5000 and mhz < 5925 else ("6 GHz" if mhz >= 5925 else "2.4 GHz"),
+               "channel": int(chan) if chan.isdigit() else 0, "in_use": in_use.strip() == "*"}
+        old = best.get(ssid)
+        if old is None or net["in_use"] or (sig > old["signal"] and not old["in_use"]):
+            if old and old["band"] != net["band"]:
+                net["bands"] = sorted({old.get("band"), net["band"], *old.get("bands", [])})
+            best[ssid] = net
+        elif net["band"] != old["band"]:
+            old["bands"] = sorted({old["band"], net["band"], *old.get("bands", [])})
+    return sorted(best.values(), key=lambda n: (not n["in_use"], -n["signal"], n["ssid"].lower()))
+
+
+def bars(signal_pct: int) -> int:
+    """Signal 0-100 % → 0-4 bars, like a phone."""
+    return 0 if signal_pct <= 0 else 1 if signal_pct < 35 else 2 if signal_pct < 55 else 3 if signal_pct < 75 else 4
+
+
+def kf_escape(value: str) -> str:
+    """A string value for a NetworkManager keyfile (GKeyFile): backslash and a leading space escaped."""
+    v = value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    return "\\s" + v[1:] if v.startswith(" ") else v
+
+
+def ssid_bytes(ssid: str) -> str:
+    """SSID as a byte list (65;66;67;): works for every name, also with ';' or only digits."""
+    return "".join(f"{b};" for b in ssid.encode())
+
+
+def check_ssid(ssid) -> str:
+    s = str(ssid or "")
+    if not s or len(s.encode()) > SSID_MAX or any(ord(c) < 32 for c in s):
+        raise Fail("bad_ssid")
+    return s
+
+
+def check_password(password, kind: str) -> str:
+    pw = str(password or "")
+    if kind == "open":
+        return ""
+    if kind in ("enterprise", "wep"):
+        raise Fail("unsupported_security", kind)
+    if not PSK_RE.match(pw):
+        raise Fail("bad_password")
+    return pw
+
+
+def client_keyfile(ssid: str, password: str, kind: str, hidden: bool, iface: str = "") -> str:
+    lines = ["[connection]", f"id={kf_escape(ssid)}", f"uuid={uuid.uuid4()}", "type=wifi",
+             *([f"interface-name={iface}"] if iface else []), "autoconnect=true", "",
+             "[wifi]", "mode=infrastructure", f"ssid={ssid_bytes(ssid)}", *(["hidden=true"] if hidden else []), ""]
+    if kind in ("psk", "sae"):
+        lines += ["[wifi-security]", f"key-mgmt={'sae' if kind == 'sae' else 'wpa-psk'}", f"psk={kf_escape(password)}", ""]
+    lines += ["[ipv4]", "method=auto", "", "[ipv6]", "addr-gen-mode=default", "method=auto", ""]
+    return "\n".join(lines)
+
+
+def hotspot_keyfile(iface: str) -> str:
+    return "\n".join([
+        "[connection]", f"id={HOTSPOT}", f"uuid={uuid.uuid4()}", "type=wifi", f"interface-name={iface}",
+        "autoconnect=false", "",
+        "[wifi]", "mode=ap", f"ssid={HOTSPOT_SSID}", "band=bg", "channel=6", "",
+        "[wifi-security]", "key-mgmt=wpa-psk", "proto=rsn", "pairwise=ccmp", "group=ccmp", "pmf=1",
+        f"psk={HOTSPOT_PASSWORD}", "",
+        "[ipv4]", "method=shared", f"address1={HOTSPOT_ADDRESS}/24", "",
+        "[ipv6]", "method=disabled", ""])
+
+
+def error_from_nmcli(text: str) -> str:
+    t = text.lower()
+    if "secrets were required" in t or "802-11-wireless-security.psk" in t or "no secrets" in t or "4-way" in t:
+        return "wrong_password"
+    if "no network with ssid" in t or "not found" in t:
+        return "not_found"
+    if "timeout" in t or "timed out" in t:
+        return "timeout"
+    return "connect_failed"
+
+
+# ---------------------------------------------------------------------------------------------- the machine
+def run(*args: str, check: bool = True, input: str | None = None, timeout: float = 30) -> str:
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, input=input, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        if check:
+            raise Fail("timeout" if isinstance(e, subprocess.TimeoutExpired) else "command_failed", f"{args[0]}: {e}")
+        return ""
+    if check and p.returncode != 0:
+        raise Fail("command_failed", f"{' '.join(args[:4])}: {(p.stderr or p.stdout).strip()[:300]}")
+    return p.stdout
+
+
+def devices() -> list[dict]:
+    out = []
+    for line in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", check=False).splitlines():
+        p = split_terse(line)
+        if len(p) >= 4:
+            out.append({"device": p[0], "type": p[1], "state": p[2], "connection": p[3]})
+    return out
+
+
+def addrs(iface: str) -> list[str]:
+    try:
+        data = json.loads(run("ip", "-4", "-j", "addr", "show", "dev", iface, check=False) or "[]")
+    except ValueError:
+        return []
+    return [f"{a['local']}/{a['prefixlen']}" for d in data for a in d.get("addr_info", []) if a.get("family") == "inet"]
+
+
+def gateway(iface: str) -> str:
+    try:
+        data = json.loads(run("ip", "-4", "-j", "route", "show", "default", "dev", iface, check=False) or "[]")
+    except ValueError:
+        return ""
+    return data[0].get("gateway", "") if data else ""
+
+
+def carrier(iface: str) -> bool:
+    try:
+        with open(f"/sys/class/net/{iface}/carrier") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def mac(iface: str) -> str:
+    try:
+        with open(f"/sys/class/net/{iface}/address") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def country() -> str:
+    m = re.search(r"country ([A-Z0-9]{2}):", run("iw", "reg", "get", check=False))
+    return m.group(1) if m and m.group(1) != "00" else ""
+
+
+def blocked() -> bool:
+    """Wi-Fi switched off in software (Raspberry Pi OS does this until a Wi-Fi country is set)."""
+    if not shutil.which("rfkill"):
+        return False
+    text = run("rfkill", "list", "wifi", check=False)
+    return bool(re.search(r"Soft blocked:\s*yes", text))
+
+
+def wifi_device() -> dict | None:
+    return next((d for d in devices() if d["type"] == "wifi"), None)
+
+
+def saved_networks() -> list[dict]:
+    out = []
+    for line in run("nmcli", "-t", "-f", "NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE", "connection", "show",
+                    check=False).splitlines():
+        p = split_terse(line)
+        if len(p) < 6 or p[2] not in ("802-11-wireless", "wifi") or p[0] in (HOTSPOT, PRINTERNET):
+            continue
+        # -g with a connection prints one value per line (':' escaped as '\\:')
+        vals = [v.replace("\\:", ":").replace("\\\\", "\\") for v in run(
+            "nmcli", "-g", "802-11-wireless.ssid,802-11-wireless.mode", "connection", "show", "uuid", p[1],
+            check=False).splitlines()]
+        ssid = vals[0] if vals else p[0]
+        mode = vals[1] if len(vals) > 1 else ""
+        if mode == "ap":
+            continue
+        out.append({"name": p[0], "uuid": p[1], "ssid": ssid or p[0], "autoconnect": p[3] == "yes", "active": p[5] == "yes"})
+    return out
+
+
+def current_wifi(iface: str) -> dict | None:
+    """The network this Wi-Fi is on now (name, signal), or None."""
+    text = run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ", "device", "wifi", "list", "ifname", iface,
+               "--rescan", "no", check=False)
+    for n in parse_scan(text):
+        if n["in_use"]:
+            return n
+    return None
+
+
+def read_conf() -> dict:
+    try:
+        with open(CONF) as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def last_result() -> dict:
+    try:
+        with open(os.path.join(RUN_DIR, "last.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(result: dict):
+    write_file(os.path.join(RUN_DIR, "last.json"), json.dumps({**result, "at": int(time.time())}), 0o644)
+
+
+def write_file(path: str, text: str, mode: int = 0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+class Lock:
+    """One change at a time (the menu, the web page and the automatic setup Wi-Fi may all want the Wi-Fi)."""
+
+    def __enter__(self):
+        os.makedirs(RUN_DIR, exist_ok=True)
+        self.f = open(os.path.join(RUN_DIR, "lock"), "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+
+
+def status() -> dict:
+    tools = {t: bool(shutil.which(t)) for t in ("nmcli", "iw", "rfkill")}
+    devs = devices() if tools["nmcli"] else []
+    wifi = next((d for d in devs if d["type"] == "wifi"), None)
+    eths = [d for d in devs if d["type"] == "ethernet"]
+    eth = next((d for d in eths if d["state"].startswith("connected")), eths[0] if eths else None)
+    wifi_info = None
+    if wifi:
+        mode = "hotspot" if wifi["connection"] == HOTSPOT else "printers" if wifi["connection"] == PRINTERNET else "client"
+        cur = current_wifi(wifi["device"]) if mode == "client" and wifi["state"].startswith("connected") else None
+        wifi_info = {"iface": wifi["device"], "state": wifi["state"], "connected": wifi["state"].startswith("connected"),
+                     "connection": wifi["connection"], "mode": mode, "ssid": cur["ssid"] if cur else "",
+                     "signal": cur["signal"] if cur else 0, "band": cur["band"] if cur else "",
+                     "addresses": addrs(wifi["device"]), "gateway": gateway(wifi["device"]), "mac": mac(wifi["device"])}
+    conf = read_conf()
+    return {
+        "version": VERSION,
+        "tools": tools,
+        "country": country() if tools["iw"] else "",
+        "blocked": blocked(),
+        "wifi": wifi_info,
+        "ethernet": {"iface": eth["device"], "connected": eth["state"].startswith("connected"), "carrier": carrier(eth["device"]),
+                     "addresses": addrs(eth["device"]), "gateway": gateway(eth["device"]), "mac": mac(eth["device"])} if eth else None,
+        "saved": saved_networks() if tools["nmcli"] else [],
+        "hotspot": {"active": bool(wifi and wifi["connection"] == HOTSPOT), "ssid": HOTSPOT_SSID,
+                    "password": HOTSPOT_PASSWORD, "address": HOTSPOT_ADDRESS, "auto": conf.get("hotspot", True)},
+        "printer_network": bool(wifi and wifi["connection"] == PRINTERNET),
+        "last": last_result(),
+    }
+
+
+def need_nm() -> dict:
+    if not shutil.which("nmcli"):
+        raise Fail("no_networkmanager")
+    wifi = wifi_device()
+    if not wifi:
+        raise Fail("no_wifi")
+    return wifi
+
+
+def scan() -> dict:
+    wifi = need_nm()
+    iface = wifi["device"]
+    cache = os.path.join(RUN_DIR, "scan.txt")
+    if wifi["connection"] in (HOTSPOT, PRINTERNET):
+        # a Wi-Fi that is sending its own network can't look around well: use what we saw before (and try anyway)
+        text = run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ", "device", "wifi", "list", "ifname", iface,
+                   "--rescan", "yes", check=False, timeout=25)
+        nets = parse_scan(text, (HOTSPOT_SSID,))
+        if not nets:
+            try:
+                with open(cache) as f:
+                    nets = parse_scan(f.read(), (HOTSPOT_SSID,))
+            except OSError:
+                nets = []
+        return {"networks": nets, "cached": True}
+    if blocked():
+        run("rfkill", "unblock", "wifi", check=False)
+    run("nmcli", "radio", "wifi", "on", check=False)
+    text = run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ", "device", "wifi", "list", "ifname", iface,
+               "--rescan", "yes", check=False, timeout=25)
+    if text.strip():
+        write_file(cache, text, 0o600)
+    return {"networks": parse_scan(text, (HOTSPOT_SSID,)), "cached": False}
+
+
+def find_saved(ssid: str) -> list[dict]:
+    return [n for n in saved_networks() if n["ssid"] == ssid]
+
+
+def connect(cfg: dict) -> dict:
+    """Join a network. Runs to the end even if the SSH session or web page that asked goes away (it often does:
+    the Wi-Fi it came in on is the one that changes)."""
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    wifi = need_nm()
+    iface = wifi["device"]
+    ssid = check_ssid(cfg.get("ssid"))
+    hidden = bool(cfg.get("hidden"))
+    with Lock():
+        was_hotspot = wifi["connection"] == HOTSPOT
+        if wifi["connection"] == PRINTERNET:
+            raise Fail("printer_network_on")
+        previous = next((n["uuid"] for n in saved_networks() if n["active"]), "")
+        if blocked():
+            run("rfkill", "unblock", "wifi", check=False)
+        run("nmcli", "radio", "wifi", "on", check=False)
+        if was_hotspot:
+            run("nmcli", "connection", "down", HOTSPOT, check=False, timeout=20)
+            time.sleep(2)
+        kind = cfg.get("security")
+        if kind not in ("open", "psk", "sae"):
+            seen = {n["ssid"]: n for n in parse_scan(run(
+                "nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ", "device", "wifi", "list", "ifname", iface,
+                "--rescan", "yes", check=False, timeout=25))}
+            kind = seen[ssid]["security"] if ssid in seen else ("psk" if cfg.get("password") else "open")
+        old = find_saved(ssid)
+        made = ""
+        try:
+            if old and not cfg.get("password") and kind != "open":
+                target = old[0]["uuid"]          # a saved network: its password is already known
+            else:
+                password = check_password(cfg.get("password"), kind)
+                made = str(uuid.uuid4())[:8]
+                path = os.path.join(CONN_DIR, f"printfarm-wifi-{made}.nmconnection")
+                text = client_keyfile(ssid, password, kind, hidden)
+                target = re.search(r"^uuid=(.+)$", text, re.M).group(1)
+                write_file(path, text)
+                run("nmcli", "connection", "load", path)
+            out = subprocess.run(["nmcli", "--wait", "45", "connection", "up", "uuid", target, "ifname", iface],
+                                 capture_output=True, text=True, timeout=60)
+            if out.returncode != 0:
+                raise Fail(error_from_nmcli(out.stderr + out.stdout), (out.stderr or out.stdout).strip()[:300])
+        except Fail as e:
+            if made:
+                run("nmcli", "connection", "delete", "uuid", target, check=False)
+                try:
+                    os.remove(os.path.join(CONN_DIR, f"printfarm-wifi-{made}.nmconnection"))
+                except (OSError, UnboundLocalError):
+                    pass
+            # back to how it was: the network before, or the setup Wi-Fi
+            if was_hotspot:
+                hotspot_on(locked=True)
+            elif previous:
+                run("nmcli", "--wait", "30", "connection", "up", "uuid", previous, check=False, timeout=40)
+            remember({"ok": False, "ssid": ssid, "error": e.code})
+            raise
+        if made:   # the new network replaces the old saved copies of the same name
+            for n in old:
+                run("nmcli", "connection", "delete", "uuid", n["uuid"], check=False)
+        remember({"ok": True, "ssid": ssid})
+    return status()
+
+
+def forget(cfg: dict) -> dict:
+    need_nm()
+    target = str(cfg.get("uuid", ""))
+    if not re.match(r"^[0-9a-fA-F-]{8,40}$", target):
+        raise Fail("bad_input")
+    if not any(n["uuid"] == target for n in saved_networks()):
+        raise Fail("not_found")
+    with Lock():
+        run("nmcli", "connection", "delete", "uuid", target)
+    return status()
+
+
+def set_country(cfg: dict) -> dict:
+    code = str(cfg.get("country", "")).strip().upper()
+    if not COUNTRY_RE.match(code):
+        raise Fail("bad_country")
+    if shutil.which("raspi-config"):     # Raspberry Pi OS: also remembered after a restart
+        run("raspi-config", "nonint", "do_wifi_country", code, check=False, timeout=60)
+    if shutil.which("iw"):
+        run("iw", "reg", "set", code, check=False)
+    if shutil.which("rfkill"):
+        run("rfkill", "unblock", "wifi", check=False)
+    if shutil.which("nmcli"):
+        run("nmcli", "radio", "wifi", "on", check=False)
+    return status()
+
+
+def set_auto(cfg: dict) -> dict:
+    conf = read_conf()
+    conf["hotspot"] = bool(cfg.get("hotspot", True))
+    write_file(CONF, json.dumps(conf), 0o644)
+    return status()
+
+
+def hotspot_on(locked: bool = False) -> dict:
+    wifi = need_nm()
+    if wifi["connection"] == PRINTERNET:
+        raise Fail("printer_network_on")
+
+    def go():
+        iface = wifi["device"]
+        # look around first: while sending its own Wi-Fi the Pi sees the other networks badly
+        text = run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN,FREQ", "device", "wifi", "list", "ifname", iface,
+                   "--rescan", "yes", check=False, timeout=25)
+        if text.strip():
+            write_file(os.path.join(RUN_DIR, "scan.txt"), text)
+        if blocked():
+            run("rfkill", "unblock", "wifi", check=False)
+        path = os.path.join(CONN_DIR, f"{HOTSPOT}.nmconnection")
+        write_file(path, hotspot_keyfile(iface))
+        run("nmcli", "connection", "load", path)
+        run("nmcli", "connection", "up", HOTSPOT, "ifname", iface, timeout=45)
+
+    if locked:
+        go()
+    else:
+        with Lock():
+            go()
+    return status()
+
+
+def hotspot_off(reconnect: bool = True) -> dict:
+    with Lock():
+        run("nmcli", "connection", "down", HOTSPOT, check=False, timeout=20)
+        run("nmcli", "connection", "delete", HOTSPOT, check=False)
+        try:
+            os.remove(os.path.join(CONN_DIR, f"{HOTSPOT}.nmconnection"))
+        except FileNotFoundError:
+            pass
+        wifi = wifi_device()
+        if reconnect and wifi:
+            run("nmcli", "device", "connect", wifi["device"], check=False, timeout=45)
+    return status()
+
+
+def online() -> bool:
+    """Any network at all: cable or Wi-Fi with an address (not our own setup Wi-Fi or printer network)."""
+    for d in devices():
+        if d["type"] in ("ethernet", "wifi") and d["state"].startswith("connected") \
+                and d["connection"] not in (HOTSPOT, PRINTERNET) and addrs(d["device"]):
+            return True
+    return False
+
+
+def stations(iface: str) -> int:
+    return len(re.findall(r"^Station ", run("iw", "dev", iface, "station", "dump", check=False), re.M))
+
+
+def auto():   # pragma: no cover - a loop on the real machine
+    """systemd service: open the setup Wi-Fi when there is no network, close it again when there is one."""
+    start = time.monotonic()
+    offline_since = start
+    last_try = time.monotonic()
+    while True:
+        time.sleep(5)
+        if not shutil.which("nmcli") or not read_conf().get("hotspot", True) or os.path.exists(
+                os.path.join(CONF_DIR, "printernet.json")):
+            continue
+        wifi = wifi_device()
+        if not wifi:
+            continue
+        hotspot = wifi["connection"] == HOTSPOT
+        if online():
+            offline_since = time.monotonic()
+            if hotspot:          # a cable was plugged in: the setup Wi-Fi is not needed any more
+                try:
+                    hotspot_off(reconnect=False)
+                except Fail:
+                    pass
+            continue
+        now = time.monotonic()
+        if not hotspot:
+            if now - offline_since >= (BOOT_GRACE_S if now - start < 600 else OFFLINE_S):
+                try:
+                    hotspot_on()
+                    last_try = time.monotonic()
+                except Fail as e:
+                    print(f"setup Wi-Fi: {e.code} {e.detail}", file=sys.stderr, flush=True)
+                    offline_since = time.monotonic()
+            continue
+        # the setup Wi-Fi is open: now and then try the saved networks again (the router may have been off),
+        # but never while somebody is on the setup Wi-Fi
+        if now - last_try >= RETRY_S and saved_networks() and stations(wifi["device"]) == 0:
+            last_try = now
+            try:
+                hotspot_off(reconnect=True)
+                for _ in range(9):
+                    time.sleep(5)
+                    if online():
+                        break
+                if not online():
+                    hotspot_on()
+            except Fail as e:
+                print(f"setup Wi-Fi: {e.code} {e.detail}", file=sys.stderr, flush=True)
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "status"
+    try:
+        if cmd == "status":
+            res = status()
+        elif cmd == "scan":
+            res = scan()
+        elif cmd in ("connect", "forget", "country", "set-auto"):
+            raw = sys.stdin.read(4096)
+            try:
+                cfg = json.loads(raw or "{}")
+            except ValueError:
+                raise Fail("bad_input")
+            if not isinstance(cfg, dict):
+                raise Fail("bad_input")
+            res = {"connect": connect, "forget": forget, "country": set_country, "set-auto": set_auto}[cmd](cfg)
+        elif cmd == "hotspot-on":
+            res = hotspot_on()
+        elif cmd == "hotspot-off":
+            res = hotspot_off()
+        elif cmd == "auto":
+            auto()
+            return 0
+        elif cmd == "version":
+            res = {"version": VERSION}
+        else:
+            raise Fail("bad_command")
+    except Fail as e:
+        print(json.dumps({"error": e.code, "detail": e.detail}))
+        return 1
+    print(json.dumps(res))
+    return 0
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0 and "PRINTFARM_WIFI_CONF_DIR" not in os.environ:
+        print(json.dumps({"error": "not_root", "detail": "run with sudo"}))
+        sys.exit(1)
+    sys.exit(main(sys.argv))

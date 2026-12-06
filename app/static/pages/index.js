@@ -7,6 +7,7 @@ import "./history.js";
 import "./settings.js";
 import "./access.js";
 import "../printernet.js";
+import "../wifi.js";
 import "./api.js";
 import "./data.js";
 import "./business.js";

@@ -39,8 +39,9 @@ def command() -> list[str] | None:
     return ["sudo", "-n", str(path)]
 
 
-async def call(cmd: str, payload: dict | None = None, timeout: float = 90) -> dict:
-    base = command()
+async def call(cmd: str, payload: dict | None = None, timeout: float = 90, base: list[str] | None = None) -> dict:
+    """Run one helper command. ``base``: another root helper (app/wifi uses printfarm-wifi the same way)."""
+    base = base if base is not None else command()
     if not base:
         raise HelperError("no_helper")
     try:

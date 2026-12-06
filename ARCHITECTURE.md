@@ -271,6 +271,31 @@ the printers sit behind it, isolated.
 - Raspberry Pi Wi-Fi handles about 8 devices in access-point mode (`CAPACITY_PI`). Not available in Docker or on
   Windows/macOS. Tests drive `tests/fake_printernet` via `PRINTFARM_PRINTERNET_HELPER`.
 
+## Wi-Fi and the SSH setup menu (`app/wifi/`, `static/wifi.js`, `packaging/setup/`)
+
+- **Root helper** `packaging/setup/printfarm-wifi` (stdlib Python, like the printer network helper: install.sh copies it
+  root-owned to `/usr/local/sbin`, packages to `/usr/lib/printfarm`, sudoers rule `/etc/sudoers.d/printfarm-wifi`).
+  NetworkManager only: `status`, `scan`, `connect` (writes a 0600 keyfile `printfarm-wifi-<id>.nmconnection`, SSID as a
+  byte list; on failure the new one is deleted and the old network or the setup Wi-Fi comes back; ignores SIGHUP, so a
+  dropped SSH session doesn't stop it), `forget`, `country` (raspi-config + `iw reg set` + rfkill unblock),
+  `hotspot-on|off`, `set-auto`, and `auto` (service `printfarm-wifi-setup`: no network 90 s after boot, or 3 min later →
+  setup Wi-Fi `PrintFarm-Setup` / `printfarm` on 192.168.4.1; closes when a cable or Wi-Fi works; every 5 min with
+  nobody on it, tries the saved networks again). Never touches the printer network's connection. Outcome of the last
+  join in `/run/printfarm-wifi/last.json`. One change at a time (flock).
+- **API** `/api/wifi` (status, `scan`, `connect` runs in the background and answers 202, `forget`, `country`,
+  `hotspot`, `auto`); `via_wifi` tells the page that the browser is on the Wi-Fi that changes. Tests use
+  `tests/fake_wifi/printfarm-wifi` via `PRINTFARM_WIFI_HELPER`, and `tests/fake_wifi/bin/nmcli` for the real helper.
+- **UI** `static/wifi.js`: page `#/wifi`, Settings card (only where it works), dashboard notice and setup-wizard step
+  (order 5) while the setup Wi-Fi is on. Danish in `lang/da/wifi.js`.
+- **SSH menu** `packaging/setup/printfarm-setup` (stdlib curses, `/usr/local/bin/printfarm-setup`, `/usr/bin` in
+  packages). Re-runs itself with sudo; the SSH address and language go as arguments. Wi-Fi through the root helper;
+  everything about PrintFarm through its own API with the **local admin key** (`app/auth/local.py`: `<data>/.local-admin`,
+  0600, header `X-PrintFarm-Local`, loopback only and never through a proxy; counts as the owner, may set a new
+  password without the old one). Finds the install from `systemctl show printfarm`. English/Danish in its `DA` dict
+  (`T()`; `tests/test_wifi.py` checks every text has Danish). `install.sh --appliance` (used by the Pi image) adds
+  `/etc/profile.d/printfarm-setup.sh` (opens the menu at an interactive SSH login; `~/.hushprintfarm` turns it off)
+  and the setup Wi-Fi service.
+
 ## Adding a printer brand
 
 Subclass `PrinterAdapter` (or `PollingAdapter` for HTTP APIs), map the printer's data to `PrinterState` in a pure `parse...()` function with unit tests, set `kind`, `accepts`, `secret_keys`, register it in `adapters/__init__.py`, and add its form fields, help steps and troubleshooting tips to `KIND_INFO` in `static/i18n.js`. If the brand can be found on the network, add a probe to `discovery.py` (used by both the scan and `identify()`), and list what the user still has to type in `NEEDS`. Implement `describe()` to return a friendly name/model after a successful connection test; the add flow (`static/add-printer.js`) uses it to name the printer. Implement `camera()` (returns `{url, format: mjpeg|ffmpeg|webpage, label}`) and the camera module shows it with no brand code of its own. Newer brands keep their UI in `static/brands.js` (KIND_INFO entries, `FOUND_FIELD`, `FOUND_HELP`, `foundNote`) with Danish in `static/lang/da/brands.js`; `discovery.needs_for(item)` says what a found printer still needs typed.
