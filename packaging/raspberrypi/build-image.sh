@@ -10,7 +10,7 @@
 # 'printfarm' user, a service on port 80 (http://printfarm.local), ffmpeg for Bambu X1/H2 cameras, avahi, and the
 # printer network helper (the Pi's Wi-Fi as the printers' own network while the Pi is on the cable), the setup menu
 # that opens at every SSH login (printfarm-setup) and the setup Wi-Fi "PrintFarm-Setup" when the Pi finds no network.
-# Runs on an x86 Linux machine (GitHub Actions ubuntu) with qemu-user-static; needs root for loop devices.
+# Runs on an ARM Linux machine (GitHub Actions ubuntu-24.04-arm), or on x86 with qemu-user-static; needs root for loop devices.
 #
 # Settings:  PI_BASE_URL (another base image)  IMAGE_URL (where the .img.xz will be downloaded from)
 set -euo pipefail
