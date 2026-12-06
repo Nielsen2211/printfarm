@@ -184,6 +184,24 @@ else
   PORT=8080
 fi
 
+# Printer network (Settings → Printer network): a small root helper that turns the Wi-Fi into the printers' own
+# network. Copied to a root-owned place, and sudo allows the service user to run exactly that program.
+HELPER_SRC="$DIR/packaging/printernet/printfarm-printernet"
+if [ -f "$HELPER_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { command -v nmcli >/dev/null || [ -d /etc/NetworkManager ]; }; then
+  $SUDO install -o root -g root -m 0755 "$HELPER_SRC" /usr/local/sbin/printfarm-printernet
+  command -v nft >/dev/null || pkg_install nftables >/dev/null 2>&1 || true
+  command -v iw >/dev/null || pkg_install iw >/dev/null 2>&1 || true
+  if [ "$RUN_USER" != root ] && command -v sudo >/dev/null; then
+    TMP_SUDO="$(mktemp)"
+    echo "$RUN_USER ALL=(root) NOPASSWD: /usr/local/sbin/printfarm-printernet" > "$TMP_SUDO"
+    if $SUDO visudo -cf "$TMP_SUDO" >/dev/null 2>&1; then
+      $SUDO install -o root -g root -m 0440 "$TMP_SUDO" /etc/sudoers.d/printfarm-printernet
+      ok "Printer network ready (Settings → Printer network)"
+    fi
+    rm -f "$TMP_SUDO"
+  fi
+fi
+
 # Let phones and other computers reach it if a firewall is on
 if command -v firewall-cmd >/dev/null && $SUDO firewall-cmd --state >/dev/null 2>&1; then
   $SUDO firewall-cmd --quiet --permanent --add-port="$PORT/tcp" --add-port=8080/tcp --add-service=mdns && $SUDO firewall-cmd --quiet --reload \

@@ -4,6 +4,7 @@ import { PROFILES, bindLanguagePicker, languagePicker, t } from "../i18n.js";
 import { printersList, reloadSettings, store } from "../store.js";
 import { auth } from "../auth.js";
 import { startTour } from "../tour.js";
+import { mountPrinterNetCard } from "../printernet.js";
 
 registerPage({
   id: "settings", title: "Settings", icon: "settings", order: 90,
@@ -32,6 +33,7 @@ registerPage({
         <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Login is on. Change the password, see logged-in devices, and use PrintFarm from your phone away from home.")
           : t("Anyone on your Wi-Fi can control your printers. Add a password, and use PrintFarm from your phone away from home.")}</p></div>
         <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
+      <div id="pn-card" style="display:contents"></div>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Stored data")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Choose how long print history, files and logs are kept.")}</p></div>
         <a class="btn" href="#/data">${icon("archive")}${t("Open")}</a></div></section>
@@ -49,6 +51,7 @@ registerPage({
         <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Remove demo printers")}</button></div></section>` : ""}
     </div>`;
     bindLanguagePicker(main);
+    mountPrinterNetCard($("#pn-card", main));
     const save = (values, msg) => act(async () => { await api("/api/settings", { method: "PUT", body: values }); await reloadSettings(); }, msg);
     $$("[data-p]", main).forEach((b) => b.onclick = async () => {
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));

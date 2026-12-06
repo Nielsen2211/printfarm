@@ -7,6 +7,7 @@ import { t } from "./i18n.js";
 import { moduleOn, onMessage, store, subscribe } from "./store.js";
 import { registerDashboardSection } from "./extensions.js";
 import { qrSvg } from "./qr.js";
+import { printerNetNote } from "./printernet.js";
 
 const STEP = {
   printer: {
@@ -59,6 +60,7 @@ export function mountGettingStarted(el) {
           ${s.done ? "" : `<div class="btn-row">${d.action(st)}</div>`}
         </li>`;
       }).join("")}</ol>
+      ${printerNetNote(st.printer_network)}
       ${qrOpen && home ? `<div class="away-ready gs-qr"><div class="qr-box">${qrSvg(home, { label: home })}</div><div>
         <strong>${t("At home, on your Wi-Fi")}</strong>
         <p class="muted" style="margin:.3rem 0 .5rem">${t("Point your phone's camera at the code and tap the link.")}</p>

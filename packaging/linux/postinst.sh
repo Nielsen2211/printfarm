@@ -46,6 +46,14 @@ elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status:
   ufw allow 8443/tcp >/dev/null || true; ufw allow 5353/udp >/dev/null || true
 fi
 
+# Printer network (Settings → Printer network): the service user may run exactly the root helper, nothing else
+if command -v sudo >/dev/null 2>&1 && [ -x /usr/lib/printfarm/printfarm-printernet ]; then
+  T="$(mktemp)"
+  echo "printfarm ALL=(root) NOPASSWD: /usr/lib/printfarm/printfarm-printernet" > "$T"
+  if visudo -cf "$T" >/dev/null 2>&1; then install -o root -g root -m 0440 "$T" /etc/sudoers.d/printfarm-printernet; fi
+  rm -f "$T"
+fi
+
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
   systemctl enable printfarm >/dev/null 2>&1 || true

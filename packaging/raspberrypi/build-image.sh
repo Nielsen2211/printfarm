@@ -7,7 +7,8 @@
 #
 # Starts from the newest official Raspberry Pi OS Lite (64-bit), so Imager's settings (Wi-Fi, user, hostname, SSH)
 # keep working. Inside: PrintFarm as a git clone in /opt/printfarm (one-click updates from the app), its own
-# 'printfarm' user, a service on port 80 (http://printfarm.local), ffmpeg for Bambu X1/H2 cameras, avahi.
+# 'printfarm' user, a service on port 80 (http://printfarm.local), ffmpeg for Bambu X1/H2 cameras, avahi, and the
+# printer network helper (the Pi's Wi-Fi as the printers' own network while the Pi is on the cable).
 # Runs on an x86 Linux machine (GitHub Actions ubuntu) with qemu-user-static; needs root for loop devices.
 #
 # Settings:  PI_BASE_URL (another base image)  IMAGE_URL (where the .img.xz will be downloaded from)
@@ -69,13 +70,14 @@ git -C "$MNT/opt/printfarm" config branch.main.remote origin
 git -C "$MNT/opt/printfarm" config branch.main.merge refs/heads/main
 git -C "$MNT/opt/printfarm" update-ref refs/remotes/origin/main HEAD   # the app's first update check fetches the real one
 # the working tree may hold changes that are not committed yet (a test build): copy the files over
-cp -a app run.py requirements.txt install.sh "$MNT/opt/printfarm/"
+cp -a app packaging run.py requirements.txt install.sh "$MNT/opt/printfarm/"
 
 echo "== Packages and service (inside the image, emulated ARM; takes a while)"
 chroot "$MNT" /bin/bash -euo pipefail <<'CHROOT'
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends python3-venv python3-pip git ffmpeg openssl avahi-daemon ca-certificates >/dev/null
+apt-get install -y -qq --no-install-recommends python3-venv python3-pip git ffmpeg openssl avahi-daemon ca-certificates \
+  network-manager dnsmasq-base nftables iw rfkill >/dev/null   # network tools: Settings → Printer network
 /opt/printfarm/install.sh --user printfarm --port 80 --no-start
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache
