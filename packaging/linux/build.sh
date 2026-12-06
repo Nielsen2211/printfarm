@@ -38,7 +38,7 @@ Section: misc
 Priority: optional
 Architecture: all
 Maintainer: PrintFarm <noreply@github.com>
-Depends: python3 (>= 3.11), python3-venv, python3-pip, ca-certificates, openssl, adduser | passwd
+Depends: python3 (>= 3.11), python3-venv, python3-pip, ca-certificates, openssl, passwd, util-linux
 Recommends: avahi-daemon, ffmpeg
 Homepage: https://github.com/Nielsen2211/printfarm
 Description: Manage your 3D printers, from one hobby printer to a print farm
@@ -73,7 +73,7 @@ Summary:        Manage your 3D printers, from one hobby printer to a print farm
 License:        Proprietary
 URL:            https://github.com/Nielsen2211/printfarm
 BuildArch:      noarch
-Requires:       python3 >= 3.11, python3-pip, ca-certificates, openssl, shadow-utils
+Requires:       python3 >= 3.11, python3-pip, ca-certificates, openssl, shadow-utils, util-linux
 Recommends:     avahi, ffmpeg-free
 AutoReqProv:    no
 %global __brp_python_bytecompile %{nil}

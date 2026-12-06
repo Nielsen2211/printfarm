@@ -68,7 +68,7 @@ jobs:
         run: |
           cat > /tmp/rpm.sh <<'EOF'
           set -e
-          dnf install -y -q /dist/printfarm-*.noarch.rpm curl
+          dnf install -y -q --setopt=install_weak_deps=False /dist/printfarm-*.noarch.rpm curl util-linux
           runuser -u printfarm -- env PRINTFARM_INSTALL=package /opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 8080 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/info && exit 0; sleep 1; done
           exit 1
@@ -117,6 +117,8 @@ jobs:
         run: |
           $exe = (Get-ChildItem dist\PrintFarm-Setup-*.exe).FullName
           Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          for ($i = 0; $i -lt 60 -and -not (Get-ScheduledTask -TaskName PrintFarm -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+          Get-Content "$env:ProgramData\PrintFarm\install.log" -ErrorAction SilentlyContinue
           Get-ScheduledTask -TaskName PrintFarm | Format-List TaskName, State
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {

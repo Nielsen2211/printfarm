@@ -10,6 +10,10 @@ $App = $PSScriptRoot
 $Data = Join-Path $env:ProgramData 'PrintFarm'
 $Task = 'PrintFarm'
 $Python = Join-Path $App 'python\python.exe'
+if ($Action -ne 'open') {
+  New-Item -ItemType Directory -Force -Path $Data | Out-Null
+  Start-Transcript -Append -Path (Join-Path $Data 'install.log') | Out-Null
+}
 
 function Stop-PrintFarm {
   Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
@@ -61,3 +65,4 @@ switch ($Action) {
     if ($port -eq '80') { Start-Process 'http://localhost/' } else { Start-Process "http://localhost:$port/" }
   }
 }
+if ($Action -ne 'open') { Stop-Transcript | Out-Null }
