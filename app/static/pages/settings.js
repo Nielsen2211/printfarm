@@ -31,6 +31,12 @@ registerPage({
         <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Login is on. Change the password, see logged-in devices, and use PrintFarm from your phone away from home.")
           : t("Anyone on your Wi-Fi can control your printers. Add a password, and use PrintFarm from your phone away from home.")}</p></div>
         <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Stored data")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Choose how long print history, files and logs are kept.")}</p></div>
+        <a class="btn" href="#/data">${icon("archive")}${t("Open")}</a></div></section>
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("API for other programs")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Connect a webshop, a spreadsheet or a script with an API key.")}</p></div>
+        <a class="btn" href="#/api">${icon("grid")}${t("Open")}</a></div></section>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Setup guide")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Go through the guide again, e.g. if you've gone from hobby to business.")}</p></div>
         <a class="btn" href="#/setup">${icon("sparkles")}${t("Run the guide again")}</a></div></section>

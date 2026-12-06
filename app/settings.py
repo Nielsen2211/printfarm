@@ -53,6 +53,10 @@ DEFAULTS = {
 }
 
 
+# Settings that only their own API may read or change (password hash, HTTPS files): never in /api/settings.
+PROTECTED = ("auth.", "https.")
+
+
 class Settings:
     def __init__(self, db: Database):
         self.db = db
@@ -60,7 +64,8 @@ class Settings:
     def all(self) -> dict:
         out = dict(DEFAULTS)
         for r in self.db.query("SELECT key, value FROM settings"):
-            out[r["key"]] = json.loads(r["value"])
+            if not r["key"].startswith(PROTECTED):
+                out[r["key"]] = json.loads(r["value"])
         for mid, m in MODULES.items():
             out.setdefault(f"modules.{mid}", out["profile"] in m.default_for)
         return out
@@ -76,8 +81,10 @@ class Settings:
                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
 
     def update(self, values: dict) -> None:
+        """Change settings from the generic settings API (protected keys are ignored)."""
         for k, v in values.items():
-            self.set(k, v)
+            if not k.startswith(PROTECTED):
+                self.set(k, v)
 
     def module_enabled(self, module_id: str) -> bool:
         return bool(self.all().get(f"modules.{module_id}", False))

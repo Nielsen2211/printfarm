@@ -1,5 +1,6 @@
 // Settings → Access: password, logged-in devices, using PrintFarm away from home (Tailscale) and installing the phone app.
 import "../lang/da/auth.js";
+import "../lang/da/https.js";
 import { registerPage } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead, toast } from "../ui.js";
 import { LOCALE, t } from "../i18n.js";
@@ -31,9 +32,11 @@ registerPage({
     let alive = true;
     const draw = async () => {
       await refreshAuth().catch(() => {});
-      const [sessions, remote] = await Promise.all([
+      const [sessions, remote, https, secrets] = await Promise.all([
         auth.enabled ? api("/api/auth/sessions").catch(() => []) : [],
         api("/api/auth/remote").catch(() => null),
+        api("/api/https").catch(() => null),
+        api("/api/auth/secrets").catch(() => null),
       ]);
       if (!alive) return;
       main.innerHTML = pageHead(t("Access and security"), t("Who can use PrintFarm, and how you reach it from your phone."),
@@ -41,10 +44,12 @@ registerPage({
         `<div class="stack access" style="max-width:860px">
           ${passwordSection()}
           ${auth.enabled ? sessionsSection(sessions) : ""}
+          ${httpsSection(https, remote)}
+          ${secretsSection(secrets)}
           ${awaySection(remote)}
           ${installSection(remote)}
         </div>`;
-      bind(remote);
+      bind(remote, https);
     };
 
     // ------------------------------------------------------------ password
@@ -73,6 +78,60 @@ registerPage({
           <div class="txt"><strong>${esc(s.device)}</strong>${s.current ? ` <span class="tag accent">${t("This device")}</span>` : ""}
             <span>${s.current ? t("Active now") : ago(s.last_seen)}${s.ip ? ` · ${esc(s.ip)}` : ""}</span></div>
           ${s.current ? "" : `<button class="btn sm ghost" data-rev="${s.id}">${t("Log out")}</button>`}</div>`).join("")}</div></section>`;
+
+    // ------------------------------------------------------------ https
+    const httpsSection = (h, remote) => {
+      if (!h) return "";
+      const on = h.mode !== "off";
+      const secure = location.protocol === "https:";
+      const httpsUrl = `https://${location.hostname}:${h.active_port || h.port}`;
+      let status;
+      if (on && h.active) {
+        status = `<div class="alert ok">${icon("check")}<span>${secure ? t("HTTPS is on, and this page uses it.")
+          : t("HTTPS is on at {url}.", { url: `<a href="${esc(httpsUrl)}">${esc(httpsUrl)}</a>` })}</span></div>`;
+      } else if (on) {
+        status = `<div class="alert warn">${icon("alert")}<span>${t("HTTPS is chosen but not running: {why}", { why: esc(h.problem || t("restart PrintFarm")) })}</span></div>`;
+      } else {
+        status = `<p class="muted" style="margin:0">${t("Right now PrintFarm uses plain http on your home network. Passwords and API keys can then be read by other devices on the same Wi-Fi.")}</p>`;
+      }
+      const c = h.cert;
+      const certLine = c ? `<p class="hint" style="margin:.6rem 0 0">${c.self_signed ? t("Certificate made by PrintFarm") : esc(c.issuer)}
+        ${c.days_left != null ? " · " + t("valid for {n} more days", { n: c.days_left }) : ""}${c.hosts?.length ? " · " + esc(c.hosts.slice(0, 4).join(", ")) : ""}</p>` : "";
+      return `<section class="card pad-lg">
+        <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico ${on && h.active ? "ok" : ""}">${icon("lock")}</span>
+          <div style="flex:1"><h2>${t("Encrypted connection (HTTPS)")}</h2>
+          <p class="muted" style="margin:.3rem 0 0">${t("With HTTPS, everything between your browser and PrintFarm is encrypted, also at home.")}</p></div></div>
+        <div style="margin-top:1rem">${status}${certLine}</div>
+        <div class="choices" style="margin-top:1rem">
+          ${[["off", "globe", t("Off"), t("Plain http. Fine if only you use your Wi-Fi, or if you use Tailscale.")],
+             ["self-signed", "shield", t("PrintFarm's own certificate"), t("One click. Each browser warns once that it doesn't know the certificate; choose to continue.")],
+             ["files", "lock", t("My own certificate"), t("Files from e.g. tailscale cert or Let's Encrypt. No warning in the browser.")]]
+            .map(([m, ic, title, text]) => `<button class="choice" data-https="${m}" aria-pressed="${h.mode === m}"><span class="check">${icon("check")}</span>
+              <span class="choice-icon">${icon(ic)}</span><strong>${title}</strong><p>${text}</p></button>`).join("")}
+        </div>
+        <details class="steps-box"><summary>${t("Settings")}</summary><div class="form" style="padding-bottom:1rem">
+          <div class="two"><div class="field"><label for="h-port">${t("HTTPS port")}</label><input id="h-port" type="number" min="1" max="65535" value="${esc(h.port)}">
+            <span class="hint">${t("Plain http stays on port {port}.", { port: esc(remote?.port || location.port || 8080) })}</span></div>
+            <label class="toggle-row" style="padding:0;border:0"><div><strong>${t("Send http visitors to https")}</strong><p>${t("Not for this computer itself, so tailscale serve keeps working.")}</p></div>
+            <span class="switch"><input type="checkbox" id="h-redirect" ${h.redirect ? "checked" : ""}><span></span></span></label></div>
+          <div class="two"><div class="field"><label for="h-cert">${t("Certificate file (.crt or .pem)")}</label><input id="h-cert" value="${esc(h.cert_file)}" placeholder="/home/pi/printfarm.crt"></div>
+            <div class="field"><label for="h-key">${t("Key file (.key)")}</label><input id="h-key" value="${esc(h.key_file)}" placeholder="/home/pi/printfarm.key"></div></div>
+          <p class="hint">${t("A Tailscale certificate: {cmd}", { cmd: "<code>sudo tailscale cert --cert-file printfarm.crt --key-file printfarm.key &lt;name&gt;.ts.net</code>" })}</p>
+          ${h.mode === "self-signed" ? `<button class="btn sm ghost" id="h-renew">${icon("refresh")}${t("Make a new certificate")}</button>
+            <span class="hint">${t("Do this if the computer got a new address.")}</span>` : ""}
+          ${!h.openssl ? `<div class="alert warn">${icon("alert")}<span>${t("PrintFarm's own certificate needs the openssl program: {cmd}", { cmd: "<code>sudo apt install openssl</code>" })}</span></div>` : ""}
+        </div></details>
+        <p class="hint" style="margin:1rem 0 0">${t("Locked out? Run {cmd} on the PrintFarm computer.", { cmd: "<code>python run.py --no-https</code>" })}</p>
+      </section>`;
+    };
+
+    // ------------------------------------------------------------ stored passwords
+    const secretsSection = (s) => !s ? "" : `<section class="card pad-lg"><div class="row" style="gap:1rem;align-items:flex-start">
+        <span class="big-ico ${s.unreadable ? "warn" : "ok"}">${icon("shield")}</span>
+        <div style="flex:1"><h2>${t("Printer codes are encrypted")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Access codes, printer passwords and notification tokens are stored encrypted. The key is in the file .secret-key in the data folder, and is never put in a backup.")}</p>
+        ${s.unreadable ? `<div class="alert warn" style="margin-top:.8rem">${icon("alert")}<span>${t("{n} printer codes cannot be read, e.g. after a restore on a new computer. Open those printers and type the code again.", { n: s.unreadable })}</span></div>` : ""}
+        <p class="hint" style="margin:.6rem 0 0">${t("Moving PrintFarm to a new computer? Copy .secret-key along with the backup, or type the codes again.")}</p></div></div></section>`;
 
     // ------------------------------------------------------------ away from home
     const awaySection = (r) => {
@@ -146,7 +205,35 @@ registerPage({
     };
 
     // ------------------------------------------------------------ actions
-    const bind = () => {
+    const bind = (remote, https) => {
+      const saveHttps = async (body, renew = false) => {
+        const what = body.mode === "off" ? t("Turn HTTPS off?") : t("Turn HTTPS on?");
+        const text = body.mode === "off" ? t("PrintFarm restarts and is then only on plain http.")
+          : t("PrintFarm restarts and opens on the new https address. The first time, your browser may warn about the certificate: choose Advanced and continue.");
+        if (!(await confirmModal(what, text, t("Restart PrintFarm")))) return draw();
+        const r = await act(() => api("/api/https", { method: "PUT", body: { ...body, renew } }));
+        if (!r) return draw();
+        main.innerHTML = pageHead(t("Restarting PrintFarm")) + `<div class="card pad-lg"><div class="row" style="gap:1rem">
+          <span class="spinner"></span><div><strong>${t("PrintFarm is restarting")}</strong><p class="muted" style="margin:.3rem 0 0">
+          ${t("If the page doesn't open by itself, go to {url}", { url: `<a href="${esc(r.url)}">${esc(r.url)}</a>` })}</p></div></div></div>`;
+        setTimeout(() => { location.href = r.url; }, 6000);
+      };
+      const httpsBody = (mode) => ({ mode, port: Number($("#h-port", main)?.value || https?.port || 8443),
+        redirect: $("#h-redirect", main)?.checked ?? true, cert_file: $("#h-cert", main)?.value.trim() || "",
+        key_file: $("#h-key", main)?.value.trim() || "" });
+      $$("[data-https]", main).forEach((b) => b.onclick = () => {
+        const mode = b.dataset.https;
+        if (mode === "files" && !($("#h-cert", main).value.trim() && $("#h-key", main).value.trim())) {
+          $$("[data-https]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
+          $("details.steps-box", main).open = true;
+          $("#h-cert", main).focus();
+          toast(t("Type where the certificate and key files are, then choose My own certificate again."));
+          return;
+        }
+        saveHttps(httpsBody(mode));
+      });
+      if ($("#h-renew", main)) $("#h-renew", main).onclick = () => saveHttps(httpsBody("self-signed"), true);
+      ["#h-port", "#h-redirect"].forEach((id) => { const el = $(id, main); if (el && https?.mode !== "off") el.onchange = () => saveHttps(httpsBody(https.mode)); });
       const newpw = $("#newpw", main);
       if (newpw) {
         const f = passwordFields(newpw);

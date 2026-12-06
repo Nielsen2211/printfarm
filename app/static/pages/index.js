@@ -5,6 +5,8 @@ import "./printers.js";
 import "./history.js";
 import "./settings.js";
 import "./access.js";
+import "./api.js";
+import "./data.js";
 import "./business.js";
 import "../setup.js";
 import "./filament.js";

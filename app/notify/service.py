@@ -10,6 +10,7 @@ from datetime import datetime
 
 from ..db import Database
 from ..prefs import Prefs
+from ..vault import is_encrypted
 from ..i18n import current_language, tr
 from . import channels
 
@@ -75,6 +76,10 @@ class NotifyService:
         self._tasks: set[asyncio.Task] = set()
         self.sender = channels.send  # replaced in tests
         self._renderers: dict = {}
+        for r in self.db.query("SELECT id, kind, config FROM notify_channels"):  # encrypt tokens stored in plain text
+            stored = json.loads(r["config"])
+            if any(v and not is_encrypted(v) for k, v in stored.items() if k in channels.KINDS.get(r["kind"], {}).get("secret", [])):
+                self.db.execute("UPDATE notify_channels SET config = ? WHERE id = ?", (self._sealed(r["kind"], stored), r["id"]))
 
     # ---- events from other modules -------------------------------------
     def register_event(self, key: str, urgent: bool = False, default: bool = True, render=None, tags=None):
@@ -119,9 +124,16 @@ class NotifyService:
             return None
         if raw:
             r = dict(r)
-            r["config"], r["events"] = json.loads(r["config"]), json.loads(r["events"])
+            r["config"], r["events"] = self._config(r), json.loads(r["events"])
             return r
         return self._view(r)
+
+    def _config(self, r: dict) -> dict:
+        """The stored config with its secrets decrypted."""
+        return self.db.unseal(json.loads(r["config"]), channels.KINDS.get(r["kind"], {}).get("secret", []))
+
+    def _sealed(self, kind: str, cfg: dict) -> str:
+        return json.dumps(self.db.seal(cfg, channels.KINDS.get(kind, {}).get("secret", [])))
 
     def _clean(self, kind: str, config: dict, events: list[str] | None, old: dict | None = None) -> tuple[dict, list]:
         spec = channels.KINDS.get(kind)
@@ -144,7 +156,7 @@ class NotifyService:
         cfg, evs = self._clean(kind, config, events)
         return self.db.execute(
             "INSERT INTO notify_channels (kind, name, config, events, enabled, created_at) VALUES (?,?,?,?,?,?)",
-            (kind, name.strip() or kind, json.dumps(cfg), json.dumps(evs), int(enabled), time.time()))
+            (kind, name.strip() or kind, self._sealed(kind, cfg), json.dumps(evs), int(enabled), time.time()))
 
     def update_channel(self, cid: int, kind: str, name: str, config: dict, events: list[str] | None, enabled: bool):
         old = self.get_channel(cid, raw=True)
@@ -152,7 +164,7 @@ class NotifyService:
             raise LookupError(tr("Recipient not found"))
         cfg, evs = self._clean(kind, config, events, old["config"] if old["kind"] == kind else None)
         self.db.execute("UPDATE notify_channels SET kind=?, name=?, config=?, events=?, enabled=? WHERE id=?",
-                        (kind, name.strip() or kind, json.dumps(cfg), json.dumps(evs), int(enabled), cid))
+                        (kind, name.strip() or kind, self._sealed(kind, cfg), json.dumps(evs), int(enabled), cid))
 
     def delete_channel(self, cid: int):
         self.db.execute("DELETE FROM notify_channels WHERE id = ?", (cid,))
@@ -203,7 +215,7 @@ class NotifyService:
         for r in self.db.query("SELECT * FROM notify_channels WHERE enabled = 1"):
             if event not in json.loads(r["events"]):
                 continue
-            ch = {**r, "config": json.loads(r["config"])}
+            ch = {**r, "config": self._config(r)}
             try:
                 task = asyncio.get_running_loop().create_task(self.deliver(ch, msg))
             except RuntimeError:

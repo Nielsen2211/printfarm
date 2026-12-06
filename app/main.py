@@ -19,9 +19,14 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .adapters import ADAPTERS
 from .auth import routes as auth_routes
+from .auth.tls import HttpsRedirect, Tls
+from .auth.tls import create_router as tls_routes
 from .business.routes import register as register_business
 from .camera import routes as camera_routes
 from .printerpics import routes as picture_routes
+from .publicapi import routes as api_routes
+from .retention import routes as retention_routes
+from .publicapi.keys import ApiKeys
 from .db import Database
 from .adapters.octoprint import OctoPrintAuthorizer
 from . import discovery as discovery_mod
@@ -148,8 +153,12 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
     # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
     app.include_router(auth_routes.create_router(app, db))
-    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth)
+    app.state.api_keys = ApiKeys(db)
+    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth, api_keys=app.state.api_keys)
     app.add_middleware(LanguageMiddleware)
+    app.state.tls = Tls(db, data_dir)
+    app.add_middleware(HttpsRedirect, tls=app.state.tls)  # outermost: plain-http browsers go to https first
+    app.include_router(tls_routes(app, app.state.tls))
     set_default_language(settings.get("language"))
     app.state.db = db
     app.state.manager = manager
@@ -373,10 +382,15 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
     app.include_router(system_routes.create_router(app, data_dir))
+    app.include_router(retention_routes.create_router(app, db, manager, data_dir))  # before modules that add keepers
     app.include_router(maintenance_routes.create_router(app, db, manager))
     app.include_router(plateswap_routes.create_router(app, db, manager))
     app.include_router(camera_routes.create_router(app, db, manager))
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
+    app.include_router(api_routes.create_keys_router(app.state.api_keys))
+    v1 = api_routes.create_v1_router(app, db, manager, data_dir)
+    app.include_router(v1)
+    api_routes.mount_openapi(app, v1)
 
     # ---- live updates ----------------------------------------------
     @app.websocket("/ws")
