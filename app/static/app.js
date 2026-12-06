@@ -5,6 +5,7 @@ import { connectLive, loadAll, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
+import { maybeStartTour, startTour } from "./tour.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -14,6 +15,9 @@ const other = Object.keys(LANGUAGES).find((c) => c !== lang);
 $("#lang-btn").textContent = LANGUAGES[other];
 $("#lang-btn").title = t("Change language");
 $("#lang-btn").onclick = () => chooseLanguage(other);
+$("#help-btn").title = t("Show me around");
+$("#help-btn").setAttribute("aria-label", t("Show me around"));
+$("#help-btn").onclick = () => startTour();
 
 $("#scrim").onclick = closePrinter;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#modal").hidden) closePrinter(); });
@@ -30,6 +34,6 @@ authGate()
     const appLang = store.settings.language;
     if (!langChosen() && appLang && appLang !== lang && LANGUAGES[appLang]) { setLang(appLang); return; }
     if (!store.settings["setup.done"] && !location.hash.startsWith("#/setup")) go("setup");
-    else render();
+    else { render(); maybeStartTour(); }
     connectLive((ok) => $("#conn").classList.toggle("ok", ok));
   });
