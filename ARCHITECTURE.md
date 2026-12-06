@@ -265,6 +265,34 @@ empty dashboard): add your printer (simulators don't count), add filament (only 
 successful print, open on your phone (ticks itself when a phone asks). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
+## Printer firmware (`app/firmware/`)
+
+Module id `firmware` (on for every profile). Shows what each printer runs, newer versions, and updates where it is safe.
+Page `#/firmware` (`static/pages/firmware.js`, `firmware.css`, Danish in `lang/da/firmware.js`, server Danish in
+`firmware/da.py`), plus a printer-window section, a card line, a dashboard notice and a source for the top-bar update
+icon (`updates.js`, imported dynamically, so it is optional).
+
+- **Adapters** say how (`firmware_method`): `printfarm` = PrintFarm installs through the printer's API
+  (`update_firmware(ids)`: Moonraker `/machine/update/upgrade`, OctoPrint `/plugin/softwareupdate/update`, simulator);
+  `storage` = PrintFarm copies the maker's file onto the SD card / USB stick (`put_firmware_file`: Bambu over FTPS,
+  Prusa over PrusaLink) and the owner starts it on the screen; `screen` = only on the printer (Elegoo, Creality,
+  Anycubic; `fwutil.find_version` reads the version they report). `firmware()` returns
+  `{"components": [{id, name, version, latest, update, can_install, note}], "busy"}`; `latest`/`update` are None when
+  only the printer knows. Bambu asks `get_version` over MQTT (printer + AMS units).
+- **Newest versions** (`sources.py`, pure except `fetch_latest`): Bambu from the wiki's release history page per family
+  (the download page blocks programs, so the owner downloads the offline package), Prusa from GitHub releases of
+  Prusa-Firmware-Buddy (with the .bbf per model). Cached in settings `firmware.latest` (12 h, retry after 1 h).
+  Tests set `PRINTFARM_NO_FIRMWARE_DOWNLOADS`.
+- **Service** (`service.py`): daily check of printers not checked for 24 h (setting `firmware.auto_check`), event
+  `firmware_available` once per printer+version (notification), `firmware_updated` after an update. An update is refused
+  while printing/offline (checked again right before), a start guard ("Updating firmware") keeps the queue away while it
+  runs, and the service polls `firmware()` until it is done (45 min timeout). Log in `firmware.log`. View extra
+  `firmware` {updates, names, latest, version, main, updating, copying}. `GET /api/firmware/summary` is the short list
+  for the update icon; WebSocket `firmware.update` on changes. "Skip this version" per printer (`firmware.dismissed`).
+- **Printer network**: when `app.state.printernet` runs and a printer's address is in its subnet with internet off,
+  PrintFarm-installed updates are refused until the owner allows internet; `POST /api/firmware/internet {minutes}`
+  turns it on and closes it again by itself (also after a restart, and only if we opened it).
+
 ## Printer network (`app/printernet/`, `static/printernet.js`)
 
 Settings → Printer network (`#/printer-network`): one button turns the computer's built-in Wi-Fi (Raspberry Pi) into the
@@ -288,6 +316,31 @@ the printers sit behind it, isolated.
   `auth.remote.HIDDEN_NETWORKS` (its address is left out of QR codes and printfarm.local).
 - Raspberry Pi Wi-Fi handles about 8 devices in access-point mode (`CAPACITY_PI`). Not available in Docker or on
   Windows/macOS. Tests drive `tests/fake_printernet` via `PRINTFARM_PRINTERNET_HELPER`.
+
+## Wi-Fi and the SSH setup menu (`app/wifi/`, `static/wifi.js`, `packaging/setup/`)
+
+- **Root helper** `packaging/setup/printfarm-wifi` (stdlib Python, like the printer network helper: install.sh copies it
+  root-owned to `/usr/local/sbin`, packages to `/usr/lib/printfarm`, sudoers rule `/etc/sudoers.d/printfarm-wifi`).
+  NetworkManager only: `status`, `scan`, `connect` (writes a 0600 keyfile `printfarm-wifi-<id>.nmconnection`, SSID as a
+  byte list; on failure the new one is deleted and the old network or the setup Wi-Fi comes back; ignores SIGHUP, so a
+  dropped SSH session doesn't stop it), `forget`, `country` (raspi-config + `iw reg set` + rfkill unblock),
+  `hotspot-on|off`, `set-auto`, and `auto` (service `printfarm-wifi-setup`: no network 90 s after boot, or 3 min later →
+  setup Wi-Fi `PrintFarm-Setup` / `printfarm` on 192.168.4.1; closes when a cable or Wi-Fi works; every 5 min with
+  nobody on it, tries the saved networks again). Never touches the printer network's connection. Outcome of the last
+  join in `/run/printfarm-wifi/last.json`. One change at a time (flock).
+- **API** `/api/wifi` (status, `scan`, `connect` runs in the background and answers 202, `forget`, `country`,
+  `hotspot`, `auto`); `via_wifi` tells the page that the browser is on the Wi-Fi that changes. Tests use
+  `tests/fake_wifi/printfarm-wifi` via `PRINTFARM_WIFI_HELPER`, and `tests/fake_wifi/bin/nmcli` for the real helper.
+- **UI** `static/wifi.js`: page `#/wifi`, Settings card (only where it works), dashboard notice and setup-wizard step
+  (order 5) while the setup Wi-Fi is on. Danish in `lang/da/wifi.js`.
+- **SSH menu** `packaging/setup/printfarm-setup` (stdlib curses, `/usr/local/bin/printfarm-setup`, `/usr/bin` in
+  packages). Re-runs itself with sudo; the SSH address and language go as arguments. Wi-Fi through the root helper;
+  everything about PrintFarm through its own API with the **local admin key** (`app/auth/local.py`: `<data>/.local-admin`,
+  0600, header `X-PrintFarm-Local`, loopback only and never through a proxy; counts as the owner, may set a new
+  password without the old one). Finds the install from `systemctl show printfarm`. English/Danish in its `DA` dict
+  (`T()`; `tests/test_wifi.py` checks every text has Danish). `install.sh --appliance` (used by the Pi image) adds
+  `/etc/profile.d/printfarm-setup.sh` (opens the menu at an interactive SSH login; `~/.hushprintfarm` turns it off)
+  and the setup Wi-Fi service.
 
 ## Adding a printer brand
 

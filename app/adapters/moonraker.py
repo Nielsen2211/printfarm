@@ -49,6 +49,41 @@ def parse_status(s: dict) -> PrinterState:
     )
 
 
+# Names Moonraker's update manager uses, shown in plain words.
+UPDATE_NAMES = {"klipper": "Klipper", "moonraker": "Moonraker", "mainsail": "Mainsail", "fluidd": "Fluidd",
+                "crowsnest": "Crowsnest", "KlipperScreen": "KlipperScreen", "moonraker-obico": "Obico",
+                "system": "System packages"}
+
+
+def _ver(v) -> str:
+    return str(v or "").strip()
+
+
+def parse_update_status(r: dict) -> dict:
+    """``/machine/update/status`` → firmware components (see PrinterAdapter.firmware)."""
+    comps = []
+    for name, info in (r.get("version_info") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        label = UPDATE_NAMES.get(name, name)
+        if info.get("configured_type") == "system" or name == "system":
+            n = int(info.get("package_count") or 0)
+            comps.append({"id": name, "name": label, "version": "", "latest": None, "update": n > 0,
+                          "can_install": n > 0, "note": f"{n} packages" if n else "", "packages": n})
+            continue
+        cur, new = _ver(info.get("version")), _ver(info.get("remote_version"))
+        behind = int(info.get("commits_behind_count") or len(info.get("commits_behind") or []) or 0)
+        broken = info.get("is_valid") is False or bool(info.get("corrupt"))
+        dirty = bool(info.get("is_dirty"))
+        update = (behind > 0 or (bool(new) and new not in ("?", cur))) and not broken
+        note = "broken" if broken else ("changed" if dirty else "")
+        comps.append({"id": name, "name": label, "version": cur, "latest": new or None, "update": update,
+                      "can_install": update and not dirty, "note": note})
+    order = list(UPDATE_NAMES)
+    comps.sort(key=lambda c: (order.index(c["id"]) if c["id"] in order else 50, c["name"].lower()))
+    return {"components": comps, "busy": bool(r.get("busy"))}
+
+
 class MoonrakerAdapter(PollingAdapter):
     kind = "moonraker"
     default_port = 7125
@@ -81,6 +116,39 @@ class MoonrakerAdapter(PollingAdapter):
     async def send_gcode(self, script):
         # Moonraker answers when the script (e.g. a plate-swap macro) has finished running.
         await self.request("POST", "/printer/gcode/script", json={"script": script}, timeout=900)
+
+    firmware_method = "printfarm"
+    firmware_checks_online = True
+
+    async def firmware(self):
+        try:
+            r = (await self.request("GET", "/machine/update/status")).json()["result"]
+        except (KeyError, ValueError) as e:
+            raise AdapterError("Unexpected answer from Moonraker") from e
+        return parse_update_status(r)
+
+    async def refresh_firmware(self):
+        # 503 while printing or busy: then the last known status is used.
+        await self.request("POST", "/machine/update/refresh", timeout=120)
+
+    async def update_firmware(self, ids):
+        # Moonraker answers when the update is done. Updating Moonraker itself restarts it, so the answer
+        # may never come: the firmware service then waits for the printer to come back.
+        for name in ids:
+            try:
+                await self.request("POST", "/machine/update/upgrade", params={"name": name}, timeout=1800)
+            except AdapterError as e:
+                if "404" in str(e):  # Moonraker older than API 1.5 (2023): the old per-part endpoints
+                    path = {"klipper": "/machine/update/klipper", "moonraker": "/machine/update/moonraker",
+                            "system": "/machine/update/system"}.get(name)
+                    if path:
+                        await self.request("POST", path, timeout=1800)
+                    else:
+                        await self.request("POST", "/machine/update/client", params={"name": name}, timeout=1800)
+                elif name == "moonraker":
+                    return  # it restarted itself in the middle of answering
+                else:
+                    raise
 
     async def describe(self):
         try:

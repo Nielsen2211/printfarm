@@ -39,11 +39,14 @@ from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
 from .maintenance import routes as maintenance_routes
+from .firmware import routes as firmware_routes
 from .inhouse import routes as inhouse_routes
 from .localname import routes as localname_routes
 from .gettingstarted import routes as gettingstarted_routes
 from .osupdate import routes as osupdate_routes
 from .printernet import routes as printernet_routes
+from .auth.local import LocalAdmin
+from .wifi import routes as wifi_routes
 from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
@@ -163,7 +166,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
     app.include_router(auth_routes.create_router(app, db))
     app.state.api_keys = ApiKeys(db)
-    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth, api_keys=app.state.api_keys,
+    app.state.local_admin = LocalAdmin(data_dir)
+    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth, api_keys=app.state.api_keys, local=app.state.local_admin,
                        public_hosts=lambda: app.state.publiclink.hosts() if hasattr(app.state, "publiclink") else ())
     app.add_middleware(LanguageMiddleware)
     app.state.tls = Tls(db, data_dir)
@@ -402,7 +406,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(localname_routes.create_router(app, db))
     app.include_router(printernet_routes.create_router(app, db, manager))
     app.include_router(osupdate_routes.create_router(app, db, manager, data_dir))
+    app.include_router(wifi_routes.create_router(app))
     app.include_router(gettingstarted_routes.create_router(app, db, manager))
+    app.include_router(firmware_routes.create_router(app, db, manager, data_dir))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)
     app.include_router(v1)

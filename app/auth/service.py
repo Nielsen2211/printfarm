@@ -101,8 +101,8 @@ class AuthService:
         stored = self.prefs.get("password")
         return bool(stored) and check_password(password or "", stored)
 
-    def set_password(self, new: str, current: str | None = None) -> None:
-        if self.enabled and not self.verify(current or ""):
+    def set_password(self, new: str, current: str | None = None, force: bool = False) -> None:
+        if self.enabled and not force and not self.verify(current or ""):
             raise PermissionError(tr("The current password is wrong."))
         if len(new or "") < MIN_LENGTH:
             raise ValueError(tr("The password must be at least {n} characters.", n=MIN_LENGTH))

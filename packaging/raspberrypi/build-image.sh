@@ -8,7 +8,8 @@
 # Starts from the newest official Raspberry Pi OS Lite (64-bit), so Imager's settings (Wi-Fi, user, hostname, SSH)
 # keep working. Inside: PrintFarm as a git clone in /opt/printfarm (one-click updates from the app), its own
 # 'printfarm' user, a service on port 80 (http://printfarm.local), ffmpeg for Bambu X1/H2 cameras, avahi, and the
-# printer network helper (the Pi's Wi-Fi as the printers' own network while the Pi is on the cable).
+# printer network helper (the Pi's Wi-Fi as the printers' own network while the Pi is on the cable), the setup menu
+# that opens at every SSH login (printfarm-setup) and the setup Wi-Fi "PrintFarm-Setup" when the Pi finds no network.
 # Runs on an x86 Linux machine (GitHub Actions ubuntu) with qemu-user-static; needs root for loop devices.
 #
 # Settings:  PI_BASE_URL (another base image)  IMAGE_URL (where the .img.xz will be downloaded from)
@@ -78,7 +79,7 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends python3-venv python3-pip git ffmpeg openssl avahi-daemon ca-certificates \
   network-manager dnsmasq-base nftables iw rfkill >/dev/null   # network tools: Settings → Printer network
-/opt/printfarm/install.sh --user printfarm --port 80 --no-start
+/opt/printfarm/install.sh --user printfarm --port 80 --no-start --appliance
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache
 CHROOT
@@ -87,7 +88,7 @@ if [ -e "$WORK/resolv.conf.orig" ] || [ -L "$WORK/resolv.conf.orig" ]; then mv "
 cat > "$MNT/etc/motd" <<'MOTD'
 
   PrintFarm is running.  Open  http://printfarm.local  in a browser on your network.
-  Logs: journalctl -u printfarm -f      Restart: sudo systemctl restart printfarm
+  Setup menu (Wi-Fi, address, password, updates):  printfarm-setup
 
 MOTD
 cleanup
@@ -116,7 +117,7 @@ manifest = {
   ]},
   "os_list": [{
     "name": "PrintFarm",
-    "description": "Raspberry Pi OS Lite (64-bit) with PrintFarm ready to go. Set your Wi-Fi below, then open http://printfarm.local",
+    "description": "Raspberry Pi OS Lite (64-bit) with PrintFarm ready to go. Set your Wi-Fi below (or later: join the Wi-Fi PrintFarm-Setup, password printfarm), then open http://printfarm.local",
     "icon": "https://raw.githubusercontent.com/Nielsen2211/printfarm/main/app/static/pwa/icon-192.png",
     "url": "$IMAGE_URL",
     "extract_size": $EXTRACT_SIZE,

@@ -1,0 +1,27 @@
+/* ---- printer firmware (pages/firmware.js) ---- */
+.fw-table td { border-bottom: 0; padding-top: .3rem; padding-bottom: .3rem; }
+.fw-table tr.fw-ph td { border-top: 1px solid var(--line); padding-top: .9rem; padding-bottom: .35rem; }
+.fw-table tbody tr.fw-ph:first-child td { border-top: 0; }
+.fw-table tr.fw-ph .faint { margin-left: .5rem; font-size: .88rem; }
+.fw-table tr.fw-c td:first-child { padding-left: 1.6rem; color: var(--ink-2); }
+.fw-table tr.fw-c:has(+ tr.fw-ph) td, .fw-table tr.fw-c:last-child td { padding-bottom: .9rem; }
+.fw-table .fw-act { text-align: right; white-space: nowrap; width: 1%; }
+.fw-table td.num, .fw-table th.num { white-space: nowrap; }
+.fw-noterow td { padding-left: 1.6rem; padding-bottom: .9rem; font-size: .86rem; color: var(--ink-2); }
+.fw-new { color: var(--accent); font-weight: 650; }
+.fw-bad { color: var(--failed); font-weight: 600; }
+.fw-run { display: inline-flex; align-items: center; gap: .4rem; color: var(--ink-2); font-size: .9rem; }
+.fw-run .spinner { width: 14px; height: 14px; }
+.fw-foot { margin-top: .8rem; gap: 1rem; align-items: center; }
+.fw-steps { margin: .4rem 0 .6rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .7rem; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.fw-act-m { display: none; }
+label.btn.disabled { opacity: .45; pointer-events: none; }
+@media (max-width: 640px) {
+  .fw-table td, .fw-table th { padding-left: .8rem; padding-right: .8rem; }
+  .fw-table tr.fw-c td:first-child, .fw-noterow td { padding-left: 1.1rem; }
+  .fw-table tr.fw-ph .faint { display: block; margin: .1rem 0 0; }
+  .fw-table .fw-act, .fw-table tr.fw-c td:last-child:empty, .fw-table thead th:last-child { display: none; }
+  .fw-act-m { display: block; margin-top: .5rem; }
+  .fw-table td.num { white-space: normal; }
+}

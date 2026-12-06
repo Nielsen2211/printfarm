@@ -51,6 +51,8 @@ if command -v sudo >/dev/null 2>&1 && [ -x /usr/lib/printfarm/printfarm-printern
   T="$(mktemp)"
   echo "printfarm ALL=(root) NOPASSWD: /usr/lib/printfarm/printfarm-printernet" > "$T"
   if visudo -cf "$T" >/dev/null 2>&1; then install -o root -g root -m 0440 "$T" /etc/sudoers.d/printfarm-printernet; fi
+  echo "printfarm ALL=(root) NOPASSWD: /usr/lib/printfarm/printfarm-wifi" > "$T"   # Settings → Wi-Fi
+  if visudo -cf "$T" >/dev/null 2>&1; then install -o root -g root -m 0440 "$T" /etc/sudoers.d/printfarm-wifi; fi
   rm -f "$T"
 fi
 

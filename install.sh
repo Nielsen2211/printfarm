@@ -10,6 +10,8 @@
 #           --user NAME        run the service as this user (default: you; as root: a 'printfarm' system user)
 #           --no-service       only install, don't start it automatically
 #           --no-start         set up the service but don't start it now (used when building the Raspberry Pi image)
+#           --appliance        this computer is only for PrintFarm (the Raspberry Pi image): open the setup menu at every
+#                              SSH login, and open the setup Wi-Fi "PrintFarm-Setup" when there is no network
 #
 # Running it again is safe: it updates the Python packages and the service.
 set -euo pipefail
@@ -17,6 +19,8 @@ set -euo pipefail
 PORT=""
 SERVICE=1
 START=1
+APPLIANCE=0
+[ -e /etc/profile.d/printfarm-setup.sh ] && APPLIANCE=1   # an earlier --appliance install keeps it
 RUN_USER=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -24,7 +28,8 @@ while [ $# -gt 0 ]; do
     --user) RUN_USER="$2"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --no-start) START=0; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --appliance) APPLIANCE=1; shift ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -218,6 +223,32 @@ if [ -f "$OSUP_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { co
   fi
 fi
 
+# Setup menu (printfarm-setup, also for SSH) and the Wi-Fi helper behind it and behind Settings → Wi-Fi
+if [ -f "$DIR/packaging/setup/printfarm-setup" ] && [ "$(uname -s)" = Linux ]; then
+  $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/printfarm-setup" /usr/local/bin/printfarm-setup
+  if [ "$SERVICE" = 1 ] && { command -v nmcli >/dev/null || [ -d /etc/NetworkManager ]; }; then
+    $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/printfarm-wifi" /usr/local/sbin/printfarm-wifi
+    if [ "$RUN_USER" != root ] && command -v sudo >/dev/null; then
+      TMP_SUDO="$(mktemp)"
+      echo "$RUN_USER ALL=(root) NOPASSWD: /usr/local/sbin/printfarm-wifi" > "$TMP_SUDO"
+      if $SUDO visudo -cf "$TMP_SUDO" >/dev/null 2>&1; then
+        $SUDO install -o root -g root -m 0440 "$TMP_SUDO" /etc/sudoers.d/printfarm-wifi
+      fi
+      rm -f "$TMP_SUDO"
+    fi
+  fi
+  if [ "$APPLIANCE" = 1 ]; then
+    $SUDO install -o root -g root -m 0644 "$DIR/packaging/setup/printfarm-setup-login.sh" /etc/profile.d/printfarm-setup.sh
+    if [ -x /usr/local/sbin/printfarm-wifi ] && command -v systemctl >/dev/null; then
+      $SUDO install -o root -g root -m 0644 "$DIR/packaging/setup/printfarm-wifi-setup.service" /etc/systemd/system/printfarm-wifi-setup.service
+      $SUDO systemctl enable --quiet printfarm-wifi-setup 2>/dev/null || true
+      [ "$START" = 1 ] && [ -d /run/systemd/system ] && { $SUDO systemctl daemon-reload; $SUDO systemctl restart printfarm-wifi-setup || true; }
+    fi
+    ok "Setup menu opens when you log in with ssh; setup Wi-Fi when there is no network"
+  else
+    ok "Setup menu: type  printfarm-setup"
+  fi
+fi
 # Let phones and other computers reach it if a firewall is on
 if command -v firewall-cmd >/dev/null && $SUDO firewall-cmd --state >/dev/null 2>&1; then
   $SUDO firewall-cmd --quiet --permanent --add-port="$PORT/tcp" --add-port=8080/tcp --add-service=mdns && $SUDO firewall-cmd --quiet --reload \

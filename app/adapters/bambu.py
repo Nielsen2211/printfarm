@@ -107,6 +107,39 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
     )
 
 
+def module_label(name: str) -> str | None:
+    """Bambu's module names in ``get_version`` → what to call them; None for parts we don't list."""
+    if name == "ota":
+        return "Printer"
+    for prefix, label in (("ams/", "AMS"), ("n3f/", "AMS 2 Pro"), ("n3s/", "AMS HT"), ("ams_f1/", "AMS lite")):
+        if name.startswith(prefix):
+            n = name[len(prefix):]
+            return f"{label} {int(n) + 1 if n.isdigit() and int(n) < 100 else n}".strip()
+    return None
+
+
+def parse_versions(modules: list, upgrade_state: dict | None = None) -> dict:
+    """``get_version`` modules (+ ``upgrade_state.new_ver_list`` when the printer knows of an update) → components."""
+    new = {}
+    for m in (upgrade_state or {}).get("new_ver_list") or []:
+        if isinstance(m, dict) and m.get("name") and m.get("new_ver"):
+            new[str(m["name"])] = str(m["new_ver"])
+    comps = []
+    for m in modules or []:
+        if not isinstance(m, dict):
+            continue
+        name = str(m.get("name") or "")
+        label = module_label(name)
+        ver = str(m.get("sw_ver") or "")
+        if not label or not ver:
+            continue
+        latest = new.get(name)
+        comps.append({"id": name, "name": label, "version": ver, "latest": latest,
+                      "update": (latest != ver) if latest else None, "can_install": False, "note": ""})
+    comps.sort(key=lambda c: (c["id"] != "ota", c["name"]))
+    return {"components": comps, "busy": False}
+
+
 # First characters of the serial number → model (fallback when discovery gave no model).
 SERIAL_MODELS = {"00M": "X1C", "00W": "X1", "03W": "X1E", "01S": "P1P", "01P": "P1S", "030": "A1 mini", "039": "A1"}
 
@@ -173,6 +206,9 @@ class BambuAdapter(PrinterAdapter):
         self._last_pushall = 0.0
         self._seq = 0
         self._task: asyncio.Task | None = None
+        self._modules: list = []
+        self._modules_at = 0.0
+        self._versions_event: asyncio.Event | None = None
 
     # ---- connection -------------------------------------------------
     async def _start(self):
@@ -214,6 +250,7 @@ class BambuAdapter(PrinterAdapter):
             return
         client.subscribe(f"device/{self.serial}/report")
         self._pushall()
+        self._ask_versions()
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
         self.emit_threadsafe(PrinterState(status=Status.OFFLINE, error=tr("No connection to the printer")))
@@ -223,6 +260,11 @@ class BambuAdapter(PrinterAdapter):
             data = json.loads(msg.payload)
         except ValueError:
             return
+        info = data.get("info")
+        if isinstance(info, dict) and info.get("command") == "get_version" and isinstance(info.get("module"), list):
+            self._modules, self._modules_at = info["module"], time.time()
+            if self.loop and self._versions_event:
+                self.loop.call_soon_threadsafe(self._versions_event.set)
         if "print" not in data:
             return
         _deep_merge(self._raw, data["print"])
@@ -230,6 +272,39 @@ class BambuAdapter(PrinterAdapter):
 
     async def describe(self):
         return {"model": model_from_serial(self.serial)}
+
+    # ---- firmware -------------------------------------------------------
+    # In LAN mode Bambu printers don't get updates over the air. The offline package from Bambu's
+    # download page goes on the SD card (USB stick on H2/P2), and the owner starts it on the screen.
+    firmware_method = "storage"
+
+    def _ask_versions(self):
+        try:
+            self._publish({"info": {"command": "get_version"}})
+        except AdapterError:
+            pass
+
+    async def firmware(self):
+        if not self._client or not self._client.is_connected():
+            raise AdapterError(tr("The printer isn't connected"))
+        if not self._modules or time.time() - self._modules_at > 600:
+            self._versions_event = asyncio.Event()
+            self._ask_versions()
+            try:
+                await asyncio.wait_for(self._versions_event.wait(), 8)
+            except asyncio.TimeoutError:
+                if not self._modules:
+                    raise AdapterError(tr("The printer didn't say which firmware it has"))
+        return parse_versions(self._modules, self._raw.get("upgrade_state"))
+
+    async def refresh_firmware(self):
+        self._modules_at = 0.0
+
+    async def put_firmware_file(self, path: Path, filename: str) -> str:
+        if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
+            raise AdapterError(tr("The printer is busy"))
+        await asyncio.to_thread(self._upload, path, filename)
+        return "sd"
 
     # ---- commands -----------------------------------------------------
     def _publish(self, payload: dict):
