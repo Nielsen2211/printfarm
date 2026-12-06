@@ -227,6 +227,27 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 - **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
 - Forgot the password: `python run.py --reset-password` turns login off and logs every device out.
 
+## Security: encrypted secrets, HTTPS, open API, retention
+
+- **Encrypted secrets** (`app/vault.py`): printer config keys in `db.PRINTER_SECRETS` (every adapter's `secret_keys`
+  must be listed there; a test checks it) are encrypted by `Database` when stored and decrypted when read, so code
+  using `db.get_printer()` sees plain values. Other modules use `db.seal(cfg, keys)` / `db.unseal(cfg, keys)` (notify
+  does for its tokens). The key is `<data>/.secret-key` (0600); backups skip it. A lost key makes the value `""` and
+  `db.secrets_status()` counts it; plain values from older versions are encrypted at start.
+- **Protected settings**: keys starting `auth.` or `https.` are never returned by `/api/settings` or changed through it.
+- **HTTPS** (`app/auth/tls.py`): setting `https.mode` off | self-signed (made with the `openssl` CLI into
+  `<data>/.tls/`) | files (own cert/key paths). `run.py` serves https on `https.port` next to plain http, which
+  redirects other devices (`HttpsRedirect`; loopback and proxied requests are not redirected). `PUT /api/https`
+  validates, saves and restarts. A certificate that fails at start logs the reason and falls back to http;
+  `python run.py --no-https` turns it off.
+- **Open API** (`app/publicapi/`, see [docs/api.md](docs/api.md)): `/api/v1/...` with API keys (`api_keys`, migration 8,
+  hash only). The `AuthGuard` requires a key for `/api/v1` (also with login off); `require_write` for changes.
+  Keep v1 backwards compatible.
+- **Retention** (`app/retention/`): settings `retention.*` (days, 0 = forever) for print history, library files,
+  done queue jobs and the notification log; a daily clean-up and `POST /api/retention/run`. Modules protect data
+  with `app.state.retention.add_job_keeper(fn)` and listen for `history_pruned` {seconds, jobs} (maintenance does
+  both, so print hours never go down). Camera pictures are never stored. Page `static/pages/data.js`.
+
 ## Conventions
 
 - Python 3.11+, type hints, standard library first. New dependencies only when clearly worth it (must run on a Raspberry Pi).

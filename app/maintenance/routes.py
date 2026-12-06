@@ -48,6 +48,9 @@ class SettingsIn(BaseModel):
 def create_router(app, db, manager) -> APIRouter:
     svc = MaintenanceService(db, manager)
     app.state.maintenance = svc
+    retention = getattr(app.state, "retention", None)
+    if retention is not None:  # keep every print since a task was last done, so the counters stay right
+        retention.add_job_keeper(svc.oldest_needed)
     notify = getattr(app.state, "notify", None)
     if notify is not None:
         def render(pid, data):

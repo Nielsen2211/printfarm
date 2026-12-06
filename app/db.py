@@ -7,6 +7,8 @@ import threading
 import time
 from pathlib import Path
 
+from .vault import Vault, VaultError, is_encrypted
+
 MIGRATIONS: list[str] = [
     # 1: printers and print history
     """
@@ -349,20 +351,41 @@ MIGRATIONS: list[str] = [
         expires_at REAL NOT NULL
     );
     """,
+    # 8: API keys for the open local API /api/v1 (app/publicapi); only a hash of each key is stored
+    """
+    CREATE TABLE IF NOT EXISTS api_keys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        prefix TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        scope TEXT NOT NULL DEFAULT 'read',  -- read | write
+        created_at REAL NOT NULL,
+        last_used_at REAL,
+        last_ip TEXT NOT NULL DEFAULT ''
+    );
+    """,
 ]
 
 
+# Printer config keys that are secrets: encrypted in the database (see vault.py) and masked in API responses.
+# Every adapter's ``secret_keys`` must be listed here (tests/test_security.py checks it).
+PRINTER_SECRETS = {"access_code", "password", "api_key"}
+
+
 class Database:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, vault: Vault | None = None):
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.vault = vault or (Vault.ephemeral() if self.path == ":memory:" else Vault.for_data_dir(Path(self.path).parent))
+        self.unreadable: set[int] = set()  # printers whose stored code could not be decrypted (key file lost)
         self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.lock = threading.Lock()
         self._migrate()
+        self._seal_plain_secrets()
 
     def _migrate(self):
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
@@ -383,28 +406,70 @@ class Database:
             cur = self.conn.execute(sql, params)
             return cur.lastrowid
 
+    # ---- secrets -----------------------------------------------------
+    def seal(self, config: dict, keys) -> dict:
+        """Encrypt the secret values of a config dict (before it is stored)."""
+        return {k: (self.vault.encrypt(v) if k in keys and isinstance(v, str) else v) for k, v in config.items()}
+
+    def unseal(self, config: dict, keys, on_error=None) -> dict:
+        """Decrypt the secret values of a stored config dict. An unreadable value becomes ""."""
+        out = dict(config)
+        for k in keys:
+            v = out.get(k)
+            if isinstance(v, str) and is_encrypted(v):
+                try:
+                    out[k] = self.vault.decrypt(v)
+                except VaultError:
+                    out[k] = ""
+                    if on_error:
+                        on_error()
+        return out
+
+    def _seal_plain_secrets(self):
+        """Encrypt codes stored by older versions (in plain text)."""
+        for r in self.query("SELECT id, config FROM printers"):
+            cfg = json.loads(r["config"])
+            if any(k in PRINTER_SECRETS and isinstance(v, str) and v and not is_encrypted(v) for k, v in cfg.items()):
+                self.execute("UPDATE printers SET config = ? WHERE id = ?",
+                             (json.dumps(self.seal(cfg, PRINTER_SECRETS)), r["id"]))
+
+    def secrets_status(self) -> dict:
+        stored = locked = 0
+        for r in self.query("SELECT id, config FROM printers"):
+            cfg = json.loads(r["config"])
+            for k, v in cfg.items():
+                if k in PRINTER_SECRETS and v:
+                    stored += 1
+                    if is_encrypted(v):
+                        try:
+                            self.vault.decrypt(v)
+                        except VaultError:
+                            locked += 1
+        return {"encrypted": True, "stored": stored, "unreadable": locked,
+                "key_file": str(self.vault.path) if self.vault.path else None}
+
+    def _printer_row(self, r: dict) -> dict:
+        r["config"] = self.unseal(json.loads(r["config"]), PRINTER_SECRETS, on_error=lambda: self.unreadable.add(r["id"]))
+        return r
+
     # ---- printers ----------------------------------------------------
     def list_printers(self) -> list[dict]:
-        rows = self.query("SELECT * FROM printers ORDER BY group_name, position, name")
-        for r in rows:
-            r["config"] = json.loads(r["config"])
-        return rows
+        return [self._printer_row(r) for r in self.query("SELECT * FROM printers ORDER BY group_name, position, name")]
 
     def get_printer(self, pid: int) -> dict | None:
         r = self.one("SELECT * FROM printers WHERE id = ?", (pid,))
-        if r:
-            r["config"] = json.loads(r["config"])
-        return r
+        return self._printer_row(r) if r else None
 
     def add_printer(self, name, kind, group_name="", position=0, model="", config=None) -> int:
         return self.execute(
             "INSERT INTO printers (name, kind, group_name, position, model, config, created_at) VALUES (?,?,?,?,?,?,?)",
-            (name, kind, group_name, position, model, json.dumps(config or {}), time.time()),
+            (name, kind, group_name, position, model, json.dumps(self.seal(config or {}, PRINTER_SECRETS)), time.time()),
         )
 
     def update_printer(self, pid: int, **fields):
         if "config" in fields:
-            fields["config"] = json.dumps(fields["config"])
+            fields["config"] = json.dumps(self.seal(fields["config"], PRINTER_SECRETS))
+            self.unreadable.discard(pid)
         if not fields:
             return
         cols = ", ".join(f"{k} = ?" for k in fields)

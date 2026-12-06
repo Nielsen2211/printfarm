@@ -10,12 +10,15 @@ from pydantic import BaseModel, Field
 
 from ..i18n import tr
 from . import remote
+from ..publicapi.keys import token_from_headers
 from .service import COOKIE, MIN_LENGTH, AuthService
 
 # Reachable without logging in: the app shell, the login API and the files a phone needs to install the app.
 PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/info",
                 "/manifest.webmanifest", "/sw.js", "/favicon.ico"}
 PUBLIC_PREFIX = ("/static/",)
+API_V1 = "/api/v1"                       # the open API: API keys only (see app/publicapi)
+API_PUBLIC = {"/api/v1/openapi.json"}
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 RECHECK_S = 5.0  # how often a live connection re-checks its session
 
@@ -74,14 +77,22 @@ def read_cookie(headers: dict[str, str], name: str = COOKIE) -> str | None:
 class AuthGuard:
     """ASGI middleware: blocks cross-site writes always, and everything private when login is on."""
 
-    def __init__(self, app, auth: AuthService):
-        self.app, self.auth = app, auth
+    def __init__(self, app, auth: AuthService, api_keys=None):
+        self.app, self.auth, self.api_keys = app, auth, api_keys
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
         headers = _headers(scope)
         path = scope.get("path", "")
+        if (path == API_V1 or path.startswith(API_V1 + "/")) and path not in API_PUBLIC:
+            # Programs use an API key, never the login cookie, so the cross-site guard is not needed here.
+            key = self.api_keys.check(token_from_headers(headers), client_ip(scope, headers)) if self.api_keys else None
+            if not key or scope["type"] != "http":
+                return await self._deny(scope, receive, send, 401,
+                                        tr("A valid API key is needed. Send it as: Authorization: Bearer pf_..."))
+            scope.setdefault("state", {})["api_key"] = key
+            return await self.app(scope, receive, send)
         unsafe = scope["type"] == "websocket" or scope.get("method") in UNSAFE
         if unsafe and cross_site(headers):
             return await self._deny(scope, receive, send, 403, tr("Requests from other websites are not allowed."))
@@ -213,6 +224,11 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def revoke_others(request: Request):
         sess = current(request)
         return {"logged_out": auth.revoke_others(sess["id"] if sess else None)}
+
+    @r.get("/secrets")
+    def secrets_status():
+        """Stored printer codes are encrypted; how many, and whether any can no longer be read."""
+        return db.secrets_status()
 
     @r.get("/remote")
     async def remote_info(request: Request):

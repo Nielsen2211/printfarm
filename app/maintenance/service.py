@@ -327,7 +327,20 @@ class MaintenanceService:
                 self.changed(t["printer_id"])
         return fired
 
+    def oldest_needed(self, pid: int) -> float | None:
+        """Prints after this time count towards a task (used by the data clean-up)."""
+        r = self.db.one("SELECT MIN(last_done_at) AS t FROM maint_tasks WHERE printer_id = ?", (pid,))
+        return r["t"] if r else None
+
     def on_event(self, event: str, pid: int, data: dict):
+        if event == "history_pruned":
+            # Old prints were deleted by the clean-up: keep their hours in the printer's total.
+            hours = (data.get("seconds") or 0) / 3600
+            if hours:
+                self.db.execute("INSERT INTO maint_printers (printer_id) VALUES (?) ON CONFLICT(printer_id) DO NOTHING", (pid,))
+                self.db.execute("UPDATE maint_printers SET hours_offset = hours_offset + ? WHERE printer_id = ?", (hours, pid))
+                self._cache.pop(pid, None)
+            return
         if event == "printer_added":
             if self.prefs.get("auto_add"):
                 self.seed(pid)

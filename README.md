@@ -28,6 +28,9 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 - **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Elegoo (Centauri Carbon 1 og 2), Creality (K1, K2, Hi, Ender-3 V3 med Creality-firmware), Anycubic (Kobra 3, Kobra S1 i LAN-tilstand), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
 - **Login og sikker adgang**: beskyt PrintFarm med en adgangskode (i opsætningsguiden eller under Indstillinger → Adgang), se hvilke enheder der er logget ind, og log dem ud. Brug PrintFarm fra telefonen uden for huset gennem Tailscale (gratis, ingen åbne porte i routeren). Appen finder selv din Tailscale-adresse og viser en QR-kode.
 - **App på telefonen**: læg PrintFarm på hjemmeskærmen, så den åbner i fuld skærm som en almindelig app.
+- **Åbent API**: lad en webshop, et regneark (Excel) eller dit eget script læse printerstatus og sende ordrer og printjob, med en API-nøgle pr. program. Se [docs/api.md](docs/api.md) og siden Indstillinger → API.
+- **HTTPS** med ét klik (PrintFarms eget certifikat) eller dit eget certifikat, og **krypterede printerkoder** i databasen.
+- **Gemte data**: vælg hvor længe printhistorik, printfiler og beskeder gemmes. Ældre data ryddes op automatisk hver nat. Kamerabilleder gemmes aldrig.
 - **Backup og opdatering med ét klik**: automatisk backup hver nat, gendannelse og opdatering fra appen. Se [Backup og opdatering](#backup-og-opdatering).
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
 
@@ -90,7 +93,7 @@ Under **Backup og opdatering** i menuen:
 
 - **Automatisk backup hver nat** (kl. 03:30 som standard). De nyeste 14 gemmes. Du kan også få en kopi lagt på en USB-nøgle eller et netværksdrev, så et ødelagt SD-kort ikke tager backupperne med sig.
 - **Tag backup nu** og **hent** den som én zip-fil. Den indeholder alt: printere, kø, bibliotek med printfiler, filament, historik, beskeder og forretningsdata.
-- **Gendan** en backup fra listen eller fra en fil. Det du har nu, gemmes først som en backup, så du altid kan fortryde. Sådan flytter du også PrintFarm til en ny computer.
+- **Gendan** en backup fra listen eller fra en fil. Det du har nu, gemmes først som en backup, så du altid kan fortryde. Sådan flytter du også PrintFarm til en ny computer (kopiér også filen `data/.secret-key` med, ellers skal printerkoderne skrives igen).
 - **Opdater med ét klik**: appen viser, når der er en ny version, og hvad der er nyt. Når du trykker **Opdater nu**, tager den en backup, henter den nye version, tjekker at den kan starte og genstarter. Kan den nye version ikke starte, bliver den på den gamle. Virker noget ikke bagefter, kan du trykke **Gå tilbage**. Printerne printer videre imens.
 
 Backupperne ligger i `data/backups/`.
