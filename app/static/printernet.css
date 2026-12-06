@@ -1,0 +1,44 @@
+/* Printer network page (printernet.js) */
+.pn-map { display: flex; align-items: center; gap: .4rem; padding: 1.1rem 1.2rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.pn-node { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .15rem; }
+.pn-node strong { font-size: .95rem; }
+.pn-node span:last-child { color: var(--ink-3); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pn-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--bg-2); color: var(--ink-2); margin-bottom: .2rem; }
+.pn-node.me .pn-ic { background: var(--hero); color: #fff; }
+.pn-link { flex: 0 1 90px; display: flex; flex-direction: column; align-items: center; gap: .3rem; color: var(--ink-3); font-size: .75rem; font-weight: 600; }
+.pn-link i { display: block; width: 100%; height: 0; border-top: 3px solid var(--line-2); }
+.pn-link.wifi i { border-top-style: dashed; }
+.pn-map.on .pn-link i { border-color: var(--done); }
+.pn-map.on .pn-link { color: var(--done); }
+.pn-map.on .pn-node:last-child .pn-ic { background: var(--done-bg); color: var(--done); }
+.pn-checks { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.pn-checks li { display: flex; gap: .6rem; align-items: flex-start; }
+.pn-tick { width: 24px; height: 24px; border-radius: 8px; flex: none; display: grid; place-items: center; }
+.pn-tick svg { width: 15px; height: 15px; }
+.pn-checks li.ok .pn-tick { background: var(--done-bg); color: var(--done); }
+.pn-checks li.bad .pn-tick { background: var(--paused-bg); color: var(--paused); }
+.pn-checks li.bad span:last-child { font-weight: 600; }
+.pn-form { margin-top: .7rem; }
+.pn-toggle { padding: .8rem 0 0 !important; border: 0 !important; }
+.pn-warn { display: grid; gap: .5rem; }
+.pn-warn .alert { font-weight: 500; }
+.pn-on { display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap; }
+.pn-on .kv dd { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
+.pn-howto summary { cursor: pointer; list-style: none; display: block; }
+.pn-howto summary::-webkit-details-marker { display: none; }
+.pn-howto summary h2 { display: inline; }
+.pn-brands { list-style: none; padding: 0; margin: .6rem 0; display: grid; gap: .5rem; }
+.pn-brands li { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: .8rem; }
+.gs-note { display: flex; gap: .55rem; align-items: flex-start; margin: .2rem 1.2rem 1rem; color: var(--ink-2); font-size: .9rem; }
+.gs-note svg { width: 18px; height: 18px; flex: none; margin-top: .1rem; color: var(--accent); }
+.gs-note a { font-weight: 650; margin-left: .25rem; }
+@media (max-width: 600px) {
+  .pn-map { padding: .8rem .5rem; gap: .2rem; }
+  .pn-ic { width: 38px; height: 38px; }
+  .pn-node span:last-child { display: none; }
+  .pn-link span { display: none; }
+  .pn-brands li { grid-template-columns: 1fr; gap: .1rem; }
+  .pn-on .qr-box { display: none; }
+}
+.pn-head { margin: 0 !important; padding: 1.1rem 1.3rem .5rem; flex-wrap: wrap; }
+.pn-head h2 { margin: 0; }

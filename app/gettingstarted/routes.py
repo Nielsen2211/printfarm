@@ -55,12 +55,14 @@ def create_router(app, db, manager) -> APIRouter:
         steps = [s for s in STEPS if s != "filament" or settings.module_enabled("filament")]
         demo = bool(db.one("SELECT 1 AS x FROM printers WHERE kind = 'simulator' LIMIT 1"))
         ln = getattr(app.state, "localname", None)
+        pn = getattr(app.state, "printernet", None)
         return {
             "hidden": bool(prefs.get("hidden")),
             "complete": all(s in done for s in steps),
             "steps": [{"id": s, "done": s in done} for s in steps],
             "demo": demo and "printer" not in done,
             "local_url": (ln.state().get("url") if ln else None),
+            "printer_network": pn.hint() if pn else {"available": False, "on": False},
         }
 
     @r.get("")

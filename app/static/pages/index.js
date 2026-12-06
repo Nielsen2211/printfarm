@@ -6,6 +6,7 @@ import "./printers.js";
 import "./history.js";
 import "./settings.js";
 import "./access.js";
+import "../printernet.js";
 import "./api.js";
 import "./data.js";
 import "./business.js";
