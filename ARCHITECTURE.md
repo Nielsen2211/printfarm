@@ -276,6 +276,18 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 - **Remote access**: `GET /api/auth/remote` reads (never changes) `tailscale status/serve --json` and the LAN addresses; the Access page shows the address and a QR code (`static/qr.js`). We recommend Tailscale (+ `tailscale serve` for https); never port forwarding.
 - **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
 - Forgot the password: `python run.py --reset-password` turns login off and logs every device out.
+- **Public link** (`app/publiclink/`, `static/publiclink.js`, Danish in `lang/da/publiclink.js`): one click puts PrintFarm on
+  the internet without port forwarding, and only while login is on. Tailscale Funnel (recommended: fixed
+  `https://printfarm.<tailnet>.ts.net`) or Cloudflare Tunnel (`domain`: log in once, PrintFarm creates the tunnel and DNS
+  record; `token`: a dashboard tunnel; `quick`: a free `*.trycloudflare.com` link that changes on restart, event
+  `public_link_changed` + notification, and notify's `app_url` follows it). PrintFarm downloads `tailscale`/`tailscaled`
+  (pkgs.tailscale.com) or `cloudflared` (GitHub releases) for the CPU into `<data>/.publiclink/bin` (Linux only; programs
+  already on the PATH are used too) and runs them as child processes: tailscaled in userspace-networking mode with its
+  state in `<data>/.publiclink/tailscale`, so no root and it works in Docker. `.publiclink` starts with a dot, so backups
+  skip it. Child PIDs are kept in `pids.json` and stopped after a restart (`os.execv` keeps children). Turning login
+  off (or `--reset-password`) turns the link off. `AuthGuard` accepts writes from the public host name (`public_hosts`)
+  because a proxy may rewrite `Host`. Tests drive fake programs in `tests/fake_tunnel` via `PRINTFARM_PUBLICLINK_BIN`.
+  Setup-wizard step order 27 (only with login on), dashboard to-do while a login/approval is pending.
 
 ## Security: encrypted secrets, HTTPS, open API, retention
 

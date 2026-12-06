@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .adapters import ADAPTERS
 from .auth import routes as auth_routes
+from .publiclink import routes as publiclink_routes
 from .auth.tls import HttpsRedirect, Tls
 from .auth.tls import create_router as tls_routes
 from .business.routes import register as register_business
@@ -155,7 +156,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
     app.include_router(auth_routes.create_router(app, db))
     app.state.api_keys = ApiKeys(db)
-    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth, api_keys=app.state.api_keys)
+    app.add_middleware(auth_routes.AuthGuard, auth=app.state.auth, api_keys=app.state.api_keys,
+                       public_hosts=lambda: app.state.publiclink.hosts() if hasattr(app.state, "publiclink") else ())
     app.add_middleware(LanguageMiddleware)
     app.state.tls = Tls(db, data_dir)
     app.add_middleware(HttpsRedirect, tls=app.state.tls)  # outermost: plain-http browsers go to https first
@@ -389,6 +391,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(camera_routes.create_router(app, db, manager))
     app.include_router(inhouse_routes.create_router(app, db, manager, data_dir))
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
+    app.include_router(publiclink_routes.create_router(app, db, manager, data_dir))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)
     app.include_router(v1)

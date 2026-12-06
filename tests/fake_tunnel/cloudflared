@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Fake cloudflared for tests."""
+import os, sys, time
+a = sys.argv[1:]
+home = os.environ["HOME"]
+cdir = os.path.join(home, ".cloudflared")
+def forever():
+    while True:
+        time.sleep(0.5)
+if "--url" in a:
+    n = int(open(os.path.join(home, "n")).read()) + 1 if os.path.exists(os.path.join(home, "n")) else 1
+    open(os.path.join(home, "n"), "w").write(str(n))
+    print(f"INF |  Your quick Tunnel has been created! Visit it at:\nINF |  https://quick-{n}.trycloudflare.com", flush=True)
+    forever()
+elif a[-1:] == ["login"]:
+    print("Please open the following URL and log in with your Cloudflare account:\n\nhttps://dash.cloudflare.com/argotunnel?aud=&callback=x\n", flush=True)
+    while not os.path.exists(os.path.join(home, "go")):
+        time.sleep(0.2)
+    os.makedirs(cdir, exist_ok=True)
+    open(os.path.join(cdir, "cert.pem"), "w").write("cert")
+elif "create" in a:
+    tid = "6ff42ae2-765d-4adf-8112-31c55c1551ef"
+    open(os.path.join(cdir, tid + ".json"), "w").write("{}")
+    print(f"Created tunnel {a[-1]} with id {tid}")
+elif "route" in a:
+    if a[-1].endswith(".invalid"):
+        print("Failed to add route: code: 1003, reason: zone not found"); sys.exit(1)
+    open(os.path.join(home, "routed"), "w").write(a[-1])
+    print(f"Added CNAME {a[-1]}")
+elif "run" in a:
+    if "TUNNEL_TOKEN" in os.environ and os.environ["TUNNEL_TOKEN"] != "good-token":
+        print("ERR Provided Tunnel token is not valid. Unauthorized", flush=True)
+        forever()
+    print("INF Registered tunnel connection connIndex=0 location=cph01", flush=True)
+    forever()

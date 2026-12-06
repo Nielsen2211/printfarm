@@ -8,6 +8,7 @@ import { moduleOn } from "../store.js";
 import { auth, logout, passwordFields, pwa, refreshAuth } from "../auth.js";
 import { closeModal, openModal } from "../modal.js";
 import { qrSvg } from "../qr.js";
+import { mountPublicLink } from "../publiclink.js";
 
 const ago = (ts) => {
   const s = Math.max(0, Date.now() / 1000 - ts);
@@ -29,7 +30,7 @@ registerPage({
   id: "access", title: "Access", icon: "shield", nav: false, order: 91,
   match: /^access$/,
   render(main) {
-    let alive = true;
+    let alive = true, unmountLink = null;
     const draw = async () => {
       await refreshAuth().catch(() => {});
       const [sessions, remote, https, secrets] = await Promise.all([
@@ -44,11 +45,14 @@ registerPage({
         `<div class="stack access" style="max-width:860px">
           ${passwordSection()}
           ${auth.enabled ? sessionsSection(sessions) : ""}
+          <section class="card pad-lg" id="publiclink"></section>
           ${httpsSection(https, remote)}
           ${secretsSection(secrets)}
           ${awaySection(remote)}
           ${installSection(remote)}
         </div>`;
+      unmountLink?.();
+      unmountLink = mountPublicLink($("#publiclink", main));
       bind(remote, https);
     };
 
@@ -156,11 +160,11 @@ registerPage({
       const port = r?.port || location.port || 8080;
       return `<section class="card pad-lg">
         <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico">${icon("globe")}</span>
-          <div style="flex:1"><h2>${t("Use PrintFarm away from home")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("We recommend Tailscale. It is free for personal use and makes a private, encrypted connection between your phone and PrintFarm. Nothing is opened on your router, so strangers on the internet cannot even see PrintFarm.")}</p></div></div>
+          <div style="flex:1"><h2>${t("Private instead: only your own devices")}</h2>
+          <p class="muted" style="margin:.3rem 0 0">${t("With the Tailscale app on your phone, PrintFarm is not on the internet at all. Only your own devices can reach it.")}</p></div></div>
         ${!auth.enabled ? `<div class="alert warn" style="margin-top:1rem">${icon("lock")}<span>${t("Turn on login first, so a lost phone cannot control your printers.")}</span></div>` : ""}
         <div style="margin-top:1rem">${status}</div>
-        <details class="steps-box" ${ts.running ? "" : "open"}><summary>${ts.running ? t("How it is set up") : t("Set it up in 4 steps (about 5 minutes)")}</summary>
+        <details class="steps-box"><summary>${ts.running ? t("How it is set up") : t("Set it up in 4 steps (about 5 minutes)")}</summary>
         <ol class="steps">
           <li><strong>${t("Install Tailscale on the computer that runs PrintFarm.")}</strong>
             <span>${t("On a Raspberry Pi or other Linux computer, run:")}</span>
@@ -256,7 +260,7 @@ registerPage({
         }, t("Password changed"));
       };
       if ($("#offpw", main)) $("#offpw", main).onclick = () => {
-        openModal(`<h2>${t("Turn login off?")}</h2><p>${t("Then anyone on your Wi-Fi, and anyone who reaches PrintFarm through Tailscale, can control your printers.")}</p>
+        openModal(`<h2>${t("Turn login off?")}</h2><p>${t("Then anyone on your Wi-Fi, and anyone who reaches PrintFarm through Tailscale, can control your printers.")} ${t("A public link is turned off too.")}</p>
           <div class="form"><div class="field"><label for="m-cur">${t("Password")}</label><input id="m-cur" type="password" autocomplete="current-password"></div></div>
           <div class="btn-row end"><button class="btn ghost" data-close>${t("Cancel")}</button><button class="btn danger" id="m-ok">${t("Turn login off")}</button></div>`);
         $("[data-close]").onclick = closeModal;
@@ -289,6 +293,6 @@ registerPage({
     window.addEventListener("pf:installable", onInstallable);
     main.innerHTML = pageHead(t("Access and security")) + `<div class="spinner"></div>`;
     draw();
-    return () => { alive = false; window.removeEventListener("pf:installable", onInstallable); };
+    return () => { alive = false; unmountLink?.(); window.removeEventListener("pf:installable", onInstallable); };
   },
 });

@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Fake `tailscale` CLI for tests. State lives in files next to the --socket path."""
+import json, os, sys, time
+args = sys.argv[1:]
+sock = next(a.split("=", 1)[1] for a in args if a.startswith("--socket="))
+d = os.path.dirname(sock)
+args = [a for a in args if not a.startswith("--socket=")]
+f = lambda n: os.path.join(d, n)
+if not os.path.exists(f("daemon")):
+    print("failed to connect to local tailscaled"); sys.exit(1)
+logged = os.path.exists(f("loggedin"))
+if args[:1] == ["status"]:
+    print(json.dumps({"BackendState": "Running" if logged else "NeedsLogin",
+                      "AuthURL": "" if logged else "https://login.tailscale.com/a/abc123",
+                      "Self": {"DNSName": "printfarm.tail1234.ts.net." if logged else ""}}))
+elif args[:1] == ["up"]:
+    print("To authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n", flush=True)
+    while not os.path.exists(f("loggedin")):
+        time.sleep(0.2)
+    print("Success.")
+elif args[:2] == ["funnel", "status"]:
+    if os.path.exists(f("funnel")):
+        port = open(f("funnel")).read().strip()
+        h = "printfarm.tail1234.ts.net:443"
+        print(json.dumps({"TCP": {"443": {"HTTPS": True}}, "Web": {h: {"Handlers": {"/": {"Proxy": f"http://127.0.0.1:{port}"}}}},
+                          "AllowFunnel": {h: True}}))
+    else:
+        print("{}")
+elif args[:2] == ["funnel", "reset"]:
+    if os.path.exists(f("funnel")):
+        os.remove(f("funnel"))
+elif args[:1] == ["funnel"]:
+    if os.path.exists(f("need-approve")):
+        print("Funnel is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/funnel?node=n123\n", flush=True)
+        while not os.path.exists(f("approved")):
+            time.sleep(0.2)
+    open(f("funnel"), "w").write(args[-1].rsplit(":", 1)[-1])
+    print("Available on the internet:\nhttps://printfarm.tail1234.ts.net/")
+else:
+    sys.exit(2)
