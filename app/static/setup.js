@@ -110,8 +110,8 @@ registerSetupStep({
             <input id="count" type="number" min="1" max="999" value="${d.printer_count}" aria-label="${t("Number of printers")}">
             <button type="button" data-c="1" aria-label="${t("More")}">+</button></div>
             <span class="hint">${t("Just a rough number. It's used to pick the best view.")}</span></div>
-          <div class="field"><label for="fname">${d.profile === "hobby" ? t("What should your workshop be called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
-            <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${d.profile === "hobby" ? t("E.g. Rasmus' workshop") : t("E.g. Nordic Prints")}">
+          <div class="field"><label for="fname">${d.profile === "hobby" ? t("What should your workshop be called?") : d.profile === "inhouse" ? t("What is your company or print room called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
+            <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${d.profile === "hobby" ? t("E.g. Rasmus' workshop") : d.profile === "inhouse" ? t("E.g. Maintenance print room") : t("E.g. Nordic Prints")}">
             <span class="hint">${t("Shown at the top of the app.")}</span></div></div>`;
       $$("[data-p]", el).forEach((b) => b.onclick = () => {
         d.profile = b.dataset.p;
@@ -165,7 +165,7 @@ registerSetupStep({
   title: "Do you want to try with demo printers?",
   lead: "You haven't added any printers yet. With demo printers you can see how everything works. You can delete them again under Settings.",
   render(el, d) {
-    const n = d.profile === "farm" ? Math.min(Math.max(d.printer_count, 8), 24) : d.profile === "business" ? Math.min(Math.max(d.printer_count, 3), 8) : 2;
+    const n = d.profile === "farm" ? Math.min(Math.max(d.printer_count, 8), 24) : ["business", "inhouse"].includes(d.profile) ? Math.min(Math.max(d.printer_count, 3), 8) : 2;
     el.innerHTML = `<div class="choices">
       <button class="choice" id="yes"><span class="choice-icon">${icon("sparkles")}</span><strong>${t("Yes, show me {n} demo printers", { n })}</strong><p>${t("They print, finish and fail all by themselves.")}</p></button>
       <button class="choice" id="no"><span class="choice-icon">${icon("x")}</span><strong>${t("No thanks")}</strong><p>${t("I'll add my own printers later.")}</p></button></div>`;

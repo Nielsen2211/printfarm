@@ -38,6 +38,7 @@ from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
 from .maintenance import routes as maintenance_routes
+from .inhouse import routes as inhouse_routes
 from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
@@ -386,6 +387,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(maintenance_routes.create_router(app, db, manager))
     app.include_router(plateswap_routes.create_router(app, db, manager))
     app.include_router(camera_routes.create_router(app, db, manager))
+    app.include_router(inhouse_routes.create_router(app, db, manager, data_dir))
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)

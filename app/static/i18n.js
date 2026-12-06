@@ -87,6 +87,8 @@ export const PROFILES = {
     text: t("You sell prints and have a few printers running.") },
   farm: { label: t("Print farm"), icon: "grid", count: 20,
     text: t("Many printers and batch production. Full overview.") },
+  inhouse: { label: t("In-house production"), icon: "building", count: 3,
+    text: t("You print parts and tools for your own company. Colleagues send requests.") },
 };
 
 const ip = { key: "host", label: t("IP address"), required: true, placeholder: "192.168.1.50",

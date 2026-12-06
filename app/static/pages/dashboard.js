@@ -43,7 +43,7 @@ function render(main) {
       actions: `<a class="btn primary lg" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>
         <button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>`,
     });
-    $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : profile() === "business" ? 6 : 2 } })); };
+    $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : ["business", "inhouse"].includes(profile()) ? 6 : 2 } })); };
     return;
   }
   if (!$("#dash", main)) {

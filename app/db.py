@@ -427,6 +427,134 @@ MIGRATIONS: list[str] = [
         file_id INTEGER,
         calc TEXT NOT NULL DEFAULT ''          -- JSON: the calculator inputs, to open it again
     );
+    """,    # 11: in-house production (app/inhouse): departments, colleagues who request parts, requests, spare parts, usage
+    """
+    CREATE TABLE IF NOT EXISTS inhouse_departments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        cost_centre TEXT NOT NULL DEFAULT '',
+        budget_g REAL NOT NULL DEFAULT 0,       -- filament per month, 0 = no budget
+        budget_h REAL NOT NULL DEFAULT 0,       -- print hours per month, 0 = no budget
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_people (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        login TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- e-mail, initials or a user name
+        department_id INTEGER REFERENCES inhouse_departments(id) ON DELETE SET NULL,
+        role TEXT NOT NULL DEFAULT 'requester',      -- requester | approver
+        password_hash TEXT NOT NULL DEFAULT '',
+        invite_hash TEXT NOT NULL DEFAULT '',
+        invite_expires REAL,
+        ntfy_topic TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at REAL NOT NULL,
+        last_seen REAL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token_hash TEXT NOT NULL UNIQUE,
+        person_id INTEGER NOT NULL REFERENCES inhouse_people(id) ON DELETE CASCADE,
+        created_at REAL NOT NULL,
+        last_seen REAL NOT NULL,
+        expires_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_parts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',           -- where it is used, e.g. "Packing line 2"
+        file_id INTEGER,                             -- library file (no FK: the library can be pruned)
+        plate INTEGER NOT NULL DEFAULT 1,
+        material TEXT NOT NULL DEFAULT '',
+        default_qty INTEGER NOT NULL DEFAULT 1,
+        department_id INTEGER REFERENCES inhouse_departments(id) ON DELETE SET NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        times_ordered INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        number INTEGER NOT NULL,
+        token TEXT NOT NULL UNIQUE,                  -- for the QR label
+        person_id INTEGER REFERENCES inhouse_people(id) ON DELETE SET NULL,
+        requester TEXT NOT NULL DEFAULT '',          -- name kept when the person is removed
+        department_id INTEGER REFERENCES inhouse_departments(id) ON DELETE SET NULL,
+        cost_code TEXT NOT NULL DEFAULT '',
+        project TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        qty INTEGER NOT NULL DEFAULT 1,
+        done_qty INTEGER NOT NULL DEFAULT 0,
+        needed_by TEXT,
+        priority TEXT NOT NULL DEFAULT 'normal',     -- low | normal | high | urgent
+        kind TEXT NOT NULL DEFAULT 'print',          -- print | design ("we have a problem, can you make something?") | file (their own model or a link)
+        personal INTEGER NOT NULL DEFAULT 0,         -- "Non-production" (Christmas decorations ...), counted apart from work
+        link TEXT NOT NULL DEFAULT '',               -- file: MakerWorld, Printables, Thingiverse ... link
+        colour TEXT NOT NULL DEFAULT '',
+        failed_qty INTEGER NOT NULL DEFAULT 0,       -- misprints (failed, stopped, or found bad when checked)
+        status TEXT NOT NULL DEFAULT 'new',          -- new question [visit designing prototype] approved queued printing printed ready collected rejected cancelled
+        location TEXT NOT NULL DEFAULT '',           -- design: where the problem is ("Packing line 2")
+        visit_kind TEXT NOT NULL DEFAULT '',         -- design: visit (we come and measure) | dropoff (bring the part to us)
+        visit_at TEXT,                               -- design: planned date/time, "YYYY-MM-DDTHH:MM"
+        part_id INTEGER REFERENCES inhouse_parts(id) ON DELETE SET NULL,
+        file_id INTEGER,
+        plate INTEGER NOT NULL DEFAULT 1,
+        material TEXT NOT NULL DEFAULT '',
+        grams REAL NOT NULL DEFAULT 0,
+        seconds REAL NOT NULL DEFAULT 0,
+        decided_by TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL,
+        decided_at REAL,
+        ready_at REAL,
+        collected_at REAL
+    );
+    CREATE INDEX IF NOT EXISTS inhouse_requests_status ON inhouse_requests(status);
+    CREATE INDEX IF NOT EXISTS inhouse_requests_person ON inhouse_requests(person_id);
+    CREATE TABLE IF NOT EXISTS inhouse_buy_items (   -- design: things to buy (screws, magnets, bearings ...)
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER NOT NULL REFERENCES inhouse_requests(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        qty REAL NOT NULL DEFAULT 1,
+        link TEXT NOT NULL DEFAULT '',
+        done INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_attachments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER NOT NULL REFERENCES inhouse_requests(id) ON DELETE CASCADE,
+        filename TEXT NOT NULL,
+        stored TEXT NOT NULL,
+        size INTEGER NOT NULL DEFAULT 0,
+        internal INTEGER NOT NULL DEFAULT 0,        -- print room only (measurements, CAD)
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inhouse_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER NOT NULL REFERENCES inhouse_requests(id) ON DELETE CASCADE,
+        at REAL NOT NULL,
+        who TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,                          -- status | message | note (note = print room only)
+        status TEXT,
+        text TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS inhouse_events_request ON inhouse_events(request_id, at);
+    CREATE TABLE IF NOT EXISTS inhouse_usage (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER REFERENCES inhouse_requests(id) ON DELETE SET NULL,
+        department_id INTEGER REFERENCES inhouse_departments(id) ON DELETE SET NULL,
+        cost_code TEXT NOT NULL DEFAULT '',
+        project TEXT NOT NULL DEFAULT '',
+        at REAL NOT NULL,
+        grams REAL NOT NULL DEFAULT 0,
+        seconds REAL NOT NULL DEFAULT 0,
+        parts INTEGER NOT NULL DEFAULT 0,
+        personal INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT NOT NULL DEFAULT 'success'      -- success | failed | cancelled | manual | misprint (found bad when checked)
+    );
+    CREATE INDEX IF NOT EXISTS inhouse_usage_at ON inhouse_usage(at);
     """,
 ]
 

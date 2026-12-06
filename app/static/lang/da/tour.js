@@ -41,4 +41,6 @@ addTranslations("da", {
   "Happy printing! Start by putting a few jobs in the queue.": "God fornøjelse! Start med at sætte et par opgaver i køen.",
   "Happy printing! Open a printer to start your first print.": "God fornøjelse! Åbn en printer for at starte dit første print.",
   "Happy printing! Start by adding your first printer under <b>Printers</b>.": "God fornøjelse! Start med at tilføje din første printer under <b>Printere</b>.",
+  "Want a quick tour? In about a minute you'll see how colleagues send requests, how you approve and print them, and how usage is counted per department.":
+    "Vil du have en hurtig rundvisning? På et minut ser du, hvordan kolleger sender bestillinger, hvordan du godkender og printer dem, og hvordan forbruget tælles pr. afdeling.",
 });

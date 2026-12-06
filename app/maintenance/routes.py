@@ -13,7 +13,7 @@ from . import presets
 from .service import MaintenanceService
 
 register_module(Module("maintenance", "Maintenance", "Reminders to clean, oil and check your printers after a number of print hours, prints or days.",
-                       ("hobby", "business", "farm"), ready=True, order=25, icon="wrench"))
+                       ("hobby", "business", "farm", "inhouse"), ready=True, order=25, icon="wrench"))
 
 
 class TaskIn(BaseModel):
