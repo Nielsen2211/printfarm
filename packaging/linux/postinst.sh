@@ -56,6 +56,14 @@ if command -v sudo >/dev/null 2>&1 && [ -x /usr/lib/printfarm/printfarm-printern
   rm -f "$T"
 fi
 
+# System updates (Backup & update): the service user may run exactly the update helper, nothing else
+if command -v sudo >/dev/null 2>&1 && [ -x /usr/lib/printfarm/printfarm-osupdate ]; then
+  T="$(mktemp)"
+  echo "printfarm ALL=(root) NOPASSWD: /usr/lib/printfarm/printfarm-osupdate" > "$T"
+  if visudo -cf "$T" >/dev/null 2>&1; then install -o root -g root -m 0440 "$T" /etc/sudoers.d/printfarm-osupdate; fi
+  rm -f "$T"
+fi
+
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
   systemctl enable printfarm >/dev/null 2>&1 || true

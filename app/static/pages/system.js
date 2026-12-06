@@ -6,6 +6,7 @@ import { onMessage } from "../store.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead, toast } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
 import { LOCALE, t } from "../i18n.js";
+import { mountOsCard } from "../osupdate.js";
 
 const KIND = {
   manual: t("Taken by you"),
@@ -45,7 +46,7 @@ function contents(b) {
   return parts.join(" · ") + (b.includes_files ? "" : ` · ${t("without print files")}`);
 }
 
-let info = null, backups = [], checkError = "", checking = false, root = null;
+let info = null, backups = [], checkError = "", checking = false, root = null, osEl = null;
 
 registerPage({
   id: "system", title: "Backup & update", icon: "shield", order: 95,
@@ -54,13 +55,15 @@ registerPage({
     root = main;
     main.innerHTML = pageHead(t("Backup & update"), t("Your printers, history and files are kept safe, and PrintFarm stays up to date."))
       + `<div id="sysbody"><div class="empty"><span class="spinner"></span></div></div>`;
+    osEl = document.createElement("div");
+    const offOs = mountOsCard(osEl);
     load(true);
     const off = onMessage("system.update", (m) => {
       if (m.status) showProgress(m.status);
       if (m.restarting) waitForRestart(m.reason);
       if (m.backups || m.check) load();
     });
-    return () => { off(); root = null; };
+    return () => { off(); offOs(); root = null; osEl = null; };
   },
 });
 
@@ -69,7 +72,7 @@ async function load(first = false) {
   if (!i || !b || !root) return;
   info = i; backups = b;
   draw();
-  if (first && info.install === "git" && !info.update && !checking) check(false);
+  if (first && info.install !== "manual" && !info.update && !checking) check(false);
   if (first && info.update_status?.state === "updating") showProgress(info.update_status);
 }
 
@@ -91,7 +94,8 @@ function draw() {
   const body = $("#sysbody", root);
   if (!body) return;
   body.innerHTML = `<div class="stack sys">${info.restored ? `<div class="alert ok">${icon("check")}<span>${t("The backup from {date} is restored. Welcome back!", { date: esc(fmtDate(info.restored.created_at || info.restored.restored_at)) })}</span></div>` : ""}
-    ${versionCard()}${backupCard()}${backupList()}${moveCard()}</div>`;
+    ${versionCard()}<div id="os-slot"></div>${backupCard()}${backupList()}${moveCard()}</div>`;
+  if (osEl) $("#os-slot", body).replaceWith(osEl);
   bind(body);
 }
 
@@ -101,15 +105,15 @@ function versionCard() {
     <p class="muted">${info.commit ? `${t("Build")} <code>${esc(info.commit)}</code>` : ""}${info.committed_at ? ` · ${esc(fmtDate(info.committed_at))}` : ""}</p></div></div>`;
   let body = "";
   if (info.install === "docker") {
-    body = `<div class="alert info">${icon("info")}<span>${t("PrintFarm runs in Docker. Update it from the server with one command:")}
+    body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("PrintFarm runs in Docker. Update it from the server with one command:")}
       <pre class="sys-cmd">cd printfarm && ./update.sh</pre>${t("It takes a backup, downloads the new version and restarts the container. Your data stays in the data folder.")}</span></div>`;
   } else if (["package", "windows", "macos"].includes(info.install)) {
     const how = info.install === "windows" ? t("Download the newest <b>PrintFarm-Setup.exe</b> and run it.")
       : info.install === "macos" ? t("Download the newest <b>PrintFarm .pkg</b> for your Mac and open it.")
       : t("Download the newest <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) or <b>.rpm</b> (Fedora) and open it, or run:")
         + `<pre class="sys-cmd">sudo apt install ./printfarm_*.deb     # ${t("or")}: sudo dnf install ./printfarm-*.rpm</pre>`;
-    body = `<div class="alert info">${icon("info")}<span>${t("To update, install the new version over this one. Your printers, files and settings stay.")}<br>${how}</span></div>
-      <div class="btn-row"><a class="btn" href="${esc(info.releases_url)}" target="_blank" rel="noopener">${icon("download")}${t("Get the newest version")}</a></div>`;
+    body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("To update, install the new version over this one. Your printers, files and settings stay.")}<br>${how}</span></div>
+      <div class="btn-row"><a class="btn ${u?.available ? "primary" : ""}" href="${esc(u?.url || info.releases_url)}" target="_blank" rel="noopener">${icon("download")}${t("Get the newest version")}</a></div>`;
   } else if (info.install !== "git") {
     body = `<div class="alert info">${icon("info")}<span>${t("Install PrintFarm with <b>install.sh</b> (or git clone) to get updates with one click. See the guide in README.")}</span></div>`;
   } else if (st.state === "failed") {
@@ -144,9 +148,17 @@ function versionCard() {
   }
   const rollback = info.can_rollback && info.previous_version ? `<div class="sys-rollback"><span class="muted">${t("Updated {when}. Something not working?", { when: fmtAgo(info.updated_at) })}</span>
     <button class="btn ghost sm" data-rollback>${icon("back")}${t("Go back to {v}", { v: esc(info.previous_version) })}</button></div>` : "";
-  const auto = info.install === "git" ? `<label class="sys-inline"><span class="switch"><input type="checkbox" data-pref="check_updates" ${info.settings.check_updates ? "checked" : ""}><span></span></span>
+  const auto = info.install !== "manual" ? `<label class="sys-inline"><span class="switch"><input type="checkbox" data-pref="check_updates" ${info.settings.check_updates ? "checked" : ""}><span></span></span>
     ${t("Look for new versions by itself")}</label>` : "";
   return `<section class="card pad-lg"><div class="section-head" style="margin:0 0 1rem"><h2>${t("Version")}</h2><span class="spacer"></span>${auto}</div>${ver}${body}${rollback}</section>`;
+}
+
+function newRelease(u) {
+  if (!u?.available) return "";
+  const notes = (u.changes || []).slice(0, 8);
+  return `<div class="sys-new" style="margin-bottom:1rem"><div class="row"><span class="badge st-printing">${icon("sparkles")}${t("New version")}</span>
+    <strong>PrintFarm ${esc(u.new_version)}</strong></div>
+    ${notes.length ? `<ul class="sys-changes" style="margin-top:.6rem">${notes.map((c) => `<li>${esc(c.title)}</li>`).join("")}</ul>` : ""}</div>`;
 }
 
 function backupCard() {

@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Fake system update helper for tests. Machine state in the JSON file $OSUPDATE_FAKE; calls are logged there too."""
+import json, os, sys
+path = os.environ["OSUPDATE_FAKE"]
+st = json.load(open(path)) if os.path.exists(path) else {}
+st.setdefault("calls", []); st.setdefault("running", False); st.setdefault("polls", 0); st.setdefault("reboot", False)
+st.setdefault("packages", [{"name": "openssl", "from": "3.0.15-1", "to": "3.0.16-1", "new": False, "security": True},
+                           {"name": "raspi-firmware", "from": "1:1.2024", "to": "1:1.2025", "new": False, "security": False},
+                           {"name": "nano", "from": "7.2-1", "to": "7.2-2", "new": False, "security": False}])
+st.setdefault("eeprom", {"available": True, "current": {"text": "Thu 18 Apr 2024", "at": 1713445659},
+                         "latest": {"text": "Tue 25 Jun 2024", "at": 1719320000}})
+cmd = sys.argv[1]
+body = json.loads(sys.stdin.read() or "{}")
+st["calls"].append([cmd, body])
+out, code = None, 0
+if cmd == "status":
+    out = {"version": 1, "manager": st.get("manager", "apt"), "eeprom": True, "model": "Raspberry Pi 5 Model B Rev 1.0",
+           "os": "Debian GNU/Linux 13 (trixie)", "running": st["running"], "reboot_required": st["reboot"], "systemd": True}
+elif cmd == "check":
+    if st.get("offline"):
+        out, code = {"error": "refresh_failed", "detail": "Temporary failure resolving 'deb.debian.org'"}, 1
+    else:
+        out = {"manager": "apt", "packages": st["packages"], "removed": [], "eeprom": st["eeprom"],
+               "reboot_required": st["reboot"], "checked_at": 1765000000}
+elif cmd == "install":
+    if st["running"]:
+        out, code = {"error": "busy"}, 1
+    else:
+        st.update(running=True, polls=0, eeprom_asked=body.get("eeprom"))
+        out = {"started": True}
+elif cmd == "progress":
+    st["polls"] += 1
+    if st["running"] and st["polls"] >= 2:
+        st.update(running=False, reboot=True, packages=[], eeprom={**st["eeprom"], "available": False})
+        out = {"running": False, "ok": not st.get("fail_install"), "step": "done", "log": ["Setting up openssl", "Done."],
+               "changed_count": 3, "eeprom": True, "reboot_required": True,
+               **({"error": "install_failed"} if st.get("fail_install") else {})}
+    else:
+        out = {"running": st["running"], "ok": None, "step": "install", "log": ["Unpacking openssl"]}
+elif cmd == "reboot":
+    st["rebooted"] = True
+    out = {"rebooting": True}
+else:
+    out, code = {"error": "unknown_command"}, 1
+json.dump(st, open(path, "w"))
+print(json.dumps(out))
+sys.exit(code)

@@ -210,6 +210,24 @@ Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & 
   `login_needed`); it goes into git's credential store for the service user. Packaged installs (`PRINTFARM_INSTALL`
   `package`, `windows`, `macos`) update by installing the newer package; the page links to the latest release.
 
+## Update icon and system updates (`static/updates.js`, `app/osupdate/`)
+
+- **Update icon** (`static/updates.js`, `updates.css`, Danish in `lang/da/updates.js`): a small round button at the top of
+  the menu, shown only when something can be updated, with a red count; it opens one "Updates" dialog. Features add what
+  they can update with `registerUpdateSource({id, order, module, title, icon, messages, load})`; `load()` returns
+  `{count, running, items: [{title, detail, list, note, href, hrefLabel, action: {label, primary, disabled, run}}]}`.
+  `messages` are WebSocket types that make the icon look again. Built in: `app` (order 10, PrintFarm itself from
+  `/api/system/notice`), `system` (order 20, `static/osupdate.js`); printer firmware registers order 30.
+- **PrintFarm itself**: git installs compare with `origin/main` (every merged PR is a new version). Installer and Docker
+  installs ask GitHub for the latest release (`Updater.check_release()`), so they only see versions that have a `v*` tag.
+- **System updates** (`app/osupdate/`, `/api/osupdate`): the root helper `packaging/osupdate/printfarm-osupdate` (sudo -n,
+  same pattern as the printer network; install.sh -> `/usr/local/sbin`, packages -> `/usr/lib/printfarm`) lists updates
+  (`apt-get -s full-upgrade` or `dnf check-update`, plus `rpi-eeprom-update` on a Pi 4/5) and installs them as its own
+  systemd unit `printfarm-osupdate` (a PrintFarm restart never interrupts dpkg), then says whether a restart is needed.
+  Checked once a day (setting `osupdate.auto_check`); the last result is in `<data>/.osupdate.json`. Install and restart
+  are refused while a printer is printing, paused or preparing. Not offered on Windows, macOS or in Docker. Card on
+  Backup & update (`mountOsCard`). Tests drive `tests/fake_osupdate` via `PRINTFARM_OSUPDATE_HELPER`.
+
 ## Installers and first start (`packaging/`, `get.sh`, `install.sh`)
 
 Every way of installing ends the same: PrintFarm runs in the background, starts with the computer, listens on port 80

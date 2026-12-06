@@ -207,6 +207,22 @@ if [ -f "$HELPER_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { 
   fi
 fi
 
+# System updates (Settings → Backup & update): a small root helper that looks for and installs updates for this
+# computer (apt or dnf, plus the Raspberry Pi bootloader). Same idea as above: root-owned, sudo allows only that program.
+OSUP_SRC="$DIR/packaging/osupdate/printfarm-osupdate"
+if [ -f "$OSUP_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { command -v apt-get >/dev/null || command -v dnf >/dev/null; }; then
+  $SUDO install -o root -g root -m 0755 "$OSUP_SRC" /usr/local/sbin/printfarm-osupdate
+  if [ "$RUN_USER" != root ] && command -v sudo >/dev/null; then
+    TMP_SUDO="$(mktemp)"
+    echo "$RUN_USER ALL=(root) NOPASSWD: /usr/local/sbin/printfarm-osupdate" > "$TMP_SUDO"
+    if $SUDO visudo -cf "$TMP_SUDO" >/dev/null 2>&1; then
+      $SUDO install -o root -g root -m 0440 "$TMP_SUDO" /etc/sudoers.d/printfarm-osupdate
+      ok "System updates ready (Settings → Backup & update)"
+    fi
+    rm -f "$TMP_SUDO"
+  fi
+fi
+
 # Setup menu (printfarm-setup, also for SSH) and the Wi-Fi helper behind it and behind Settings → Wi-Fi
 if [ -f "$DIR/packaging/setup/printfarm-setup" ] && [ "$(uname -s)" = Linux ]; then
   $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/printfarm-setup" /usr/local/bin/printfarm-setup
