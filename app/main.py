@@ -42,6 +42,7 @@ from .maintenance import routes as maintenance_routes
 from .inhouse import routes as inhouse_routes
 from .localname import routes as localname_routes
 from .gettingstarted import routes as gettingstarted_routes
+from .osupdate import routes as osupdate_routes
 from .printernet import routes as printernet_routes
 from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
@@ -400,6 +401,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(publiclink_routes.create_router(app, db, manager, data_dir))
     app.include_router(localname_routes.create_router(app, db))
     app.include_router(printernet_routes.create_router(app, db, manager))
+    app.include_router(osupdate_routes.create_router(app, db, manager, data_dir))
     app.include_router(gettingstarted_routes.create_router(app, db, manager))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)

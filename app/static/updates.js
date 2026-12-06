@@ -1,0 +1,166 @@
+// The update icon: a small button in the menu that only shows when something can be updated (PrintFarm itself, the
+// computer's system, printer firmware, ...). Clicking it opens one dialog with everything and a button for each.
+//
+// A feature adds what it can update with registerUpdateSource():
+//
+//   import { registerUpdateSource } from "./updates.js";
+//   registerUpdateSource({
+//     id: "firmware", order: 30, module: "firmware",   // module: only while that module is on (optional)
+//     title: () => t("Printer firmware"), icon: "printer",
+//     messages: ["firmware.update"],                   // WebSocket message types that make the icon look again
+//     load: async () => ({
+//       count: 2,                                      // things that can be updated (0 = nothing, icon stays away)
+//       running: false,                                // an update is running now (icon spins)
+//       items: [{ title: "Bambu i stuen: 01.08 → 01.09", detail: "…", list: ["…"], note: "…",
+//                 href: "#/firmware", hrefLabel: t("Open"),
+//                 action: { label: t("Update"), primary: true, disabled: false, run: async () => {} } }],
+//     }),
+//   });
+//
+// A source that throws, or returns count 0 and running false, is left out. Built in: "app" (order 10, PrintFarm
+// itself, below) and "system" (order 20, the computer's system updates, osupdate.js).
+import "./lang/da/updates.js";
+import { $, $$, api, esc, icon, toast } from "./ui.js";
+import { openModal, closeModal } from "./modal.js";
+import { moduleOn, onMessage } from "./store.js";
+import { t } from "./i18n.js";
+
+const sources = [];
+const results = new Map();   // id -> {count, running, items}
+let started = false, dialogOpen = false;
+const timers = new Map();
+
+export function registerUpdateSource(src) {
+  if (sources.some((s) => s.id === src.id)) return;
+  sources.push({ order: 50, messages: [], ...src });
+  sources.sort((a, b) => a.order - b.order);
+  if (started) listen(src) || refresh(src);
+}
+
+const active = (s) => !s.module || moduleOn(s.module);
+
+async function refresh(src) {
+  if (!active(src)) { results.delete(src.id); draw(); return; }
+  try {
+    const r = await src.load();
+    if (r && (r.count > 0 || r.running)) results.set(src.id, r); else results.delete(src.id);
+  } catch { results.delete(src.id); }
+  draw();
+}
+
+const refreshAll = () => Promise.all(sources.map(refresh));
+
+function later(src) {
+  clearTimeout(timers.get(src.id));
+  timers.set(src.id, setTimeout(() => refresh(src), 400));
+}
+
+function listen(src) {
+  for (const type of src.messages || []) onMessage(type, () => later(src));
+}
+
+/** Called once after login: puts the button in the menu and starts looking. */
+export function initUpdates() {
+  if (started) return;
+  started = true;
+  const btn = document.createElement("button");
+  btn.id = "upd-btn";
+  btn.type = "button";
+  btn.className = "upd-btn";
+  btn.hidden = true;
+  btn.onclick = openUpdates;
+  $(".sidebar").append(btn);
+  sources.forEach(listen);
+  refreshAll();
+  setInterval(refreshAll, 15 * 60 * 1000);
+}
+
+export const updateCount = () => [...results.values()].reduce((n, r) => n + (r.count || 0), 0);
+
+function draw() {
+  const btn = $("#upd-btn");
+  if (!btn) return;
+  const n = updateCount(), running = [...results.values()].some((r) => r.running);
+  btn.hidden = !n && !running;
+  btn.classList.toggle("running", running);
+  const label = running ? t("An update is running") : n === 1 ? t("1 update ready") : t("{n} updates ready", { n });
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.innerHTML = `${icon("update")}<span class="upd-label">${running ? t("Updating…") : t("Update")}</span>${n ? `<span class="upd-dot">${n > 99 ? "99+" : n}</span>` : ""}`;
+  if (dialogOpen) renderDialog();
+}
+
+// ---------------------------------------------------------------- the dialog
+export function openUpdates() {
+  dialogOpen = true;
+  openModal(`<div id="upd-dialog"></div>`, { wide: true, close: () => { dialogOpen = false; } });
+  renderDialog();
+  refreshAll();
+}
+
+function renderDialog() {
+  const box = $("#upd-dialog");
+  if (!box) { dialogOpen = false; return; }
+  const shown = sources.filter((s) => results.has(s.id));
+  const actions = [];
+  const body = shown.map((s) => {
+    const r = results.get(s.id);
+    return `<section class="upd-src"><h3>${icon(s.icon || "update")}${esc(typeof s.title === "function" ? s.title() : s.title || s.id)}${
+      r.running ? `<span class="spinner sm"></span>` : r.count ? `<span class="upd-count">${r.count}</span>` : ""}</h3>
+      ${(r.items || []).map((it) => {
+        const i = actions.push(it.action) - 1;
+        return `<div class="upd-item"><div class="upd-text"><strong>${esc(it.title)}</strong>
+          ${it.detail ? `<p>${esc(it.detail)}</p>` : ""}
+          ${it.list?.length ? `<ul>${it.list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          ${it.note ? `<p class="upd-note">${icon("info")}<span>${esc(it.note)}</span></p>` : ""}</div>
+          <div class="btn-row">${it.href ? `<a class="btn sm ${it.action ? "ghost" : ""}" href="${esc(it.href)}" ${/^https?:/.test(it.href) ? 'target="_blank" rel="noopener"' : "data-close"}>${esc(it.hrefLabel || t("Open"))}</a>` : ""}
+          ${it.action ? `<button class="btn sm ${it.action.primary ? "primary" : ""}" data-act="${i}" ${it.action.disabled ? "disabled" : ""}>${esc(it.action.label)}</button>` : ""}</div></div>`;
+      }).join("")}</section>`;
+  }).join("");
+  box.innerHTML = `<div class="upd-head"><span class="upd-logo">${icon("update", "lg")}</span><div><h2>${t("Updates")}</h2>
+      <p>${shown.length ? t("Newer versions are ready. Nothing is installed until you press the button.") : t("Everything is up to date.")}</p></div>
+      <button class="btn ghost icon-only" data-x aria-label="${t("Close")}">${icon("x")}</button></div>${body}`;
+  $("[data-x]", box).onclick = closeModal;
+  $$("[data-close]", box).forEach((a) => a.addEventListener("click", () => closeModal()));
+  $$("[data-act]", box).forEach((b) => b.onclick = async () => {
+    const a = actions[+b.dataset.act];
+    if (!a?.run) return;
+    b.disabled = true;
+    try { await a.run(); } catch (e) { toast(e.message, "err"); }
+    b.disabled = false;
+    refreshAll();
+  });
+}
+
+// ---------------------------------------------------------------- built in: PrintFarm itself
+registerUpdateSource({
+  id: "app", order: 10, icon: "sparkles", title: () => t("PrintFarm"),
+  messages: ["system.update"],
+  async load() {
+    const n = await api("/api/system/notice");
+    const u = n.update;
+    if (!u || !u.available) return { count: 0 };
+    const title = u.new_version && u.new_version !== n.version ? t("PrintFarm {v} is ready", { v: u.new_version })
+      : u.behind === 1 ? t("1 improvement to PrintFarm is ready") : t("{n} improvements to PrintFarm are ready", { n: u.behind });
+    const list = (u.changes || []).slice(0, 6).map((c) => c.title);
+    const more = (u.changes || []).length - list.length;
+    if (more > 0) list.push(t("…and {n} more.", { n: more }));
+    const item = { title, list, detail: n.version ? t("You have {v}.", { v: n.version }) : "" };
+    if (u.blocked) Object.assign(item, { note: u.blocked, href: "#/system", hrefLabel: t("Open Backup & update") });
+    else if (n.install === "git") Object.assign(item, {
+      note: t("PrintFarm takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version."),
+      href: "#/system", hrefLabel: t("Read more"),
+      action: { label: t("Update now"), primary: true, run: async () => {
+        await api("/api/system/update", { method: "POST" });
+        closeModal();
+        location.hash = "#/system";
+      } },
+    });
+    else if (n.install === "docker") Object.assign(item, {
+      note: t("PrintFarm runs in Docker. Update it from the server with one command:") + " ./update.sh", href: "#/system", hrefLabel: t("Show me how") });
+    else Object.assign(item, {
+      note: t("To update, install the new version over this one. Your printers, files and settings stay."),
+      href: u.url || n.releases_url, hrefLabel: t("Download") });
+    return { count: 1, items: [item] };
+  },
+});

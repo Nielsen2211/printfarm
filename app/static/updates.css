@@ -1,0 +1,56 @@
+/* ---- update icon in the menu + updates dialog (updates.js) and system updates card (osupdate.js) ---- */
+.upd-btn { position: absolute; top: 1.3rem; right: .8rem; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); color: var(--accent);
+  cursor: pointer; box-shadow: 0 4px 12px -6px var(--accent); animation: upd-in .35s var(--ease); }
+.upd-btn[hidden] { display: none; }
+.upd-btn:hover { background: var(--accent); color: var(--accent-ink); }
+.upd-btn .i { width: 19px; height: 19px; stroke-width: 2.2; }
+.upd-btn.running .i { animation: upd-pulse 1.4s ease-in-out infinite; }
+.upd-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.upd-dot { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--failed); color: #fff;
+  font-size: .68rem; font-weight: 750; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; border: 2px solid var(--panel); box-sizing: content-box; }
+.sidebar .brand { padding-right: 2.8rem; min-width: 0; }
+.sidebar .brand #brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes upd-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes upd-pulse { 50% { transform: translateY(-2px); opacity: .6; } }
+@media (max-width: 760px) {
+  .upd-btn { position: sticky; right: 0; top: auto; margin: 0 .2rem 0 auto; flex: none; }
+  .sidebar .brand { padding-right: .4rem; }
+  .upd-btn { width: auto; height: 32px; display: inline-flex; align-items: center; gap: .3rem; padding: 0 .4rem 0 .45rem; }
+  .upd-dot { position: static; border: 0; }
+}
+
+#upd-dialog .upd-head { display: flex; gap: .9rem; align-items: flex-start; margin-bottom: .6rem; }
+#upd-dialog .upd-head > div { flex: 1; }
+#upd-dialog .upd-head h2 { margin: .1rem 0 .2rem; }
+#upd-dialog .upd-head p { margin: 0; }
+.upd-logo { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--hero); color: #fff; flex: none; }
+.upd-src { border: 1px solid var(--line); border-radius: var(--r); margin-top: .9rem; overflow: hidden; }
+.upd-src h3 { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; margin: 0; background: var(--bg-2); font-size: .95rem; }
+.upd-src h3 .i { color: var(--accent); }
+.upd-count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .75rem; display: grid; place-items: center; }
+.upd-src h3 .spinner { margin-left: auto; }
+.upd-item { display: flex; gap: 1rem; align-items: flex-start; padding: .9rem 1rem; border-top: 1px solid var(--line); }
+.upd-src h3 + .upd-item { border-top: 0; }
+.upd-text { flex: 1; min-width: 0; }
+.upd-text p { margin: .2rem 0 0; color: var(--ink-2); }
+.upd-text ul { margin: .4rem 0 0; padding-left: 1.1rem; color: var(--ink-2); display: grid; gap: .15rem; }
+.upd-item .upd-note { display: flex; gap: .4rem; font-size: .85rem; color: var(--ink-3); margin-top: .5rem; }
+.upd-item .upd-note .i { margin-top: .15em; flex: none; }
+.upd-item .btn-row { flex: none; }
+@media (max-width: 560px) { .upd-item { flex-direction: column; } .upd-item .btn-row { width: 100%; justify-content: flex-end; } }
+
+/* system updates card on Backup & update */
+.os-head { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
+.os-head h2 { margin: 0; }
+.os-head p { margin: .15rem 0 0; }
+.os-logo { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--bg-2); color: var(--accent); flex: none; }
+.os-summary { border: 1px solid var(--line); border-radius: var(--r); padding: 1rem 1.1rem; background: var(--bg-2); display: grid; gap: .5rem; }
+.os-summary .row { gap: .6rem; flex-wrap: wrap; }
+.os-pkgs { margin: 0; }
+.os-pkgs summary { cursor: pointer; color: var(--ink-2); font-size: .9rem; }
+.os-pkgs ul { margin: .5rem 0 0; padding: 0; list-style: none; columns: 2 220px; column-gap: 1.5rem; font-size: .85rem; }
+.os-pkgs li { break-inside: avoid; padding: .1rem 0; color: var(--ink-2); }
+.os-pkgs li code { color: var(--ink); }
+.os-pkgs li .sec { color: var(--failed); font-weight: 700; }
+.os-log { max-height: 220px; overflow: auto; background: #12141c; color: #d7dae4; border-radius: var(--r-sm); padding: .7rem .85rem; font-size: .78rem; line-height: 1.45; margin: .8rem 0 0; white-space: pre-wrap; word-break: break-word; }

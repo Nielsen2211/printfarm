@@ -25,6 +25,7 @@ stage() {   # $1 = root folder to fill
   install -m 644 "$HERE/printfarm.service" "$R/usr/lib/systemd/system/printfarm.service"
   install -m 755 "$HERE/printfarm.sh" "$R/usr/bin/printfarm"
   install -D -m 755 "$ROOT/packaging/printernet/printfarm-printernet" "$R/usr/lib/printfarm/printfarm-printernet"
+  install -D -m 755 "$ROOT/packaging/osupdate/printfarm-osupdate" "$R/usr/lib/printfarm/printfarm-osupdate"
   install -m 644 README.md "$R/usr/share/doc/printfarm/README.md"
 }
 

@@ -6,6 +6,7 @@ import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
 import { maybeStartTour, startTour } from "./tour.js";
+import { initUpdates } from "./updates.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -28,6 +29,7 @@ api("/api/info").then((i) => { $("#version").textContent = `v${i.version}`; }).c
 
 authGate()
   .then(loadAll)
+  .then(() => { if (!location.hash.startsWith("#/setup")) initUpdates(); })
   .catch(() => {})
   .finally(() => {
     // A browser that never picked a language follows the app-wide setting.

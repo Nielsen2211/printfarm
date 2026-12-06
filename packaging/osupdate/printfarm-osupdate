@@ -1,0 +1,377 @@
+#!/usr/bin/python3 -I
+"""PrintFarm system update helper: runs as root (sudo), so PrintFarm itself never needs root.
+
+Finds and installs updates for the computer PrintFarm runs on (Raspberry Pi OS, Debian, Ubuntu with apt; Fedora with
+dnf), plus the Raspberry Pi bootloader firmware (rpi-eeprom-update on a Pi 4/5). The install runs as its own systemd
+unit, so restarting PrintFarm never interrupts a half-installed package.
+
+  printfarm-osupdate status            what this computer has (JSON)
+  printfarm-osupdate check             refresh the package lists, then list what can be updated (JSON)
+  printfarm-osupdate install < json    {"eeprom": bool}: start installing in the background (JSON {"started": true})
+  printfarm-osupdate progress          how the install is going (JSON)
+  printfarm-osupdate reboot            restart the computer
+
+Installed by install.sh as /usr/local/sbin/printfarm-osupdate (root-owned) with a sudoers rule for the PrintFarm user
+that allows exactly this program. It takes no package names or options from its caller: only the switch above.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+VERSION = 1
+STATE_DIR = os.environ.get("OSUPDATE_STATE_DIR", "/var/lib/printfarm-osupdate")
+STATE = os.path.join(STATE_DIR, "state.json")
+LOG = os.path.join(STATE_DIR, "install.log")
+UNIT = "printfarm-osupdate"
+ENV = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C", "APT_LISTCHANGES_FRONTEND": "none",
+       "NEEDRESTART_MODE": "l"}
+APT_OPTS = ["-o", "DPkg::Lock::Timeout=600", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
+# Packages after which a restart is needed for the update to take effect
+REBOOT_RE = re.compile(r"^(linux-image|linux-firmware|raspberrypi-kernel|raspberrypi-bootloader|raspi-firmware|"
+                       r"rpi-eeprom|firmware-|libc6$|libc-bin$|systemd$|kernel|glibc$|dbus$)")
+
+
+class Fail(Exception):
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+
+# ---------------------------------------------------------------------------------------------- pure parts (tested)
+APT_INST = re.compile(r"^Inst (\S+) (?:\[([^\]]+)\] )?\((\S+) ([^\[)]*?)(?: \[[^\]]+\])?\)")
+
+
+def parse_apt_simulation(text: str) -> dict:
+    """'apt-get -s full-upgrade' output -> packages that would change."""
+    packages, removed = [], []
+    for line in text.splitlines():
+        m = APT_INST.match(line)
+        if m:
+            name, old, new, origin = m.groups()
+            packages.append({"name": name, "from": old or "", "to": new, "new": not old,
+                             "security": "security" in (origin or "").lower()})
+        elif line.startswith("Remv "):
+            removed.append(line.split()[1])
+    return {"packages": packages, "removed": removed}
+
+
+def parse_dnf_check(text: str) -> list[dict]:
+    """'dnf -q check-update' output: 'name.arch  version  repo' lines (exit code 100 when there are updates)."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip() or line.startswith((" ", "Obsoleting", "Last metadata", "Security:")):
+            if line.startswith("Obsoleting"):
+                break
+            continue
+        parts = line.split()
+        if len(parts) == 3 and "." in parts[0]:
+            out.append({"name": parts[0].rsplit(".", 1)[0], "from": "", "to": parts[1], "new": False,
+                        "security": False})
+    return out
+
+
+def parse_eeprom(text: str) -> dict | None:
+    """'rpi-eeprom-update' output -> {"available", "current", "latest"} or None when it says nothing useful."""
+    m = re.search(r"BOOTLOADER:\s*(.+)", text)
+    if not m:
+        return None
+    status = m.group(1).strip().lower()
+
+    def stamp(label):
+        mm = re.search(label + r":\s*(.*?)\s*\((\d+)\)", text)
+        return {"text": mm.group(1).strip(), "at": int(mm.group(2))} if mm else None
+    return {"available": "update available" in status or "update required" in status,
+            "current": stamp("CURRENT"), "latest": stamp("LATEST")}
+
+
+def needs_reboot(names: list[str]) -> bool:
+    return any(REBOOT_RE.match(n) for n in names)
+
+
+# ---------------------------------------------------------------------------------------------- the machine
+def run(cmd: list[str], timeout: float = 120, **kw) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV, **kw)
+    except FileNotFoundError:
+        raise Fail("missing", cmd[0])
+    except subprocess.TimeoutExpired:
+        raise Fail("timeout", " ".join(cmd[:2]))
+
+
+def manager() -> str | None:
+    if shutil.which("apt-get") and shutil.which("dpkg"):
+        return "apt"
+    if shutil.which("dnf"):
+        return "dnf"
+    return None
+
+
+def model() -> str:
+    try:
+        with open("/proc/device-tree/model", "rb") as f:
+            return f.read().rstrip(b"\0").decode(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def os_name() -> str:
+    try:
+        with open("/etc/os-release") as f:
+            return next((ln.split("=", 1)[1].strip().strip('"') for ln in f if ln.startswith("PRETTY_NAME=")), "")
+    except OSError:
+        return ""
+
+
+def reboot_flag() -> bool:
+    if os.path.exists("/run/reboot-required") or os.path.exists("/var/run/reboot-required"):
+        return True
+    st = load_state()
+    return bool(st.get("reboot_required")) and st.get("boot_id") == boot_id()
+
+
+def boot_id() -> str:
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(**values) -> dict:
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    st = {**load_state(), **values}
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+    return st
+
+
+def running() -> bool:
+    st = load_state()
+    if not st.get("running"):
+        return False
+    pid = st.get("pid")
+    if pid:
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except (OSError, ValueError):
+            pass
+    # the install died without saying so (power cut, killed): not running any more
+    save_state(running=False, ok=False, error=st.get("error") or "interrupted", finished_at=time.time())
+    return False
+
+
+def status() -> dict:
+    return {"version": VERSION, "manager": manager(), "eeprom": bool(shutil.which("rpi-eeprom-update")),
+            "model": model(), "os": os_name(), "running": running(), "reboot_required": reboot_flag(),
+            "systemd": os.path.isdir("/run/systemd/system")}
+
+
+def check() -> dict:
+    mgr = manager()
+    if not mgr:
+        raise Fail("no_manager")
+    if running():
+        raise Fail("busy")
+    out = {"manager": mgr, "packages": [], "removed": [], "eeprom": None}
+    if mgr == "apt":
+        r = run(["apt-get", "update", "-q", "-o", "DPkg::Lock::Timeout=120"], timeout=600)
+        if r.returncode != 0:
+            raise Fail("refresh_failed", (r.stderr.strip().splitlines() or [""])[-1][:300])
+        r = run(["apt-get", "-s", "-o", "Debug::NoLocking=1", "full-upgrade"], timeout=300)
+        if r.returncode != 0:
+            raise Fail("check_failed", (r.stderr.strip().splitlines() or [""])[-1][:300])
+        out.update(parse_apt_simulation(r.stdout))
+    else:
+        r = run(["dnf", "-q", "check-update", "--refresh"], timeout=600)
+        if r.returncode not in (0, 100):
+            raise Fail("check_failed", (r.stderr.strip().splitlines() or [""])[-1][:300])
+        out["packages"] = parse_dnf_check(r.stdout)
+        sec = run(["dnf", "-q", "updateinfo", "list", "--security", "--updates"], timeout=300)
+        if sec.returncode == 0:
+            names = {ln.split()[-1].rsplit("-", 2)[0] for ln in sec.stdout.splitlines() if ln.strip()}
+            for p in out["packages"]:
+                p["security"] = p["name"] in names
+    if shutil.which("rpi-eeprom-update"):
+        try:
+            out["eeprom"] = parse_eeprom(run(["rpi-eeprom-update"], timeout=60).stdout)
+        except Fail:
+            out["eeprom"] = None
+    out["reboot_required"] = reboot_flag()
+    out["checked_at"] = time.time()
+    return out
+
+
+def install(body: dict) -> dict:
+    if not manager():
+        raise Fail("no_manager")
+    if running():
+        raise Fail("busy")
+    eeprom = bool(body.get("eeprom")) and bool(shutil.which("rpi-eeprom-update"))
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    save_state(running=True, ok=None, error="", step="start", started_at=time.time(), finished_at=None, pid=None,
+               eeprom=eeprom, changed=[], reboot_required=False, boot_id=boot_id())
+    me = os.path.realpath(sys.argv[0])
+    job = [sys.executable, "-I", me, "run-install", "1" if eeprom else "0"]
+    if os.path.isdir("/run/systemd/system") and shutil.which("systemd-run"):
+        # Its own unit: restarting or stopping PrintFarm never stops a half-done package install.
+        run(["systemctl", "reset-failed", f"{UNIT}.service"], timeout=20)
+        r = run(["systemd-run", f"--unit={UNIT}", "--collect", "--quiet", "--description=PrintFarm system update", *job],
+                timeout=30)
+        if r.returncode != 0:
+            save_state(running=False, ok=False, error="start_failed")
+            raise Fail("start_failed", r.stderr.strip()[:300])
+    else:
+        subprocess.Popen(job, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV,
+                         start_new_session=True)
+    return {"started": True}
+
+
+def run_install(eeprom: bool) -> int:
+    """The install itself (runs detached). Writes the log and the state file as it goes."""
+    save_state(pid=os.getpid())
+    mgr = manager()
+    log = open(LOG, "w", buffering=1)
+    os.chmod(LOG, 0o644)
+
+    def step(name: str, cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
+        save_state(step=name)
+        log.write(f"$ {' '.join(cmd)}\n")
+        r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, text=True, timeout=timeout, env=ENV)
+        return r
+
+    try:
+        before = installed_versions(mgr)
+        if mgr == "apt":
+            r = step("refresh", ["apt-get", "update", "-q", "-o", "DPkg::Lock::Timeout=600"], 900)
+            if r.returncode != 0:
+                raise Fail("refresh_failed")
+            r = step("install", ["apt-get", "-y", "-q", *APT_OPTS, "full-upgrade"], 3 * 3600)
+            if r.returncode != 0:
+                step("repair", ["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"], 1800)
+                raise Fail("install_failed")
+            step("clean", ["apt-get", "-y", "-q", "autoremove", "--purge"], 1800)
+        else:
+            r = step("install", ["dnf", "-y", "-q", "upgrade", "--refresh"], 3 * 3600)
+            if r.returncode != 0:
+                raise Fail("install_failed")
+        after = installed_versions(mgr)
+        changed = sorted(n for n, v in after.items() if before.get(n) != v)
+        reboot = needs_reboot(changed) or os.path.exists("/run/reboot-required")
+        if mgr == "dnf" and shutil.which("dnf"):
+            nr = subprocess.run(["dnf", "-q", "needs-restarting", "-r"], capture_output=True, text=True, env=ENV)
+            reboot = reboot or nr.returncode == 1
+        if eeprom:
+            info = parse_eeprom(subprocess.run(["rpi-eeprom-update"], capture_output=True, text=True, env=ENV).stdout or "")
+            if info and info["available"]:
+                r = step("firmware", ["rpi-eeprom-update", "-a"], 600)
+                if r.returncode != 0:
+                    raise Fail("firmware_failed")
+                reboot = True   # a staged bootloader update is written at the next start
+        save_state(running=False, ok=True, step="done", finished_at=time.time(), changed=changed[:500],
+                   changed_count=len(changed), reboot_required=reboot, boot_id=boot_id())
+        log.write("Done.\n")
+        return 0
+    except Fail as e:
+        save_state(running=False, ok=False, error=e.code, finished_at=time.time())
+        log.write(f"Failed: {e.code}\n")
+        return 1
+    except Exception as e:  # noqa: BLE001
+        save_state(running=False, ok=False, error="failed", detail=str(e)[:300], finished_at=time.time())
+        log.write(f"Failed: {e}\n")
+        return 1
+
+
+def installed_versions(mgr: str | None) -> dict:
+    if mgr == "apt":
+        r = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version}\\n"], capture_output=True, text=True, env=ENV)
+    elif mgr == "dnf":
+        r = subprocess.run(["rpm", "-qa", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"], capture_output=True, text=True, env=ENV)
+    else:
+        return {}
+    out = {}
+    for ln in r.stdout.splitlines():
+        parts = ln.split()
+        if len(parts) == 2:
+            out[parts[0]] = parts[1]
+    return out
+
+
+def tail(path: str, n: int = 40) -> list[str]:
+    try:
+        with open(path, errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    return [ln[:300] for ln in lines if ln.strip()][-n:]
+
+
+def progress() -> dict:
+    is_running = running()
+    st = load_state()
+    st["running"] = is_running
+    st["log"] = tail(LOG)
+    st["reboot_required"] = reboot_flag()
+    st.pop("pid", None)
+    st.pop("boot_id", None)
+    return st
+
+
+def reboot() -> dict:
+    if running():
+        raise Fail("busy")
+    r = run(["systemctl", "reboot"] if shutil.which("systemctl") else ["shutdown", "-r", "now"], timeout=30)
+    if r.returncode != 0:
+        raise Fail("reboot_failed", r.stderr.strip()[:300])
+    return {"rebooting": True}
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "run-install":
+        return run_install(len(argv) > 2 and argv[2] == "1")
+    try:
+        body = {}
+        if cmd == "install":
+            raw = sys.stdin.read(4096)
+            body = json.loads(raw) if raw.strip() else {}
+            if not isinstance(body, dict):
+                raise Fail("bad_input")
+        if cmd == "status":
+            out = status()
+        elif cmd == "check":
+            out = check()
+        elif cmd == "install":
+            out = install(body)
+        elif cmd == "progress":
+            out = progress()
+        elif cmd == "reboot":
+            out = reboot()
+        else:
+            raise Fail("unknown_command")
+        print(json.dumps(out))
+        return 0
+    except Fail as e:
+        print(json.dumps({"error": e.code, "detail": e.detail}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

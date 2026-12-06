@@ -10,11 +10,14 @@ Docker installs update from the host (``./update.sh``); the page shows how.
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Callable
 
@@ -36,6 +39,23 @@ class LoginNeeded(UpdateError):
 
 PACKAGED = ("package", "windows", "macos")   # .deb/.rpm, Windows installer, Mac installer: update = newer installer
 RELEASES_URL = "https://github.com/Nielsen2211/printfarm/releases/latest"
+RELEASES_API = "https://api.github.com/repos/Nielsen2211/printfarm/releases/latest"
+
+
+def version_tuple(v: str) -> tuple[int, ...]:
+    """'v0.10.2' -> (0, 10, 2); anything after the numbers (-beta) is ignored."""
+    out = []
+    for part in str(v).strip().lstrip("vV").split("."):
+        digits = "".join(itertools.takewhile(str.isdigit, part))
+        if not digits:
+            break
+        out.append(int(digits))
+    return tuple(out)
+
+
+def newer(latest: str, current: str) -> bool:
+    a, b = version_tuple(latest), version_tuple(current)
+    return bool(a) and a > b
 
 
 def install_kind(root: Path = ROOT) -> str:
@@ -65,6 +85,7 @@ class Updater:
         self.last_check: dict | None = None
         self.pip: Callable[[], None] = self._pip_install
         self.login_needed = False
+        self.urlopen = urllib.request.urlopen   # tests replace this
 
     # ---- git helpers ----------------------------------------------------
     def git(self, *args: str, timeout: int = 120) -> str:
@@ -181,6 +202,34 @@ class Updater:
         if ahead:
             return tr("The server has its own changes that are not on GitHub. Update with 'git pull' in the PrintFarm folder.")
         return None
+
+    def check_release(self) -> dict:
+        """Installs that are not a git clone (installers, Docker): is there a newer release on GitHub?"""
+        try:
+            req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
+                                                                "User-Agent": "PrintFarm-update-check"})
+            with self.urlopen(req, timeout=20) as r:
+                rel = json.loads(r.read(1_000_000))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:   # no release published yet
+                rel = None
+            else:
+                raise UpdateError(tr("GitHub did not answer. Check the internet connection and try again."))
+        except (OSError, ValueError):
+            raise UpdateError(tr("The server cannot reach GitHub. Check the internet connection and try again."))
+        tag = (rel or {}).get("tag_name") or ""
+        notes = [ln.strip().lstrip("-*• ").strip() for ln in ((rel or {}).get("body") or "").splitlines()]
+        notes = [n for n in notes if n and not n.startswith("#")][:20]
+        self.last_check = {
+            "checked_at": time.time(), "available": bool(tag) and newer(tag, __version__), "release": True,
+            "new_version": tag.lstrip("vV") or __version__, "url": (rel or {}).get("html_url") or RELEASES_URL,
+            "changes": [{"commit": "", "title": n, "at": 0} for n in notes], "behind": 0, "ahead": 0,
+            "blocked": None, "dirty": [],
+        }
+        return self.last_check
+
+    def check_any(self) -> dict:
+        return self.check() if self.kind == "git" else self.check_release()
 
     # ---- update --------------------------------------------------------------
     def _step(self, step: str, steps: list[str]):

@@ -22,7 +22,8 @@ from ..i18n import tr
 from ..prefs import Prefs
 from . import da  # noqa: F401 - registers the Danish texts
 from .backup import RESTORED_MARK, BackupError, BackupStore
-from .updater import UpdateError, Updater
+from .. import __version__
+from .updater import RELEASES_URL, UpdateError, Updater
 
 log = logging.getLogger(__name__)
 
@@ -144,11 +145,11 @@ class SystemService:
         while True:
             try:
                 await self.nightly()
-                if (self.updater.kind == "git" and self.prefs.get("check_updates")
+                if (self.prefs.get("check_updates")
                         and time.time() - last_check > UPDATE_CHECK_S and self.updater.status["state"] == "idle"):
                     last_check = time.time()
                     try:
-                        info = await asyncio.to_thread(self.updater.check)
+                        info = await asyncio.to_thread(self.updater.check_any)
                         if info["available"]:
                             self.push(check=info)
                     except UpdateError as e:
@@ -219,6 +220,9 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         """Small and cheap: what the dashboard should mention (new version, failed backup)."""
         up = svc.updater.last_check
         return {
+            "version": __version__,
+            "install": svc.updater.kind,
+            "releases_url": RELEASES_URL,
             "update": up if up and up.get("available") else None,
             "backup_error": svc.prefs.get("last_error") or None,
             "restored": svc.restored,
@@ -313,7 +317,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         if svc.updater.status["state"] == "failed":
             svc.updater.status = {"state": "idle"}  # a new check starts over
         try:
-            return await asyncio.to_thread(svc.updater.check)
+            return await asyncio.to_thread(svc.updater.check_any)
         except UpdateError as e:
             fail(e, 409)
 
