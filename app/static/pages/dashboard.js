@@ -3,6 +3,7 @@ import { $, $$, api, act, deferWhileTouching, emptyState, esc, fmtClock, icon } 
 import { NEEDS, t, LOCALE } from "../i18n.js";
 import { printersList, profile, store, subscribe } from "../store.js";
 import { renderDashboardSections } from "../extensions.js";
+import { mountGettingStarted } from "../getting-started.js";
 import { bindPrinterActions, canClear, clearBtn, errorText, printerCard, printerTile, shown } from "../printer-ui.js";
 
 const FILTERS = [
@@ -34,9 +35,13 @@ function summary(list) {
   return parts.join(t(", and ")) + ".";
 }
 
+let sections = null;   // cleanup of the dashboard sections (or the getting-started list on the empty screen)
+const swapSections = (fn) => { sections?.(); sections = fn(); };
+
 function render(main) {
   const list = printersList();
   if (!list.length) {
+    if ($(".gs-empty", main)) return;  // the empty screen is already up
     main.innerHTML = emptyState({
       title: t("Let's add your first printer"),
       text: t("We can find it automatically on your network. No printer at hand? Try the demo printers."),
@@ -44,6 +49,10 @@ function render(main) {
         <button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>`,
     });
     $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : ["business", "inhouse"].includes(profile()) ? 6 : 2 } })); };
+    const gs = document.createElement("div");
+    gs.className = "gs-empty";
+    main.append(gs);
+    swapSections(() => mountGettingStarted(gs));
     return;
   }
   if (!$("#dash", main)) {
@@ -60,6 +69,8 @@ function render(main) {
           <button data-view="tiles" title="${t("Compact")}">${icon("grid")}</button></div></div>
       <div id="groups"></div></div>`;
     $$("[data-view]", main).forEach((b) => b.onclick = () => { localStorage.setItem(viewKey, b.dataset.view); draw(); });
+    // feature modules (filament, queue, ...) add their own sections below "Waiting for you"
+    swapSections(() => renderDashboardSections($("#extras", main)));
   }
   draw();
 }
@@ -148,10 +159,8 @@ registerPage({
     render(main);
     const unsub = subscribe(deferWhileTouching(draw));
     const timer = setInterval(tick, 1000);
-    // feature modules (filament, queue, ...) add their own sections below "Waiting for you"
-    const extras = $("#extras", main) ? renderDashboardSections($("#extras", main)) : null;
     if (openId) import("../printer-ui.js").then((m) => store.printers.has(+openId) && m.openPrinter(+openId));
-    return () => { unsub(); clearInterval(timer); extras?.(); };
+    return () => { unsub(); clearInterval(timer); swapSections(() => null); };
   },
 });
 

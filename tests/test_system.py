@@ -16,7 +16,7 @@ from app.adapters import simulator
 from app.db import MIGRATIONS
 from app.main import create_app
 from app.system.backup import PENDING_DIR, BackupError, BackupStore, apply_pending_restore, data_files
-from app.system.updater import UpdateError, Updater
+from app.system.updater import LoginNeeded, UpdateError, Updater, install_kind
 
 
 @pytest.fixture()
@@ -336,7 +336,30 @@ def test_update_refuses_to_overwrite_local_changes(repos, tmp_path):
 
 def test_update_explains_missing_login(tmp_path):
     msg = Updater._explain("fatal: could not read Username for 'https://github.com': terminal prompts disabled")
-    assert "private repository" in msg
+    assert isinstance(msg, LoginNeeded) and "private repository" in str(msg)
+
+
+def test_github_login_is_saved_for_updates(repos, tmp_path, monkeypatch):
+    _, dev, inst = repos
+    monkeypatch.setenv("HOME", str(tmp_path))
+    up = Updater(tmp_path, root=inst, kind="git")
+    up.login_needed = True
+    with pytest.raises(UpdateError):
+        up.save_login("", "tok")
+    with pytest.raises(UpdateError):
+        up.save_login("me", "a\nb")
+    up.save_login("me", "ghp_secret")
+    assert "https://me:ghp_secret@github.com" in (tmp_path / ".git-credentials").read_text()
+    assert git(inst, "config", "credential.helper") == "store"
+    assert not up.login_needed and up.current()["login_needed"] is False
+
+
+def test_packaged_installs_are_recognised(monkeypatch, tmp_path):
+    for kind in ("package", "windows", "macos"):
+        monkeypatch.setenv("PRINTFARM_INSTALL", kind)
+        assert install_kind(tmp_path) == kind
+    monkeypatch.setenv("PRINTFARM_INSTALL", "service")
+    assert install_kind(tmp_path) == "manual"
 
 
 def test_update_api_without_git_install(client):

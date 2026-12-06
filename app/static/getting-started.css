@@ -1,0 +1,24 @@
+/* ---- getting started checklist (getting-started.js) ---- */
+.gs { padding: 1.1rem 1.2rem; margin-bottom: 1rem; border-top: 4px solid var(--accent); }
+.gs-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.gs-head > div:first-child { flex: 1; min-width: 12rem; }
+.gs-head h2 { margin: 0; font-size: 1.15rem; }
+.gs-head p { margin: .15rem 0 0; }
+.gs-bar { width: 140px; height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.gs-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
+.gs-steps { list-style: none; margin: .9rem 0 0; padding: 0; display: grid; gap: .1rem; }
+.gs-steps li { display: flex; align-items: center; gap: .9rem; padding: .7rem .2rem; border-top: 1px solid var(--line); }
+.gs-steps li .txt { flex: 1; min-width: 0; }
+.gs-steps li .txt strong { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.gs-steps li .txt span:not(.tag) { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .1rem; }
+.gs-tick { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); }
+.gs-steps li.done .gs-tick { background: var(--done-bg); color: var(--done); }
+.gs-steps li.done strong { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.gs-qr { margin-top: .8rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.gs-empty { max-width: 760px; margin: 0 auto; }
+@media (max-width: 600px) {
+  .gs-steps li { flex-wrap: wrap; }
+  .gs-steps li .btn-row { width: 100%; padding-left: calc(36px + .9rem); }
+  .gs-bar { display: none; }
+}

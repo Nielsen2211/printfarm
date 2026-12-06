@@ -1,0 +1,20 @@
+# PrintFarm as a system service (installed by the .deb/.rpm package).
+[Unit]
+Description=PrintFarm - 3D printer farm manager
+Documentation=https://github.com/Nielsen2211/printfarm
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=printfarm
+Group=printfarm
+WorkingDirectory=/opt/printfarm
+Environment=PRINTFARM_INSTALL=package PYTHONUNBUFFERED=1
+# http://printfarm.local without a port; if another program already uses port 80, PrintFarm takes 8080.
+ExecStart=/opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 80 --fallback-port 8080
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

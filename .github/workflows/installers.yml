@@ -1,0 +1,251 @@
+# Builds and tests every installer: Linux .deb/.rpm and the one-line installer, Windows .exe, Mac .pkg,
+# the Raspberry Pi image, and the Docker image.
+#
+#   - On a pull request that touches the installers: build them, install them on a real Windows / Mac / Linux
+#     machine and check that PrintFarm answers. The files are kept for 5 days under the run's "Artifacts".
+#   - On a tag like v0.3.0: the same, and everything is put on a GitHub release (and the Docker image on ghcr.io).
+#   - By hand: Actions → installers → Run workflow.
+name: installers
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - get.sh
+      - install.sh
+      - run.py
+      - requirements.txt
+      - Dockerfile
+      - app/localname/**
+      - .github/workflows/installers.yml
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "PrintFarm ${GITHUB_REF_NAME#v}" --generate-notes
+
+  linux:
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build .deb and .rpm
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+          packaging/linux/build.sh
+      - name: Install the .deb on Debian 13 and Ubuntu 24.04
+        run: |
+          cat > /tmp/deb.sh <<'EOF'
+          set -e
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/printfarm_*_all.deb curl
+          runuser -u printfarm -- env PRINTFARM_INSTALL=package /opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 8080 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/info && exit 0; sleep 1; done
+          exit 1
+          EOF
+          for img in debian:trixie ubuntu:24.04; do echo "== $img"; docker run --rm -v "$PWD/dist:/dist" -v /tmp/deb.sh:/t.sh "$img" bash /t.sh; done
+      - name: Install the .rpm on Fedora
+        run: |
+          cat > /tmp/rpm.sh <<'EOF'
+          set -e
+          dnf install -y -q --setopt=install_weak_deps=False /dist/printfarm-*.noarch.rpm curl util-linux
+          runuser -u printfarm -- env PRINTFARM_INSTALL=package /opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 8080 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/info && exit 0; sleep 1; done
+          exit 1
+          EOF
+          docker run --rm -v "$PWD/dist:/dist" -v /tmp/rpm.sh:/t.sh fedora:latest bash /t.sh
+      - name: install.sh as a real service on port 80 (this Ubuntu machine)
+        run: |
+          ./install.sh
+          for i in $(seq 1 60); do curl -fsS http://localhost/api/info && break; sleep 1; done
+          curl -fsS http://localhost/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["install"]); assert d["install"] == "git"'
+          systemctl is-enabled printfarm
+          curl -fsS http://localhost/api/localname
+      - name: Install the .deb as a real service (this Ubuntu machine)
+        run: |
+          sudo systemctl disable --now printfarm
+          sudo rm -f /etc/systemd/system/printfarm.service && sudo systemctl daemon-reload
+          sudo apt-get install -y -qq ./dist/printfarm_*_all.deb
+          for i in $(seq 1 60); do curl -fsS http://localhost/api/info && break; sleep 1; done
+          curl -fsS http://localhost/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["install"]); assert d["install"] == "package"'
+          sudo apt-get remove -y -qq printfarm
+          ! systemctl is-active --quiet printfarm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          retention-days: 5
+      - name: Add to the release
+        if: env.IS_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* get.sh --clobber
+
+  windows:
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build PrintFarm-Setup.exe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+      - name: Install it silently and check that PrintFarm runs in the background
+        run: |
+          $exe = (Get-ChildItem dist\PrintFarm-Setup-*.exe).FullName
+          Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          for ($i = 0; $i -lt 60 -and -not (Get-ScheduledTask -TaskName PrintFarm -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+          Get-Content "$env:ProgramData\PrintFarm\install.log" -ErrorAction SilentlyContinue
+          Get-ScheduledTask -TaskName PrintFarm | Format-List TaskName, State
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            $portFile = "$env:ProgramData\PrintFarm\.port"
+            $port = if (Test-Path $portFile) { (Get-Content $portFile -Raw).Trim() } else { '80' }
+            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "http://localhost:$port/api/system"; Write-Host $r.Content.Substring(0, 120); $ok = $true; break } catch { Start-Sleep 2 }
+          }
+          if (-not $ok) { Get-Content "$env:ProgramData\PrintFarm\printfarm.log" -ErrorAction SilentlyContinue; throw 'PrintFarm did not answer' }
+          if (-not $r.Content.Contains('"install":"windows"')) { throw 'wrong install kind' }
+      - name: Uninstall
+        run: |
+          Start-Process "${env:ProgramFiles}\PrintFarm\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          if (Get-ScheduledTask -TaskName PrintFarm -ErrorAction SilentlyContinue) { throw 'task still there' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          retention-days: 5
+      - name: Add to the release
+        if: env.IS_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist\*.exe).FullName --clobber
+
+  macos:
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rosetta (to set up the Intel Python)
+        run: softwareupdate --install-rosetta --agree-to-license || true
+      - name: Build PrintFarm.pkg
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: packaging/macos/build.sh
+      - name: Install it and check that PrintFarm runs in the background
+        run: |
+          sudo installer -pkg dist/PrintFarm-*.pkg -target /
+          for i in $(seq 1 60); do
+            PORT="$(cat '/Library/Application Support/PrintFarm/.port' 2>/dev/null || echo 80)"
+            curl -fsS "http://localhost:$PORT/api/system" -o /tmp/s.json && break; sleep 2
+          done
+          if [ ! -s /tmp/s.json ]; then cat /Library/Logs/PrintFarm.log; exit 1; fi
+          head -c 200 /tmp/s.json; echo
+          grep -q '"install":"macos"' /tmp/s.json
+          test -d /Applications/PrintFarm.app
+      - name: Intel Python works too (under Rosetta)
+        run: |
+          mkdir -p /tmp/pkg && cd /tmp/pkg && xar -xf "$GITHUB_WORKSPACE"/dist/PrintFarm-*.pkg
+          cd printfarm-component.pkg && mkdir root && cd root && cat ../Payload | gunzip -dc | cpio -i --quiet
+          arch -x86_64 Library/PrintFarm/python-x86_64/bin/python3 -c "import fastapi, uvicorn, zeroconf, pydantic_core, platform; print('ok', platform.machine())"
+      - name: Uninstall
+        run: |
+          sudo /Library/PrintFarm/uninstall.sh
+          ! curl -fsS http://localhost/api/info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+          retention-days: 5
+      - name: Add to the release
+        if: env.IS_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.pkg --clobber
+
+  raspberrypi:
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run ARM programs (qemu, registered for the chroot)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq parted e2fsprogs xz-utils
+      - name: Build the image
+        run: sudo -E packaging/raspberrypi/build-image.sh
+      - name: Check what is inside
+        run: |
+          IMG="$(ls dist/printfarm-pi-*.img.xz)"
+          xz -dc "$IMG" > /tmp/pi.img
+          LOOP="$(sudo losetup -fP --show /tmp/pi.img)"
+          sudo mkdir -p /mnt/pi && sudo mount -o ro "${LOOP}p2" /mnt/pi
+          test -L /mnt/pi/etc/systemd/system/multi-user.target.wants/printfarm.service
+          grep -E "User=printfarm|--port 80" /mnt/pi/etc/systemd/system/printfarm.service
+          sudo chroot /mnt/pi /opt/printfarm/.venv/bin/python -c "import sys; sys.path.insert(0, '/opt/printfarm'); import app.main, zeroconf; print('PrintFarm imports fine on ARM')"
+          test "$(sudo git -C /mnt/pi/opt/printfarm -c safe.directory='*' rev-parse --abbrev-ref main@{u})" = origin/main
+          sudo umount /mnt/pi && sudo losetup -d "$LOOP"
+          cat dist/printfarm-pi.rpi-imager-manifest
+      - name: Keep the Imager manifest (the image itself is too big to keep for pull requests)
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspberrypi-manifest
+          path: dist/printfarm-pi.rpi-imager-manifest
+          retention-days: 5
+      - name: Add to the release
+        if: env.IS_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/printfarm-pi-*.img.xz dist/printfarm-pi.rpi-imager-manifest --clobber
+
+  docker:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.ref_name }}
+            ${{ steps.name.outputs.image }}:latest

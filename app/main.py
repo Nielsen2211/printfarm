@@ -40,6 +40,8 @@ from .filament import routes as filament_routes
 from .notify import routes as notify_routes
 from .maintenance import routes as maintenance_routes
 from .inhouse import routes as inhouse_routes
+from .localname import routes as localname_routes
+from .gettingstarted import routes as gettingstarted_routes
 from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
 from .manager import MASK, PrinterManager
@@ -127,6 +129,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         await manager.start()
+        mdns = asyncio.create_task(app.state.localname.start())  # printfarm.local; in the background, never blocks
         bg = None
         if not os.environ.get("PRINTFARM_NO_DISCOVERY"):
             async def first_scan():
@@ -149,6 +152,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         yield
         if bg:
             bg.cancel()
+        mdns.cancel()
+        await app.state.localname.stop()
         await app.state.camera.close()
         await manager.stop()
 
@@ -392,6 +397,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(inhouse_routes.create_router(app, db, manager, data_dir))
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
     app.include_router(publiclink_routes.create_router(app, db, manager, data_dir))
+    app.include_router(localname_routes.create_router(app, db))
+    app.include_router(gettingstarted_routes.create_router(app, db, manager))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)
     app.include_router(v1)

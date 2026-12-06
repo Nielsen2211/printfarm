@@ -8,6 +8,7 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 
 ## Hvad den kan (version 0.2)
 
+- **Nem at installere**: færdigt Raspberry Pi-billede, installer til Windows og Mac, én kommando på Linux. Åbn bare `http://printfarm.local`. Se [Installation](#installation).
 - **Opsætningsguide** første gang du åbner appen: vælg hobby, lille forretning eller print farm, hvor mange printere du har og hvilke funktioner du vil bruge. Appen tilpasser sig derefter.
 - **Find printere automatisk** på netværket og **test forbindelsen**, før de gemmes, med konkrete tips hvis noget driller.
 - **Frie navne og placeringer**: kald printeren "Bambu i stuen" og placér den i "Værksted". Ingen R1-01-koder.
@@ -49,9 +50,59 @@ Næste trin er printkø med automatisk fordeling, filamentlager og business-funk
 
 ## Installation
 
-Du skal bruge en computer, der står tændt på samme netværk som printerne. En Raspberry Pi 4/5, en gammel bærbar eller en Mac mini er fint.
+Du skal bruge en computer, der står tændt på samme netværk som printerne: en Raspberry Pi 4/5, en gammel bærbar, en Mac mini eller en Windows-pc. Vælg den, du har:
 
-### Raspberry Pi eller Linux (anbefalet)
+| Jeg har … | Gør sådan | Tid |
+|---|---|---|
+| **En Raspberry Pi** | Skriv PrintFarm-billedet på et SD-kort med Raspberry Pi Imager. Ingen terminal. | 10 min |
+| **Windows 10/11** | Hent `PrintFarm-Setup.exe` og dobbeltklik. | 2 min |
+| **Mac** (Apple-chip eller Intel) | Hent `PrintFarm.pkg` og dobbeltklik. | 2 min |
+| **Linux** (Ubuntu, Debian, Fedora, Mint, Arch …) | Én kommando i terminalen, eller `.deb`/`.rpm`-pakken. | 2 min |
+| **Docker** | `docker compose up -d` | 2 min |
+
+Filerne ligger under **[Releases](https://github.com/Nielsen2211/printfarm/releases/latest)**. Når PrintFarm er installeret, kører den i baggrunden og starter af sig selv, når computeren tænder. Åbn så
+
+> **http://printfarm.local**
+
+i en browser på en hvilken som helst telefon, tablet eller computer på samme wifi. Første gang hjælper en guide dig med at finde printerne, og forsiden viser en lille tjekliste (tilføj printer, læg filament ind, send dit første print, åbn på telefonen), indtil du er i gang.
+
+Virker `printfarm.local` ikke på en enhed (fx en ældre Android-telefon), så brug IP-adressen. Den står under **Indstillinger → Adgang**, sammen med en QR-kode til telefonen. Har du flere PrintFarm på samme netværk, hedder den næste `printfarm-2.local`. Navnet kan ændres samme sted.
+
+### Raspberry Pi (anbefalet)
+
+1. Installér [Raspberry Pi Imager](https://www.raspberrypi.com/software/) på din computer.
+2. Hent `printfarm-pi.rpi-imager-manifest` fra Releases og dobbeltklik på den (eller i Imager: **App Options → Content Repository → Use custom file**).
+3. Vælg din Pi, vælg **PrintFarm** som styresystem og dit SD-kort.
+4. Skriv dit **wifi** (navn og kode), et brugernavn og en adgangskode, når Imager spørger.
+5. Sæt kortet i Pi'en og tænd. Efter 2-3 minutter åbner du **http://printfarm.local**.
+
+Billedet er Raspberry Pi OS Lite (64-bit) med PrintFarm, ffmpeg (til Bambu X1/H2-kameraer) og automatiske opdateringer fra appen. Det virker på Pi 3, 4 og 5; en Pi 4 eller 5 er det rareste.
+
+> **Mens repoet er privat:** Imager kan ikke selv hente billedet fra et privat repo. Hent `printfarm-pi-<version>.img.xz` i browseren (logget ind på GitHub), vælg **Use custom** i Imager, og sæt Pi'en til routeren med et netværkskabel, da Imager så ikke kan skrive wifi-koden ind. Opdateringer fra appen beder én gang om dit GitHub-login (brugernavn og et token) under **Backup og opdatering**.
+
+### Windows
+
+Hent `PrintFarm-Setup-<version>.exe` og dobbeltklik. Installationen tager et minut og åbner PrintFarm i din browser bagefter. PrintFarm kører i baggrunden (også før nogen logger ind) og har sin egen Python, så du skal ikke installere andet. Dine data ligger i `C:\ProgramData\PrintFarm`.
+
+Windows viser måske *"Windows beskyttede din pc"*, fordi installeren ikke er signeret: tryk **Flere oplysninger → Kør alligevel**. Åbn PrintFarm igen fra Start-menuen. Afinstaller under Indstillinger → Apps (dine data bliver liggende).
+
+### Mac
+
+Hent `PrintFarm-<version>.pkg` og dobbeltklik. Samme fil til Apple-chip (M1-M4) og Intel. PrintFarm kører i baggrunden og starter, når din Mac tænder, og du finder **PrintFarm** under Programmer. Dine data ligger i `/Library/Application Support/PrintFarm`.
+
+Siger macOS, at pakken er fra *"en ukendt udvikler"*: åbn **Systemindstillinger → Anonymitet og sikkerhed**, rul ned og tryk **Åbn alligevel**. Afinstaller med `sudo /Library/PrintFarm/uninstall.sh`.
+
+### Linux
+
+Den nemmeste vej er én kommando. Den installerer det, der mangler (Python, git), henter PrintFarm og starter den som en tjeneste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh | bash
+```
+
+Virker på Debian 12+, Ubuntu 22.04+, Raspberry Pi OS, Linux Mint, Fedora 39+, Arch og openSUSE, både på servere og desktop. PrintFarm opdaterer sig selv med ét klik fra appen. Valg: `… | bash -s -- --port 8080`.
+
+**Mens repoet er privat**, virker linket ovenfor ikke uden login. Brug i stedet:
 
 ```bash
 git clone https://github.com/Nielsen2211/printfarm.git
@@ -59,9 +110,16 @@ cd printfarm
 ./install.sh
 ```
 
-Scriptet installerer det hele, starter PrintFarm automatisk når computeren tænder, og skriver adressen, du skal åbne, fx `http://192.168.1.20:8080`. Ligger koden i et privat repo, beder det én gang om dit GitHub-login (brugernavn og et token som adgangskode), så opdateringer fra appen virker bagefter. Valg: `./install.sh --port 8081` eller `--no-service`.
+Foretrækker du en pakke, så hent den fra Releases og installer den. Den laver en `printfarm`-bruger og en tjeneste, og dine data ligger i `/var/lib/printfarm`:
 
-Det kræver Python 3.11 eller nyere (Raspberry Pi OS Bookworm eller nyere har det).
+```bash
+sudo apt install ./printfarm_<version>_all.deb       # Debian, Ubuntu, Raspberry Pi OS (Python 3.11+)
+sudo dnf install ./printfarm-<version>-1.noarch.rpm  # Fedora, RHEL/Alma/Rocky 10
+```
+
+Med pakken opdaterer du ved at installere den nye pakke oven på. Logs: `journalctl -u printfarm -f`. Glemt adgangskoden: `sudo printfarm --reset-password`.
+
+PrintFarm bruger port 80, så adressen bare er `http://printfarm.local`. Bruger et andet program allerede port 80, tager PrintFarm 8080 (`http://printfarm.local:8080`). Er firewallen slået til (firewalld eller ufw), åbner installeren selv for PrintFarm.
 
 ### Docker
 
@@ -71,9 +129,9 @@ cd printfarm
 docker compose up -d
 ```
 
-Dine data ligger i mappen `data/` ved siden af. Opdater med `./update.sh`.
+Åbn `http://printfarm.local:8080`. Dine data ligger i mappen `data/` ved siden af. Opdater med `./update.sh`. Ved hver release ligger der også et færdigt billede: `ghcr.io/nielsen2211/printfarm`.
 
-### Windows, Mac eller manuelt
+### Manuelt (udvikling)
 
 ```bash
 git clone https://github.com/Nielsen2211/printfarm.git
@@ -84,9 +142,13 @@ pip install -r requirements.txt
 python run.py
 ```
 
-Åbn derefter `http://<computerens-ip>:8080` i en browser på en hvilken som helst enhed på netværket. På samme computer er det `http://localhost:8080`.
+Åbn derefter `http://localhost:8080`.
 
 Glemt adgangskoden? Kør `python run.py --reset-password` på computeren. Så slås login fra, og du kan vælge en ny.
+
+### Nye versioner (for udviklere)
+
+Et tag som `v0.3.0` bygger alle installere i GitHub Actions (`.github/workflows/installers.yml`): `.deb`, `.rpm`, Windows `.exe`, Mac `.pkg`, Raspberry Pi-billedet med Imager-manifest og Docker-billedet, og lægger dem på en release. Hver installer bliver installeret og testet på en rigtig Windows-, Mac- og Linux-maskine først. Pull requests, der rører installerne, bygger og tester dem også. Skripterne ligger i `packaging/`.
 
 ## Backup og opdatering
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Before installing or updating: stop a running PrintFarm so its files can be replaced.
+launchctl bootout system/dk.printfarm.server 2>/dev/null || true
+rm -rf /Library/PrintFarm/python /Library/PrintFarm/python-arm64 /Library/PrintFarm/python-x86_64 /Library/PrintFarm/printfarm
+exit 0

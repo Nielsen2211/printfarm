@@ -77,7 +77,11 @@ async function check(manual = true) {
   checking = true; checkError = "";
   if (root) draw();
   try { info.update = await api("/api/system/update/check", { method: "POST" }); info.update_status = { state: "idle" }; }
-  catch (e) { checkError = e.message; if (manual) toast(e.message, "err"); }
+  catch (e) {
+    checkError = e.message; if (manual) toast(e.message, "err");
+    const i = await api("/api/system").catch(() => null);
+    if (i) info.login_needed = i.login_needed;
+  }
   checking = false;
   if (root) draw();
 }
@@ -99,6 +103,13 @@ function versionCard() {
   if (info.install === "docker") {
     body = `<div class="alert info">${icon("info")}<span>${t("PrintFarm runs in Docker. Update it from the server with one command:")}
       <pre class="sys-cmd">cd printfarm && ./update.sh</pre>${t("It takes a backup, downloads the new version and restarts the container. Your data stays in the data folder.")}</span></div>`;
+  } else if (["package", "windows", "macos"].includes(info.install)) {
+    const how = info.install === "windows" ? t("Download the newest <b>PrintFarm-Setup.exe</b> and run it.")
+      : info.install === "macos" ? t("Download the newest <b>PrintFarm .pkg</b> for your Mac and open it.")
+      : t("Download the newest <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) or <b>.rpm</b> (Fedora) and open it, or run:")
+        + `<pre class="sys-cmd">sudo apt install ./printfarm_*.deb     # ${t("or")}: sudo dnf install ./printfarm-*.rpm</pre>`;
+    body = `<div class="alert info">${icon("info")}<span>${t("To update, install the new version over this one. Your printers, files and settings stay.")}<br>${how}</span></div>
+      <div class="btn-row"><a class="btn" href="${esc(info.releases_url)}" target="_blank" rel="noopener">${icon("download")}${t("Get the newest version")}</a></div>`;
   } else if (info.install !== "git") {
     body = `<div class="alert info">${icon("info")}<span>${t("Install PrintFarm with <b>install.sh</b> (or git clone) to get updates with one click. See the guide in README.")}</span></div>`;
   } else if (st.state === "failed") {
@@ -106,6 +117,13 @@ function versionCard() {
       <div class="btn-row"><button class="btn" data-check>${icon("refresh")}${t("Try again")}</button></div>`;
   } else if (checking) {
     body = `<p class="muted"><span class="spinner sm"></span> ${t("Looking for a new version…")}</p>`;
+  } else if (checkError && info.login_needed) {
+    body = `<div class="alert warn">${icon("lock")}<span>${esc(checkError)}</span></div>
+      <form class="form" id="gh-login" style="margin-top:.8rem" autocomplete="off"><div class="two">
+        <div class="field"><label for="gh-user">${t("GitHub user name")}</label><input id="gh-user" autocomplete="off" spellcheck="false" required></div>
+        <div class="field"><label for="gh-token">${t("Token")}</label><input id="gh-token" type="password" autocomplete="off" required>
+          <div class="hint">${t("Make one on github.com: Settings → Developer settings → Personal access tokens, with read access to the repository.")}</div></div></div>
+        <div class="btn-row"><button class="btn primary" type="submit">${icon("check")}${t("Save and look for updates")}</button></div></form>`;
   } else if (checkError) {
     body = `<div class="alert warn">${icon("alert")}<span>${esc(checkError)}</span></div>
       <div class="btn-row"><button class="btn" data-check>${icon("refresh")}${t("Try again")}</button></div>`;
@@ -194,6 +212,13 @@ function bind(el) {
   $$("[data-check]", el).forEach((b) => b.onclick = () => check(true));
   $("[data-update]", el)?.addEventListener("click", startUpdate);
   $("[data-rollback]", el)?.addEventListener("click", rollback);
+  const gh = $("#gh-login", el);
+  if (gh) gh.onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await act(() => api("/api/system/github-login", { method: "POST",
+      body: { username: $("#gh-user", el).value, token: $("#gh-token", el).value } }), t("Login saved. Updates work now."));
+    if (r) { info.update = r; info.login_needed = false; checkError = ""; draw(); }
+  };
   $("[data-backup]", el).onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true; btn.innerHTML = `<span class="spinner sm"></span>${t("Backing up…")}`;

@@ -9,6 +9,7 @@ import { auth, logout, passwordFields, pwa, refreshAuth } from "../auth.js";
 import { closeModal, openModal } from "../modal.js";
 import { qrSvg } from "../qr.js";
 import { mountPublicLink } from "../publiclink.js";
+import { mountLocalName } from "../localname.js";
 
 const ago = (ts) => {
   const s = Math.max(0, Date.now() / 1000 - ts);
@@ -30,7 +31,7 @@ registerPage({
   id: "access", title: "Access", icon: "shield", nav: false, order: 91,
   match: /^access$/,
   render(main) {
-    let alive = true, unmountLink = null;
+    let alive = true, unmountLink = null, unmountName = null;
     const draw = async () => {
       await refreshAuth().catch(() => {});
       const [sessions, remote, https, secrets] = await Promise.all([
@@ -48,11 +49,14 @@ registerPage({
           <section class="card pad-lg" id="publiclink"></section>
           ${httpsSection(https, remote)}
           ${secretsSection(secrets)}
+          <section class="card pad-lg" id="localname"></section>
           ${awaySection(remote)}
           ${installSection(remote)}
         </div>`;
       unmountLink?.();
       unmountLink = mountPublicLink($("#publiclink", main));
+      unmountName?.();
+      unmountName = mountLocalName($("#localname", main));
       bind(remote, https);
     };
 
@@ -293,6 +297,6 @@ registerPage({
     window.addEventListener("pf:installable", onInstallable);
     main.innerHTML = pageHead(t("Access and security")) + `<div class="spinner"></div>`;
     draw();
-    return () => { alive = false; unmountLink?.(); window.removeEventListener("pf:installable", onInstallable); };
+    return () => { alive = false; unmountLink?.(); unmountName?.(); window.removeEventListener("pf:installable", onInstallable); };
   },
 });

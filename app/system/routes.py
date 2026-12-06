@@ -49,6 +49,13 @@ def restart_process():
     """Replace this process with a fresh copy of itself (same PID, same arguments)."""
     log.info("Restarting PrintFarm")
     logging.shutdown()
+    if os.name == "nt":
+        # Windows has no real exec (os.execv also breaks paths with spaces such as "Program Files"): start a new
+        # process that waits until this one has let go of the port, then leave.
+        import subprocess
+        subprocess.Popen([sys.executable, *sys.argv], env={**os.environ, "PRINTFARM_RESTART_WAIT": "20"},
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        os._exit(0)
     os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
@@ -306,6 +313,14 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         if svc.updater.status["state"] == "failed":
             svc.updater.status = {"state": "idle"}  # a new check starts over
         try:
+            return await asyncio.to_thread(svc.updater.check)
+        except UpdateError as e:
+            fail(e, 409)
+
+    @r.post("/github-login")
+    async def github_login(body: dict):
+        try:
+            await asyncio.to_thread(svc.updater.save_login, str(body.get("username", "")), str(body.get("token", "")))
             return await asyncio.to_thread(svc.updater.check)
         except UpdateError as e:
             fail(e, 409)

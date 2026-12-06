@@ -1,0 +1,56 @@
+#!/bin/sh
+# After installing: pick the Python for this Mac's chip, start PrintFarm now and at every start-up, open the browser.
+set -u
+DATA="/Library/Application Support/PrintFarm"
+PLIST=/Library/LaunchDaemons/dk.printfarm.server.plist
+LOG=/Library/Logs/PrintFarm.log
+
+if [ "$(uname -m)" = arm64 ]; then KEEP=python-arm64; DROP=python-x86_64; else KEEP=python-x86_64; DROP=python-arm64; fi
+rm -rf "/Library/PrintFarm/${DROP:?}" /Library/PrintFarm/python
+mv "/Library/PrintFarm/${KEEP:?}" /Library/PrintFarm/python
+
+# Run as the person who installed it (not as root); the data folder is theirs.
+RUN_USER="$(stat -f%Su /dev/console 2>/dev/null)"
+case "$RUN_USER" in ""|root|loginwindow|_mbsetupuser) RUN_USER="$(ls -ld /Users/* 2>/dev/null | awk '$3!="root"{print $3; exit}')";; esac
+[ -n "$RUN_USER" ] || RUN_USER=root
+mkdir -p "$DATA"
+chown -R "$RUN_USER" "$DATA"
+touch "$LOG"; chown "$RUN_USER" "$LOG"
+
+cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dk.printfarm.server</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>/Library/PrintFarm/start.sh</string></array>
+  <key>UserName</key><string>$RUN_USER</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
+</dict>
+</plist>
+PL
+chown root:wheel "$PLIST"; chmod 644 "$PLIST"
+
+# If the Mac's firewall is on, let PrintFarm accept connections from phones and other computers
+FW=/usr/libexec/ApplicationFirewall/socketfilterfw
+for py in /Library/PrintFarm/python/bin/python3.*; do
+  case "$py" in *config) continue;; esac
+  [ -x "$py" ] && "$FW" --add "$py" >/dev/null 2>&1 && "$FW" --unblockapp "$py" >/dev/null 2>&1
+done
+
+rm -f "$DATA/.port"
+launchctl bootstrap system "$PLIST" 2>/dev/null || launchctl load -w "$PLIST"
+launchctl enable system/dk.printfarm.server 2>/dev/null || true
+
+# Open it in the browser of the person who installed it (not when installed from the command line)
+if [ "$RUN_USER" != root ] && [ "${COMMAND_LINE_INSTALL:-0}" != 1 ]; then
+  i=0
+  while [ $i -lt 40 ] && [ ! -f "$DATA/.port" ]; do sleep 0.5; i=$((i + 1)); done
+  sleep 1
+  launchctl asuser "$(id -u "$RUN_USER")" sudo -u "$RUN_USER" /Applications/PrintFarm.app/Contents/MacOS/PrintFarm >/dev/null 2>&1 &
+fi
+exit 0

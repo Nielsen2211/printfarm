@@ -206,6 +206,46 @@ Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & 
 - **Update** (`updater.py`) for git installs: `git fetch`, list new commits, then backup → `git merge --ff-only @{u}` → `pip install` if requirements.txt changed → import check of the new code in a fresh Python → restart. Any failure resets to the old commit. `update-state.json` remembers the previous commit for "Go back". Docker installs update from the host with `./update.sh`.
 - **Restart** is `os.execv` of the same command line (same PID, works under systemd and as Docker PID 1). Tests replace `app.state.system.restart`. Live progress is pushed as `system.update` messages.
 - Install: `install.sh` (venv + systemd service `printfarm`, stores the git login for updates), `Dockerfile` + `compose.yaml` (host network for discovery, data in `./data`), `update.sh`.
+  A private repository's login can also be typed in the app (`POST /api/system/github-login`, shown when
+  `login_needed`); it goes into git's credential store for the service user. Packaged installs (`PRINTFARM_INSTALL`
+  `package`, `windows`, `macos`) update by installing the newer package; the page links to the latest release.
+
+## Installers and first start (`packaging/`, `get.sh`, `install.sh`)
+
+Every way of installing ends the same: PrintFarm runs in the background, starts with the computer, listens on port 80
+(`--port 80 --fallback-port 8080`: if 80 is taken it uses 8080; on Windows a restart waits for the port with
+`PRINTFARM_RESTART_WAIT`) and answers on `http://printfarm.local`. `run.py` writes the chosen port to `<data>/.port`
+for the "Open PrintFarm" shortcuts.
+
+- `get.sh`: one-line Linux installer (apt/dnf/pacman/zypper): installs git, clones to `~/printfarm` (root:
+  `/opt/printfarm` with a `printfarm` system user), runs `install.sh`. Asks for a GitHub login while the repo is private.
+- `install.sh`: Python 3.11+ (installs it if missing), venv, service user (`--user`), systemd unit with
+  `CAP_NET_BIND_SERVICE`, firewall (firewalld/ufw). `--no-start` is used inside the Raspberry Pi image. A git clone:
+  one-click updates work.
+- `packaging/linux/build.sh`: `.deb` and `.rpm` (noarch; code in `/opt/printfarm`, venv made by the post-install
+  script, data in `/var/lib/printfarm`, `/usr/bin/printfarm` for `--reset-password`). `PRINTFARM_INSTALL=package`.
+- `packaging/windows/`: Inno Setup installer with its own Python (python-build-standalone) in `Program Files\PrintFarm`,
+  a scheduled task "PrintFarm" at start-up as SYSTEM (`start.cmd`), a firewall rule for the local subnet, data in
+  `C:\ProgramData\PrintFarm`. `service.ps1 install|stop|uninstall|open`.
+- `packaging/macos/`: one `.pkg` for Apple chip and Intel (both Pythons inside, `postinstall` keeps the right one),
+  LaunchDaemon `dk.printfarm.server` running as the installing user, data in `/Library/Application Support/PrintFarm`,
+  `/Applications/PrintFarm.app` opens the browser, `/Library/PrintFarm/uninstall.sh`.
+- `packaging/raspberrypi/build-image.sh`: the newest Raspberry Pi OS Lite 64-bit + PrintFarm (git clone in
+  `/opt/printfarm`, installed with `install.sh` in a qemu chroot) + an Imager manifest (`init_format` follows the base
+  image, so Imager's Wi-Fi/user settings work).
+- `.github/workflows/installers.yml` builds all of them, installs each on a real Windows/Mac/Linux runner and checks
+  that PrintFarm answers; on a `v*` tag it puts them on a GitHub release and pushes the Docker image to ghcr.io.
+
+**printfarm.local** (`app/localname/`): `LocalName` publishes `<name>.local` and an `_http._tcp` service "PrintFarm"
+with python-zeroconf (works on Linux, Windows and macOS without avahi/Bonjour). If another device answers for the name
+with a different address it takes `printfarm-2`, and so on; it follows a new IP address every minute. Settings
+`localname.enabled|name`, `GET/PUT /api/localname`, card on Settings → Access (`static/localname.js`). Tests set
+`PRINTFARM_NO_MDNS`; `LocalName(backend=...)` takes a fake.
+
+**Getting started** (`app/gettingstarted/`, `static/getting-started.js`): dashboard checklist (order 0, also on the
+empty dashboard): add your printer (simulators don't count), add filament (only with the filament module), first
+successful print, open on your phone (ticks itself when a phone asks). Done steps stay done (`gettingstarted.done`);
+the owner can hide it (`gettingstarted.hidden`).
 
 ## Adding a printer brand
 
