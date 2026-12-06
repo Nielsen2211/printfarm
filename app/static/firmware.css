@@ -1,25 +1,27 @@
 /* ---- printer firmware (pages/firmware.js) ---- */
-.fw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
-.fw-card { display: flex; flex-direction: column; gap: .7rem; border-top: 3px solid var(--sc, var(--line)); }
-.fw-head { display: flex; align-items: center; gap: .6rem; }
-.fw-head .pname { font-size: 1.05rem; }
-.fw-head .spacer { flex: 1; }
-.fw-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-.fw-row { display: flex; align-items: center; gap: .3rem .7rem; padding: .55rem .8rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.fw-row:last-child { border-bottom: 0; }
-.fw-row.up { background: var(--paused-bg, var(--bg-2)); }
-.fw-name { font-weight: 600; flex: 1; min-width: 6rem; }
-.fw-ver { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; }
-.fw-ver .i { width: 14px; height: 14px; }
-.fw-row.up .fw-ver b { color: var(--paused); }
-.fw-row .ok { color: var(--done, var(--ready)); }
-.fw-small { margin: 0; font-size: .9rem; }
-.fw-note { margin: 0; }
-.fw-note .btn { margin-left: auto; }
-.fw-how { border: 1px solid var(--line); border-radius: var(--r-sm); padding: .6rem .9rem; background: var(--bg-2); }
-.fw-how summary { cursor: pointer; font-weight: 600; }
-.fw-how ol { margin: .6rem 0 .4rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .55rem; }
-.fw-how p { margin: .2rem 0 0; }
-.fw-how label.btn[disabled] { opacity: .5; pointer-events: none; }
-.fw-skip { align-self: flex-start; }
-@media (max-width: 520px) { .fw-grid { grid-template-columns: 1fr; } }
+.fw-table td { border-bottom: 0; padding-top: .3rem; padding-bottom: .3rem; }
+.fw-table tr.fw-ph td { border-top: 1px solid var(--line); padding-top: .9rem; padding-bottom: .35rem; }
+.fw-table tbody tr.fw-ph:first-child td { border-top: 0; }
+.fw-table tr.fw-ph .faint { margin-left: .5rem; font-size: .88rem; }
+.fw-table tr.fw-c td:first-child { padding-left: 1.6rem; color: var(--ink-2); }
+.fw-table tr.fw-c:has(+ tr.fw-ph) td, .fw-table tr.fw-c:last-child td { padding-bottom: .9rem; }
+.fw-table .fw-act { text-align: right; white-space: nowrap; width: 1%; }
+.fw-table td.num, .fw-table th.num { white-space: nowrap; }
+.fw-noterow td { padding-left: 1.6rem; padding-bottom: .9rem; font-size: .86rem; color: var(--ink-2); }
+.fw-new { color: var(--accent); font-weight: 650; }
+.fw-bad { color: var(--failed); font-weight: 600; }
+.fw-run { display: inline-flex; align-items: center; gap: .4rem; color: var(--ink-2); font-size: .9rem; }
+.fw-run .spinner { width: 14px; height: 14px; }
+.fw-foot { margin-top: .8rem; gap: 1rem; align-items: center; }
+.fw-steps { margin: .4rem 0 .6rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .7rem; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.fw-act-m { display: none; }
+label.btn.disabled { opacity: .45; pointer-events: none; }
+@media (max-width: 640px) {
+  .fw-table td, .fw-table th { padding-left: .8rem; padding-right: .8rem; }
+  .fw-table tr.fw-c td:first-child, .fw-noterow td { padding-left: 1.1rem; }
+  .fw-table tr.fw-ph .faint { display: block; margin: .1rem 0 0; }
+  .fw-table .fw-act, .fw-table tr.fw-c td:last-child:empty, .fw-table thead th:last-child { display: none; }
+  .fw-act-m { display: block; margin-top: .5rem; }
+  .fw-table td.num { white-space: normal; }
+}
