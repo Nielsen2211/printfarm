@@ -247,6 +247,34 @@ empty dashboard): add your printer (simulators don't count), add filament (only 
 successful print, open on your phone (ticks itself when a phone asks). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
+## Printer firmware (`app/firmware/`)
+
+Module id `firmware` (on for every profile). Shows what each printer runs, newer versions, and updates where it is safe.
+Page `#/firmware` (`static/pages/firmware.js`, `firmware.css`, Danish in `lang/da/firmware.js`, server Danish in
+`firmware/da.py`), plus a printer-window section, a card line, a dashboard notice and a source for the top-bar update
+icon (`updates.js`, imported dynamically, so it is optional).
+
+- **Adapters** say how (`firmware_method`): `printfarm` = PrintFarm installs through the printer's API
+  (`update_firmware(ids)`: Moonraker `/machine/update/upgrade`, OctoPrint `/plugin/softwareupdate/update`, simulator);
+  `storage` = PrintFarm copies the maker's file onto the SD card / USB stick (`put_firmware_file`: Bambu over FTPS,
+  Prusa over PrusaLink) and the owner starts it on the screen; `screen` = only on the printer (Elegoo, Creality,
+  Anycubic; `fwutil.find_version` reads the version they report). `firmware()` returns
+  `{"components": [{id, name, version, latest, update, can_install, note}], "busy"}`; `latest`/`update` are None when
+  only the printer knows. Bambu asks `get_version` over MQTT (printer + AMS units).
+- **Newest versions** (`sources.py`, pure except `fetch_latest`): Bambu from the wiki's release history page per family
+  (the download page blocks programs, so the owner downloads the offline package), Prusa from GitHub releases of
+  Prusa-Firmware-Buddy (with the .bbf per model). Cached in settings `firmware.latest` (12 h, retry after 1 h).
+  Tests set `PRINTFARM_NO_FIRMWARE_DOWNLOADS`.
+- **Service** (`service.py`): daily check of printers not checked for 24 h (setting `firmware.auto_check`), event
+  `firmware_available` once per printer+version (notification), `firmware_updated` after an update. An update is refused
+  while printing/offline (checked again right before), a start guard ("Updating firmware") keeps the queue away while it
+  runs, and the service polls `firmware()` until it is done (45 min timeout). Log in `firmware.log`. View extra
+  `firmware` {updates, names, latest, version, main, updating, copying}. `GET /api/firmware/summary` is the short list
+  for the update icon; WebSocket `firmware.update` on changes. "Skip this version" per printer (`firmware.dismissed`).
+- **Printer network**: when `app.state.printernet` runs and a printer's address is in its subnet with internet off,
+  PrintFarm-installed updates are refused until the owner allows internet; `POST /api/firmware/internet {minutes}`
+  turns it on and closes it again by itself (also after a restart, and only if we opened it).
+
 ## Printer network (`app/printernet/`, `static/printernet.js`)
 
 Settings → Printer network (`#/printer-network`): one button turns the computer's built-in Wi-Fi (Raspberry Pi) into the

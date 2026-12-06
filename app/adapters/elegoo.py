@@ -33,6 +33,7 @@ import paho.mqtt.client as mqtt
 from ..i18n import add_translations, tr
 from ..models import AdapterError, PrinterState, Status
 from .base import PrinterAdapter
+from .fwutil import find_version, screen_firmware
 from .wsbase import WebSocketAdapter, clean_host
 
 log = logging.getLogger(__name__)
@@ -765,6 +766,14 @@ class ElegooAdapter(PrinterAdapter):
 
     async def describe(self):
         return await self.inner.describe() if self.inner else {}
+
+    # Elegoo printers update from their own screen (Settings → About/Update) and need internet for it.
+    firmware_method = "screen"
+    firmware_checks_online = True
+
+    async def firmware(self):
+        inner = self._need()
+        return screen_firmware(find_version(getattr(inner, "attributes", {}), getattr(inner, "_raw", {})))
 
     async def camera(self) -> dict | None:
         """Where the printer's own camera can be seen: {"url", "format": mjpeg|ffmpeg|webpage, "label"}."""

@@ -112,6 +112,34 @@ class PrusaLinkAdapter(PollingAdapter):
         await self.request("PUT", f"/api/v1/files/{storage}/{quote(filename)}", content=data, timeout=600,
                            headers={"Content-Type": "application/octet-stream", "Print-After-Upload": "?1", "Overwrite": "?1"})
 
+    # Prusa's own firmware (.bbf) goes on the USB stick; the printer offers it on the next restart.
+    firmware_method = "storage"
+
+    async def firmware(self):
+        fw = ""
+        for path in ("/api/version", "/api/v1/info"):
+            try:
+                d = (await self.request("GET", path)).json()
+            except (AdapterError, ValueError):
+                continue
+            fw = str(d.get("firmware") or d.get("firmware_version") or "")
+            if fw:
+                break
+        if not fw:
+            return {"components": [], "busy": False}
+        return {"components": [{"id": "firmware", "name": "Printer", "version": fw.split("+")[0], "latest": None,
+                                "update": None, "can_install": False, "note": ""}], "busy": False}
+
+    async def put_firmware_file(self, path, filename):
+        if self.state.status in (Status.PRINTING, Status.PAUSED, Status.PREPARING):
+            raise AdapterError(tr("The printer is busy"))
+        storage = await self._storage()
+        with open(path, "rb") as fh:
+            data = fh.read()
+        await self.request("PUT", f"/api/v1/files/{storage}/{quote(filename)}", content=data, timeout=900,
+                           headers={"Content-Type": "application/octet-stream", "Overwrite": "?1"})
+        return "usb"
+
     async def describe(self):
         try:
             info = (await self.request("GET", "/api/v1/info")).json()

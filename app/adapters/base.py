@@ -67,6 +67,39 @@ class PrinterAdapter(ABC):
         """Optional: name/model the printer reports about itself, used to pre-fill the add-printer form."""
         return {}
 
+    # ---- firmware (see app/firmware/) ----------------------------------
+    #: How a firmware update reaches this printer:
+    #:   "printfarm" PrintFarm installs it through the printer's own API (``update_firmware``),
+    #:   "storage"   PrintFarm copies an update file onto the printer's SD card / USB stick
+    #:               (``put_firmware_file``) and the owner starts it on the printer's screen,
+    #:   "screen"    only on the printer's screen (it downloads the update itself and needs internet),
+    #:   "manual"    PrintFarm can only tell; the owner follows the maker's guide.
+    firmware_method: str = "manual"
+    #: True when the printer looks for updates on the internet by itself (Klipper, OctoPrint, most screens).
+    firmware_checks_online: bool = False
+
+    async def firmware(self) -> dict | None:
+        """Optional: what the printer runs, as {"components": [...], "busy": bool}.
+
+        A component is {"id", "name", "version", "latest": str | None, "update": bool | None,
+        "can_install": bool, "note": str}. ``latest``/``update`` are None when only the printer knows.
+        """
+        return None
+
+    async def refresh_firmware(self) -> None:
+        """Optional: ask the printer to look for new versions now (it may need internet)."""
+
+    async def update_firmware(self, ids: list[str]) -> None:
+        """Optional (firmware_method "printfarm"): install the newer version of the given components.
+        Only called while the printer is not printing. May return before the update is finished; then
+        ``firmware()["busy"]`` is True until it is."""
+        raise AdapterError("This printer can't be updated from PrintFarm")
+
+    async def put_firmware_file(self, path: Path, filename: str) -> str:
+        """Optional (firmware_method "storage"): copy an update file onto the printer's storage.
+        Returns where it went (shown to the owner)."""
+        raise AdapterError("This printer can't receive update files from PrintFarm")
+
     async def camera(self) -> dict | None:
         """Optional: the printer's own camera as {"url", "format": "mjpeg" | "ffmpeg" | "webpage", "label"}.
 

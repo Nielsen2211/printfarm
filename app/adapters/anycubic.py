@@ -38,6 +38,7 @@ from ..i18n import add_translations, tr
 from ..models import AdapterError, PrinterState, Status
 from .aes import cbc_decrypt
 from .base import PrinterAdapter
+from .fwutil import find_version, screen_firmware
 from .wsbase import clean_host
 
 log = logging.getLogger(__name__)
@@ -376,6 +377,20 @@ class AnycubicAdapter(PrinterAdapter):
             return None
         await asyncio.sleep(1.0)
         return {"url": f"http://{self.host}:{VIDEO_PORT}/flv", "format": "ffmpeg", "label": "Anycubic"}
+
+    # Anycubic printers update from their screen or the Anycubic app (the printer needs internet).
+    firmware_method = "screen"
+    firmware_checks_online = True
+
+    async def firmware(self):
+        ver = find_version(self._raw, self.hs or {})
+        if not ver and self.host:
+            try:
+                async with httpx.AsyncClient(timeout=3, trust_env=False) as c:
+                    ver = find_version(await get_info(c, self.host))
+            except (AdapterError, httpx.HTTPError):
+                pass
+        return screen_firmware(ver)
 
     async def describe(self):
         hs = self.hs or {}

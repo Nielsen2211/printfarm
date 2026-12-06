@@ -41,6 +41,27 @@ def parse(job: dict, printer: dict | None) -> PrinterState:
     )
 
 
+def parse_softwareupdate(r: dict) -> dict:
+    """OctoPrint's Software Update plugin (``/plugin/softwareupdate/check``) → firmware components.
+
+    This is OctoPrint and its plugins; the printer's own firmware (Marlin, ...) is flashed by hand."""
+    comps = []
+    for tid, info in (r.get("information") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        local = (info.get("information") or {}).get("local") or {}
+        remote = (info.get("information") or {}).get("remote") or {}
+        update = bool(info.get("updateAvailable"))
+        comps.append({"id": tid, "name": info.get("displayName") or tid,
+                      "version": str(info.get("displayVersion") or local.get("name") or local.get("value") or ""),
+                      "latest": str(remote.get("name") or remote.get("value") or "") or None,
+                      "update": update, "can_install": update and bool(info.get("updatePossible")),
+                      "note": "" if not update or info.get("updatePossible") else "not_possible",
+                      "release_notes": info.get("releaseNotes") or remote.get("release_notes") or ""})
+    comps.sort(key=lambda c: (c["id"] != "octoprint", not c["update"], c["name"].lower()))
+    return {"components": comps, "busy": bool(r.get("busy")) or r.get("status") == "inProgress"}
+
+
 class OctoPrintAdapter(PollingAdapter):
     kind = "octoprint"
     accepts = (".gcode",)
@@ -74,6 +95,22 @@ class OctoPrintAdapter(PollingAdapter):
     async def send_gcode(self, script):
         lines = [x.strip() for x in script.splitlines() if x.strip() and not x.strip().startswith(";")]
         await self.request("POST", "/api/printer/command", json={"commands": lines})
+
+    firmware_method = "printfarm"
+    firmware_checks_online = True
+
+    async def firmware(self):
+        try:
+            return parse_softwareupdate((await self.request("GET", "/plugin/softwareupdate/check", timeout=60)).json())
+        except ValueError as e:
+            raise AdapterError("Unexpected answer from OctoPrint") from e
+
+    async def refresh_firmware(self):
+        await self.request("GET", "/plugin/softwareupdate/check", params={"force": "true"}, timeout=120)
+
+    async def update_firmware(self, ids):
+        # OctoPrint updates in the background and restarts; firmware()["busy"] tells when it is done.
+        await self.request("POST", "/plugin/softwareupdate/update", json={"targets": list(ids)}, timeout=60)
 
     async def describe(self):
         try:
