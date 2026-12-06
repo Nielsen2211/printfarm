@@ -1,5 +1,5 @@
 """Price calculator, quotes, invoices, credit notes, the PDF and the hobby -> business upgrade."""
-import io
+import struct
 import zlib
 from urllib.parse import unquote
 
@@ -17,6 +17,28 @@ def client(tmp_path):
     with TestClient(app) as c:
         c.put("/api/business/settings", json={"enabled": True, "sender": {"name": "Print ApS", "city": "Aarhus"}})
         yield c
+
+
+def make_png(w, h, rows, ctype=6, filters=(0, 1, 2, 3, 4), palette=b""):
+    """A PNG written by hand (no Pillow in CI), each row with one of ``filters`` (encoded properly)."""
+    ch = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    out, prev = b"", bytes(w * ch)
+    for y, row in enumerate(rows):
+        f = filters[y % len(filters)]
+        enc = bytearray()
+        for x, v in enumerate(row):
+            a = row[x - ch] if x >= ch else 0
+            b = prev[x]
+            c = prev[x - ch] if x >= ch else 0
+            pred = {0: 0, 1: a, 2: b, 3: (a + b) >> 1, 4: pdf._paeth(a, b, c)}[f]
+            enc.append((v - pred) & 0xFF)
+        out += bytes([f]) + bytes(enc)
+        prev = row
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0))
+            + (chunk(b"PLTE", palette) if palette else b"") + chunk(b"IDAT", zlib.compress(out)) + chunk(b"IEND", b""))
 
 
 def lines():
@@ -186,12 +208,10 @@ def _text(raw: bytes) -> bytes:
 
 
 def test_pdf_in_danish_with_logo(client):
-    from PIL import Image
-    im = Image.new("RGBA", (120, 40), (200, 30, 30, 0))
-    im.paste((81, 70, 229, 255), (10, 10, 110, 30))
-    buf = io.BytesIO()
-    im.save(buf, "PNG")
-    assert client.post("/api/business/sales/logo", files={"file": ("l.png", buf.getvalue(), "image/png")}).json()["has_logo"]
+    rows = [bytes([81, 70, 229, 255 if 10 <= y < 30 and 10 <= x < 110 else 0][i] for x in range(120) for i in range(4))
+            for y in range(40)]
+    png = make_png(120, 40, rows)
+    assert client.post("/api/business/sales/logo", files={"file": ("l.png", png, "image/png")}).json()["has_logo"]
     client.put("/api/business/sales/settings", json={"vat_number": "12345678", "bank_reg": "1234", "bank_account": "567"})
     q = quote(client, lang="da")
     r = client.get(f"/api/business/docs/{q['id']}/pdf")
@@ -213,21 +233,20 @@ def test_pdf_many_lines_makes_more_pages(client):
     assert raw.count(b"/Type /Page ") >= 3
 
 
-def test_png_decoder_matches_pillow():
-    from PIL import Image
-    im = Image.new("RGB", (37, 23))
-    for x in range(37):
-        for y in range(23):
-            im.putpixel((x, y), (x * 7 % 256, y * 11 % 256, (x * y) % 256))
-    buf = io.BytesIO()
-    im.save(buf, "PNG")
-    img = pdf.load_image(buf.getvalue())
-    assert (img.width, img.height, img.alpha) == (37, 23, None)
-    assert zlib.decompress(img.data) == im.tobytes()
-    pal = im.convert("P")
-    buf = io.BytesIO()
-    pal.save(buf, "PNG")
-    assert zlib.decompress(pdf.load_image(buf.getvalue()).data) == pal.convert("RGB").tobytes()
+def test_png_decoder_all_filters_and_palette():
+    w, h = 37, 23
+    rgb = [bytes(v for x in range(w) for v in (x * 7 % 256, y * 11 % 256, (x * y) % 256)) for y in range(h)]
+    img = pdf.load_image(make_png(w, h, rgb, ctype=2))
+    assert (img.width, img.height, img.alpha) == (w, h, None)
+    assert zlib.decompress(img.data) == b"".join(rgb)
+    rgba = [bytes(v for x in range(w) for v in (x, y, 9, (x * 13 + y) % 256)) for y in range(h)]
+    img = pdf.load_image(make_png(w, h, rgba, ctype=6))
+    assert zlib.decompress(img.data) == b"".join(bytes(v for x in range(w) for v in (x, y, 9)) for y in range(h))
+    assert zlib.decompress(img.alpha) == bytes((x * 13 + y) % 256 for y in range(h) for x in range(w))
+    pal = bytes([255, 0, 0, 0, 255, 0, 0, 0, 255])
+    idx = [bytes((x + y) % 3 for x in range(w)) for y in range(h)]
+    img = pdf.load_image(make_png(w, h, idx, ctype=3, palette=pal))
+    assert zlib.decompress(img.data) == b"".join(bytes(v for i in r for v in pal[i * 3:i * 3 + 3]) for r in idx)
     with pytest.raises(pdf.ImageError):
         pdf.load_image(b"GIF89a")
 
