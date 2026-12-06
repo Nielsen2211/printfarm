@@ -1,83 +1,157 @@
 #!/usr/bin/env bash
-# Install PrintFarm on a Raspberry Pi or any Linux computer, and start it automatically.
+# Install PrintFarm on a Raspberry Pi or any Linux computer (Debian, Ubuntu, Raspberry Pi OS, Fedora, Arch, openSUSE)
+# and start it automatically. The easiest way is the one-line installer, which downloads PrintFarm and runs this:
 #
-#   git clone https://github.com/Nielsen2211/printfarm.git
-#   cd printfarm
-#   ./install.sh                 # options: --port 8080  --no-service
+#   curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh | bash
+#
+# Or by hand:   git clone https://github.com/Nielsen2211/printfarm.git && cd printfarm && ./install.sh
+#
+# Options:  --port 80          port for the web page (default 80, or 8080 if 80 is taken; an existing install keeps its port)
+#           --user NAME        run the service as this user (default: you; as root: a 'printfarm' system user)
+#           --no-service       only install, don't start it automatically
+#           --no-start         set up the service but don't start it now (used when building the Raspberry Pi image)
 #
 # Running it again is safe: it updates the Python packages and the service.
 set -euo pipefail
 
-PORT=8080
+PORT=""
 SERVICE=1
+START=1
+RUN_USER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --port) PORT="$2"; shift 2 ;;
+    --user) RUN_USER="$2"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    --no-start) START=0; shift ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
 
 cd "$(dirname "$0")"
 DIR="$(pwd)"
-USER_NAME="$(id -un)"
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 die() { printf '\n\033[31m%s\033[0m\n' "$*"; exit 1; }
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+if [ -z "$RUN_USER" ]; then
+  if [ "$(id -u)" -eq 0 ]; then RUN_USER="printfarm"; else RUN_USER="$(id -un)"; fi
+fi
+
+pkg_install() {   # install system packages with whatever package manager this distro has
+  if command -v apt-get >/dev/null; then
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@"
+  elif command -v dnf >/dev/null; then $SUDO dnf install -y -q "$@"
+  elif command -v pacman >/dev/null; then $SUDO pacman -Sy --noconfirm --needed "$@"
+  elif command -v zypper >/dev/null; then $SUDO zypper --non-interactive install "$@"
+  else return 1; fi
+}
+
+find_python() {
+  for c in python3.14 python3.13 python3.12 python3.11 python3; do
+    p="$(command -v "$c" 2>/dev/null || true)"
+    if [ -n "$p" ] && "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+      echo "$p"; return 0
+    fi
+  done
+  return 1
+}
 
 bold "PrintFarm installer"
 echo "  Folder: $DIR"
 
-# 1. Python 3.11+ with venv
-bold "1/4 Python"
-PY="$(command -v python3 || true)"
-[ -n "$PY" ] || die "python3 is missing. On Raspberry Pi OS / Debian / Ubuntu: sudo apt install python3 python3-venv"
-"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
-  || die "PrintFarm needs Python 3.11 or newer (you have $("$PY" -V)). Raspberry Pi OS Bookworm or newer has it."
-if ! "$PY" -c 'import venv, ensurepip' 2>/dev/null; then
+# 1. Python 3.11+ with venv, and git for updates
+bold "1/5 Python"
+PY="$(find_python || true)"
+if [ -z "$PY" ] || ! "$PY" -c 'import venv, ensurepip' 2>/dev/null || ! command -v git >/dev/null; then
+  echo "  Installing Python and git …"
   if command -v apt-get >/dev/null; then
-    echo "  Installing python3-venv …"
-    $SUDO apt-get update -qq && $SUDO apt-get install -y -qq python3-venv git
-  else
-    die "Python's venv module is missing. Install the python3-venv package for your system."
+    pkg_install python3 python3-venv python3-pip git ca-certificates || true
+    # Ubuntu 22.04 / Debian 11 have an older python3: get 3.11 next to it
+    find_python >/dev/null || pkg_install python3.11 python3.11-venv || true
+  elif command -v dnf >/dev/null; then pkg_install python3 python3-pip git || true
+  elif command -v pacman >/dev/null; then pkg_install python python-pip git || true
+  elif command -v zypper >/dev/null; then pkg_install python311 python311-pip git || pkg_install python3 python3-pip git || true
   fi
+  PY="$(find_python || true)"
+fi
+[ -n "$PY" ] || die "PrintFarm needs Python 3.11 or newer. Install it with your system's package manager and run ./install.sh again."
+if ! "$PY" -c 'import venv, ensurepip' 2>/dev/null; then
+  V="$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
+  pkg_install "python$V-venv" >/dev/null 2>&1 || pkg_install python3-venv >/dev/null 2>&1 || true
+  "$PY" -c 'import venv, ensurepip' 2>/dev/null || die "Python's venv module is missing. Install the python3-venv package for your system."
 fi
 ok "$("$PY" -V)"
 
-# 2. Python packages in .venv
-bold "2/4 Packages"
+# 2. The user the service runs as
+bold "2/5 User"
+if ! id "$RUN_USER" >/dev/null 2>&1; then
+  NOLOGIN="$(command -v nologin || echo /usr/sbin/nologin)"
+  $SUDO useradd --system --create-home --home-dir "/var/lib/$RUN_USER" --shell "$NOLOGIN" --user-group "$RUN_USER"
+  ok "Made the system user '$RUN_USER'"
+fi
+for g in video dialout; do getent group "$g" >/dev/null && $SUDO usermod -aG "$g" "$RUN_USER" 2>/dev/null || true; done
+ok "PrintFarm runs as '$RUN_USER'"
+
+# 3. Python packages in .venv
+bold "3/5 Packages"
+[ -x .venv/bin/python ] && ! .venv/bin/python -c 'import sys' 2>/dev/null && rm -rf .venv   # Python was upgraded
 [ -d .venv ] || "$PY" -m venv .venv
-.venv/bin/python -m pip install --quiet --upgrade pip
-.venv/bin/python -m pip install --quiet -r requirements.txt
+.venv/bin/python -m pip install --quiet --disable-pip-version-check --upgrade pip
+.venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
+mkdir -p data
+if [ "$RUN_USER" != "$(id -un)" ]; then $SUDO chown -R "$RUN_USER": "$DIR"; fi
 ok "Installed in $DIR/.venv"
 
-# 3. git remembers the GitHub login, so updates from the app work without a password prompt
-bold "3/4 Updates"
+# 4. git remembers the GitHub login, so updates from the app work without a password prompt
+bold "4/5 Updates"
+as_user() {
+  if [ "$RUN_USER" = "$(id -un)" ]; then "$@"
+  elif [ "$(id -u)" -eq 0 ]; then runuser -u "$RUN_USER" -- env HOME="$(getent passwd "$RUN_USER" | cut -d: -f6)" "$@"
+  else sudo -u "$RUN_USER" -H "$@"; fi
+}
 if [ -d .git ] && command -v git >/dev/null; then
-  if GIT_TERMINAL_PROMPT=0 git ls-remote -q origin HEAD >/dev/null 2>&1; then
+  as_user git config --global --add safe.directory "$DIR" 2>/dev/null || true
+  # A login given to the one-line installer (as root) is handed on to the service user
+  if [ "$RUN_USER" != "$(id -un)" ] && [ -f "$HOME/.git-credentials" ]; then
+    UHOME="$(getent passwd "$RUN_USER" | cut -d: -f6)"
+    if [ -n "$UHOME" ] && ! grep -qs "@github.com" "$UHOME/.git-credentials"; then
+      grep "@github.com" "$HOME/.git-credentials" | $SUDO tee -a "$UHOME/.git-credentials" >/dev/null || true
+      $SUDO chown "$RUN_USER": "$UHOME/.git-credentials" 2>/dev/null && $SUDO chmod 600 "$UHOME/.git-credentials" || true
+      as_user git -C "$DIR" config credential.helper store
+    fi
+  fi
+  if GIT_TERMINAL_PROMPT=0 as_user git -C "$DIR" ls-remote -q origin HEAD >/dev/null 2>&1; then
     ok "PrintFarm can fetch new versions. Update from the app: Backup & update → Update now."
   else
-    echo "  The code is in a private GitHub repository, so git needs your login once."
-    echo "  Use your GitHub user name, and a token as password (github.com → Settings → Developer settings → Tokens)."
-    git config credential.helper store
-    if git fetch -q origin; then
+    echo "  The code is in a private GitHub repository, so updates need your GitHub login once."
+    echo "  You can type it in the app later (Backup & update), or now:"
+    echo "  user name, and a token as password (github.com → Settings → Developer settings → Tokens)."
+    as_user git -C "$DIR" config credential.helper store
+    if [ -t 0 ] && as_user git -C "$DIR" fetch -q origin; then
       ok "Login saved. Updates from the app will work."
     else
-      echo "  Could not log in. You can still use PrintFarm; run ./install.sh again later to enable updates."
+      echo "  Skipped. Type the login in the app under Backup & update when you want updates."
     fi
   fi
 else
-  echo "  Not a git clone: one-click updates are off. Install with 'git clone' to get them."
+  echo "  Not a git clone: one-click updates are off. Install with the one-line installer or 'git clone' to get them."
 fi
 
-# 4. Start automatically
-bold "4/4 Start"
-if [ "$SERVICE" = 1 ] && command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
-  UNIT=/etc/systemd/system/printfarm.service
+# 5. Start automatically
+bold "5/5 Start"
+UNIT=/etc/systemd/system/printfarm.service
+if [ -z "$PORT" ]; then
+  PORT="$( { sed -n 's/.*run.py --port \([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null || true; } | head -1)"   # keep the port of an earlier install
+  PORT="${PORT:-80}"
+fi
+FALLBACK=""
+[ "$PORT" = 80 ] && FALLBACK=" --fallback-port 8080"
+if [ "$SERVICE" = 1 ] && command -v systemctl >/dev/null && { [ -d /run/systemd/system ] || [ "$START" = 0 ]; }; then
   $SUDO tee "$UNIT" >/dev/null <<UNIT
 [Unit]
 Description=PrintFarm
@@ -85,28 +159,45 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=$USER_NAME
+User=$RUN_USER
 WorkingDirectory=$DIR
-ExecStart=$DIR/.venv/bin/python run.py --port $PORT
-Environment=PRINTFARM_INSTALL=service
+ExecStart=$DIR/.venv/bin/python run.py --port $PORT$FALLBACK
+Environment=PRINTFARM_INSTALL=service PYTHONUNBUFFERED=1
+# lets PrintFarm use port 80, so the address is just http://printfarm.local
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=always
 RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
 UNIT
-  $SUDO systemctl daemon-reload
-  $SUDO systemctl enable --quiet printfarm
-  $SUDO systemctl restart printfarm
+  $SUDO systemctl enable --quiet printfarm 2>/dev/null || $SUDO systemctl enable printfarm
+  if [ "$START" = 1 ]; then
+    $SUDO systemctl daemon-reload
+    $SUDO systemctl restart printfarm
+  fi
   ok "Runs as the service 'printfarm' and starts when the computer starts."
   echo "    Logs:    journalctl -u printfarm -f"
   echo "    Restart: sudo systemctl restart printfarm"
 else
-  echo "  Start it with:  $DIR/.venv/bin/python run.py --port $PORT"
+  echo "  Start it with:  $DIR/.venv/bin/python run.py --port 8080"
+  PORT=8080
 fi
 
+# Let phones and other computers reach it if a firewall is on
+if command -v firewall-cmd >/dev/null && $SUDO firewall-cmd --state >/dev/null 2>&1; then
+  $SUDO firewall-cmd --quiet --permanent --add-port="$PORT/tcp" --add-port=8080/tcp --add-service=mdns && $SUDO firewall-cmd --quiet --reload \
+    && ok "Opened port $PORT in the firewall"
+elif command -v ufw >/dev/null && $SUDO ufw status 2>/dev/null | grep -q "Status: active"; then
+  $SUDO ufw allow "$PORT/tcp" >/dev/null && $SUDO ufw allow 8080/tcp >/dev/null && $SUDO ufw allow 5353/udp >/dev/null \
+    && ok "Opened port $PORT in the firewall"
+fi
+
+[ "$START" = 1 ] || exit 0
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+SFX=""; [ "$PORT" = 80 ] || SFX=":$PORT"
 bold "Done! Open PrintFarm in a browser on any device on your network:"
-echo "    http://${IP:-$(hostname)}:$PORT"
-echo "    http://$(hostname).local:$PORT"
+echo "    http://printfarm.local$SFX"
+echo "    http://${IP:-$(hostname)}$SFX     (if the name does not open)"
+[ "$PORT" = 80 ] && echo "    (if another program already used port 80, PrintFarm is on port 8080 instead)"
 echo

@@ -1,0 +1,60 @@
+#!/bin/sh
+# After installing or upgrading the PrintFarm package (.deb and .rpm share this script).
+# Makes the 'printfarm' user, installs the Python packages in /opt/printfarm/.venv and starts the service.
+set -e
+APP=/opt/printfarm
+DATA=/var/lib/printfarm
+
+say() { printf '%s\n' "$*"; }
+
+if ! getent passwd printfarm >/dev/null; then
+  NOLOGIN="$(command -v nologin || echo /usr/sbin/nologin)"
+  useradd --system --home-dir "$DATA" --no-create-home --shell "$NOLOGIN" --user-group printfarm
+fi
+# Camera devices and serial ports, if the groups exist
+for g in video dialout; do getent group "$g" >/dev/null && usermod -aG "$g" printfarm || true; done
+mkdir -p "$DATA"
+chown printfarm:printfarm "$DATA"
+chmod 750 "$DATA"
+
+PY=""
+for c in python3.14 python3.13 python3.12 python3.11 python3; do
+  p="$(command -v "$c" 2>/dev/null || true)"
+  if [ -n "$p" ] && "$p" -c 'import sys, venv; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then PY="$p"; break; fi
+done
+if [ -z "$PY" ]; then
+  say "PrintFarm needs Python 3.11 or newer with the venv module (Debian 12+, Ubuntu 24.04+, Fedora 39+, Raspberry Pi OS Bookworm+)."
+  exit 1
+fi
+
+say "PrintFarm: installing Python packages (needs internet, about a minute) ..."
+# A new Python version on the system (distro upgrade) needs a fresh venv
+if [ -x "$APP/.venv/bin/python" ] && ! "$APP/.venv/bin/python" -c 'import sys' 2>/dev/null; then rm -rf "$APP/.venv"; fi
+[ -x "$APP/.venv/bin/python" ] || "$PY" -m venv "$APP/.venv"
+"$APP/.venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade pip >/dev/null 2>&1 || true
+if ! "$APP/.venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$APP/requirements.txt"; then
+  say "PrintFarm: the Python packages could not be downloaded. Check the internet connection and install the package again."
+  exit 1
+fi
+
+# Let devices on the home network reach PrintFarm (only if a firewall is switched on)
+if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+  firewall-cmd --quiet --permanent --add-service=http --add-service=mdns --add-port=8080/tcp --add-port=8443/tcp || true
+  firewall-cmd --quiet --reload || true
+elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null || true; ufw allow 8080/tcp >/dev/null || true
+  ufw allow 8443/tcp >/dev/null || true; ufw allow 5353/udp >/dev/null || true
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable printfarm >/dev/null 2>&1 || true
+  systemctl restart printfarm || true
+  say ""
+  say "PrintFarm is running and starts by itself when the computer starts."
+  say "Open it in a browser on any device on your network:  http://printfarm.local"
+  say "(If that does not open: http://$(hostname -I 2>/dev/null | awk '{print $1}')  or  http://$(hostname -I 2>/dev/null | awk '{print $1}'):8080)"
+else
+  say "Start PrintFarm with:  printfarm --port 8080"
+fi
+exit 0

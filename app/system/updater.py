@@ -30,8 +30,18 @@ class UpdateError(Exception):
     """Shown to the user as-is."""
 
 
+class LoginNeeded(UpdateError):
+    """The repository is private and git has no login for it: the page asks for one."""
+
+
+PACKAGED = ("package", "windows", "macos")   # .deb/.rpm, Windows installer, Mac installer: update = newer installer
+RELEASES_URL = "https://github.com/Nielsen2211/printfarm/releases/latest"
+
+
 def install_kind(root: Path = ROOT) -> str:
     kind = os.environ.get("PRINTFARM_INSTALL", "")
+    if kind in PACKAGED:
+        return kind
     if kind == "docker" or Path("/.dockerenv").exists():
         return "docker"
     if (root / ".git").exists():
@@ -54,6 +64,7 @@ class Updater:
         self.status: dict = {"state": "idle"}   # idle | checking | updating | restarting | failed
         self.last_check: dict | None = None
         self.pip: Callable[[], None] = self._pip_install
+        self.login_needed = False
 
     # ---- git helpers ----------------------------------------------------
     def git(self, *args: str, timeout: int = 120) -> str:
@@ -65,16 +76,18 @@ class Updater:
         except subprocess.TimeoutExpired:
             raise UpdateError(tr("GitHub did not answer. Check the internet connection and try again."))
         if r.returncode != 0:
-            raise UpdateError(self._explain(r.stderr.strip() or r.stdout.strip()))
+            err = self._explain(r.stderr.strip() or r.stdout.strip())
+            self.login_needed = isinstance(err, LoginNeeded)
+            raise err if isinstance(err, UpdateError) else UpdateError(err)
         return r.stdout.rstrip()  # keep leading spaces: "git status --porcelain" needs them
 
     @staticmethod
-    def _explain(err: str) -> str:
+    def _explain(err: str) -> "str | LoginNeeded":
         low = err.lower()
         if "could not read username" in low or "authentication" in low or "terminal prompts disabled" in low \
                 or "403" in low or "repository not found" in low:
-            return tr("GitHub wants a login because the code is in a private repository. Run ./install.sh once "
-                      "(or 'git pull' in the PrintFarm folder), and the server will remember your login.")
+            return LoginNeeded(tr("GitHub wants a login because the code is in a private repository. "
+                                  "Type your GitHub login below once, and PrintFarm remembers it."))
         if "could not resolve host" in low or "unable to access" in low or "network" in low:
             return tr("The server cannot reach GitHub. Check the internet connection and try again.")
         if "dubious ownership" in low:
@@ -83,11 +96,37 @@ class Updater:
             return tr("The folder does not follow a branch on GitHub. Run 'git branch -u origin/main' in the PrintFarm folder.")
         return tr("git failed: {error}", error=err.splitlines()[-1]) if err else tr("git failed.")
 
+    def save_login(self, username: str, token: str) -> None:
+        """Remember a GitHub login (user name + token) for this folder, like install.sh does, then test it."""
+        if self.kind != "git":
+            raise UpdateError(tr("One-click update works when PrintFarm was installed with install.sh or git."))
+        username, token = username.strip(), token.strip()
+        if not username or not token or any(c in username + token for c in "\n\r\0"):
+            raise UpdateError(tr("Type your GitHub user name and a token."))
+        self.git("config", "credential.helper", "store", timeout=10)
+        try:
+            r = subprocess.run(["git", "credential", "approve"], cwd=self.root, text=True, capture_output=True,
+                               input=f"protocol=https\nhost=github.com\nusername={username}\npassword={token}\n\n",
+                               timeout=10, env={**os.environ, **GIT_ENV})
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            raise UpdateError(tr("git is not installed on the server."))
+        if r.returncode != 0:
+            raise UpdateError(tr("git failed: {error}", error=(r.stderr.strip().splitlines() or ["?"])[-1]))
+        try:
+            self.git("fetch", "--quiet")
+        except LoginNeeded:
+            # wrong token: forget it again, so git does not keep sending it
+            subprocess.run(["git", "credential", "reject"], cwd=self.root, text=True, capture_output=True, timeout=10,
+                           input=f"protocol=https\nhost=github.com\nusername={username}\n\n", env={**os.environ, **GIT_ENV})
+            raise UpdateError(tr("GitHub did not accept that login. Check the user name, and that the token can read the repository."))
+        self.login_needed = False
+
     def head(self) -> str:
         return self.git("rev-parse", "HEAD")
 
     def current(self) -> dict:
-        out = {"version": __version__, "install": self.kind, "commit": None, "branch": None, "committed_at": None}
+        out = {"version": __version__, "install": self.kind, "commit": None, "branch": None, "committed_at": None,
+               "login_needed": self.login_needed, "releases_url": RELEASES_URL}
         if self.kind == "git":
             try:
                 c, ct, br = self.git("log", "-1", "--format=%h%x1f%ct%x1f%D", timeout=10).split("\x1f")
