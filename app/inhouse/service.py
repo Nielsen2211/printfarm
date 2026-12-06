@@ -62,7 +62,38 @@ DEFAULTS = {
     "personal_allowed": True,   # "Non-production": colleagues may ask for something just for fun (Christmas decorations ...)
     "personal_max_qty": 5,
     "personal_label": "",       # own name for "Non-production" ("" = the default, in each user's language)
+    # The request page for colleagues (/request). Off: the page and its API are closed; the print room works as before.
+    "portal": True,
+    "portal_name": "",          # name at the top of the request page ("" = the app's name, farm_name)
+    "portal_welcome": "",       # one line under the name on the login page ("" = the default, in each user's language)
+    "portal_accent": "",        # "#rrggbb" colour for buttons and links ("" = PrintFarm's own)
+    "portal_logo": "",          # file name in <data>/inhouse/brand ("" = none)
 }
+
+ACCENT_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+LOGO_MAX = 3 * 1024 * 1024
+LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": ".png", b"\xff\xd8\xff": ".jpg"}
+
+
+def _normalize_logo(raw: bytes) -> bytes:
+    """With Pillow installed: any picture becomes a PNG of at most 600 px (smaller, and no tricks in odd formats)."""
+    try:
+        from io import BytesIO
+
+        from PIL import Image as PILImage
+    except ImportError:
+        return raw
+    try:
+        im = PILImage.open(BytesIO(raw))
+        im.load()
+    except Exception:  # noqa: BLE001 - not a picture Pillow knows: checked by its first bytes instead
+        return raw
+    if im.mode not in ("RGB", "RGBA", "L", "LA"):
+        im = im.convert("RGBA")
+    im.thumbnail((600, 600))
+    buf = BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
 
 
 class InhouseError(Exception):
@@ -140,7 +171,71 @@ class InhouseService:
             values["signup_code"] = (values["signup_code"] or "").strip()
             if values["signup_code"] and len(values["signup_code"]) < 4:
                 raise InhouseError(tr("The sign-up code must be at least 4 characters"))
+        if "portal_accent" in values:
+            values["portal_accent"] = (values["portal_accent"] or "").strip().lower()
+            if values["portal_accent"] and not ACCENT_RE.match(values["portal_accent"]):
+                raise InhouseError(tr("Pick a colour like #1f6feb"))
+        for k in ("portal_name", "portal_welcome"):
+            if k in values:
+                values[k] = " ".join((values[k] or "").split())
+        values.pop("portal_logo", None)  # only set_logo() changes it
         self.prefs.update(values)
+        self.changed()
+        if "portal" in values and self.state is not None and getattr(self.state, "settings", None):
+            # Every open browser hides or shows the request page's links at once.
+            self.manager.broadcast({"type": "settings", "settings": self.state.settings.all()})
+        return self.settings()
+
+    # ------------------------------------------------------------------ the request page's look
+    @property
+    def portal_on(self) -> bool:
+        """The request page is open: the module is on and the print room hasn't switched the page off."""
+        return self.enabled and bool(self.prefs.get("portal"))
+
+    @property
+    def brand_dir(self) -> Path:
+        return self.root / "brand"
+
+    def logo_path(self) -> Path | None:
+        name = self.prefs.get("portal_logo")
+        if not name:
+            return None
+        p = self.brand_dir / name
+        return p if p.is_file() else None
+
+    def logo_url(self, public: bool) -> str:
+        """Where the browser loads the logo; the version makes a new logo show at once despite caching."""
+        p = self.logo_path()
+        if not p:
+            return ""
+        base = "/api/inhouse/portal/logo" if public else "/api/inhouse/logo"
+        return f"{base}?v={int(p.stat().st_mtime)}"
+
+    def brand(self, farm_name: str = "", public: bool = True) -> dict:
+        st = self.settings()
+        return {"name": st["portal_name"] or farm_name, "welcome": st["portal_welcome"],
+                "accent": st["portal_accent"], "logo": self.logo_url(public)}
+
+    def set_logo(self, raw: bytes) -> dict:
+        """Save the company logo for the request page (PNG or JPG; with Pillow also WebP/GIF, made a PNG of ≤ 600 px)."""
+        if len(raw) > LOGO_MAX:
+            raise InhouseError(tr("The logo is too big. Use a picture under 3 MB."), 413)
+        raw = _normalize_logo(raw)
+        ext = next((e for magic, e in LOGO_TYPES.items() if raw.startswith(magic)), None)
+        if not ext:
+            raise InhouseError(tr("Use a PNG or JPG picture for the logo."))
+        self.brand_dir.mkdir(parents=True, exist_ok=True)
+        for old in self.brand_dir.glob("logo.*"):
+            old.unlink(missing_ok=True)
+        (self.brand_dir / f"logo{ext}").write_bytes(raw)
+        self.prefs.update({"portal_logo": f"logo{ext}"})
+        self.changed()
+        return self.settings()
+
+    def delete_logo(self) -> dict:
+        for old in self.brand_dir.glob("logo.*") if self.brand_dir.exists() else ():
+            old.unlink(missing_ok=True)
+        self.prefs.update({"portal_logo": ""})
         self.changed()
         return self.settings()
 
@@ -1327,7 +1422,7 @@ class InhouseService:
         return render
 
     def _tell_requester(self, rid: int, status: str, text: str = ""):
-        if not self.prefs.get("notify_requesters"):
+        if not self.prefs.get("notify_requesters") or not self.portal_on:
             return
         r = self.db.one("SELECT r.*, p.ntfy_topic FROM inhouse_requests r LEFT JOIN inhouse_people p ON p.id = r.person_id"
                         " WHERE r.id = ?", (rid,))

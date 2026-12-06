@@ -14,14 +14,15 @@ from functools import wraps
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from ..auth.routes import _headers, client_ip, is_secure
 from ..auth.service import COOKIE as OWNER_COOKIE
 from ..i18n import tr
 from ..settings import Module, register_module
-from .service import COOKIE, FILE_EXT, IMAGE_EXT, MAX_FILES, SESSION_DAYS, InhouseError, InhouseService, safe_name
+from .service import (COOKIE, FILE_EXT, IMAGE_EXT, LOGO_MAX, MAX_FILES, SESSION_DAYS, InhouseError, InhouseService,
+                      safe_name)
 
 register_module(Module("inhouse", "Requests",
                        "Colleagues request parts and tools, you approve and print them. Usage per department, no prices.",
@@ -61,6 +62,10 @@ class SettingsIn(BaseModel):
     personal_max_qty: int | None = Field(None, ge=1, le=10000)
     personal_label: str | None = Field(None, max_length=40)
     next_number: int | None = Field(None, ge=1, le=10_000_000)
+    portal: bool | None = None
+    portal_name: str | None = Field(None, max_length=60)
+    portal_welcome: str | None = Field(None, max_length=160)
+    portal_accent: str | None = Field(None, max_length=7)
 
 
 class DepartmentIn(BaseModel):
@@ -208,6 +213,21 @@ def _file_response(path: Path, filename: str, inline: bool) -> FileResponse:
                                  "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"})
 
 
+def _logo_response(path: Path) -> FileResponse:
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff",
+                                       "Content-Security-Policy": "default-src 'none'"})
+
+
+# /request while the print room has switched the request page off. Plain, no name, no links into the app.
+CLOSED_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Not available</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;
+background:#f6f7f9;color:#1d2230}main{max-width:360px;padding:1.5rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .4rem}
+p{margin:0;color:#5b6273}@media(prefers-color-scheme:dark){body{background:#0e1015;color:#eef0f5}p{color:#b1b6c4}}</style>
+</head><body><main><h1>This page is not available</h1><p>Ask the person who sent you the link.</p>
+<p lang="da" style="margin-top:1rem">Siden er ikke tilg\u00e6ngelig. Sp\u00f8rg den, der sendte dig linket.</p></main></body></html>"""
+
+
 def create_router(app, db, manager, data_dir) -> APIRouter:
     svc = InhouseService(db, manager, data_dir, app.state)
     app.state.inhouse = svc
@@ -232,6 +252,29 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     @_errors
     def put_settings(body: SettingsIn):
         return svc.update_settings(body.model_dump(exclude_none=True))
+
+    # ---- the request page's look: logo (in <data>/inhouse/brand, so backups have it), name, colour
+    @r.get("/brand")
+    def brand():
+        return {**svc.brand(app.state.settings.get("farm_name") or "", public=False), "portal": svc.portal_on}
+
+    @r.get("/logo")
+    def owner_logo():
+        p = svc.logo_path()
+        if not p:
+            raise HTTPException(404)
+        return _logo_response(p)
+
+    @r.post("/logo")
+    @_errors
+    def upload_logo(file: UploadFile = File(...)):
+        svc.set_logo(file.file.read(LOGO_MAX + 1))
+        return brand()
+
+    @r.delete("/logo")
+    def delete_logo():
+        svc.delete_logo()
+        return brand()
 
     @r.get("/overview")
     def overview():
@@ -456,7 +499,7 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     p = APIRouter(prefix="/api/inhouse/portal")
 
     def on():
-        if not svc.enabled:
+        if not svc.portal_on:
             raise HTTPException(404, tr("Requests are switched off. Ask the print room to turn them on."))
 
     def me(request: Request) -> dict:
@@ -482,16 +525,19 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     @p.get("/info")
     def info(request: Request):
         """What the request page needs before login: the name, whether sign-up is open, departments to pick."""
-        name = app.state.settings.get("farm_name") or ""
-        person = svc.session_person(request.cookies.get(COOKIE)) if svc.enabled else None
+        if not svc.portal_on:
+            # Switched off: say only that, nothing about the company, its departments or settings.
+            return {"enabled": False}
+        b = svc.brand(app.state.settings.get("farm_name") or "")
+        person = svc.session_person(request.cookies.get(COOKIE))
         owner = False
         auth = getattr(app.state, "auth", None)
         if auth and auth.enabled and auth.session(request.cookies.get(OWNER_COOKIE)):
             owner = True
         st = svc.settings()
-        return {"enabled": svc.enabled, "name": name, "signup": bool(st["signup_code"]) and svc.enabled,
+        return {"enabled": True, "name": b["name"], "brand": b, "signup": bool(st["signup_code"]),
                 "pickup": st["pickup"], "ask_cost_code": st["ask_cost_code"],
-                "departments": [{"id": d["id"], "name": d["name"]} for d in svc.departments()] if svc.enabled else [],
+                "departments": [{"id": d["id"], "name": d["name"]} for d in svc.departments()],
                 "me": me_view(person) if person else None, "print_room": owner,
                 "approval": st["approval"], "auto_max_qty": st["auto_max_qty"],
                 "personal_allowed": st["personal_allowed"], "personal_max_qty": st["personal_max_qty"],
@@ -710,10 +756,21 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
         v = svc.by_token(token)
         return svc.again(v["id"], person)
 
+    @p.get("/logo")
+    def portal_logo():
+        on()
+        path = svc.logo_path()
+        if not path:
+            raise HTTPException(404)
+        return _logo_response(path)
+
     app.include_router(p)
 
     @app.get("/request")
     def request_page():
+        if not svc.portal_on:
+            # Switched off by the print room: nothing to see, not even the login form.
+            return HTMLResponse(CLOSED_PAGE, status_code=404, headers={"Cache-Control": "no-cache"})
         return FileResponse(STATIC / "request.html", headers={"Cache-Control": "no-cache"})
 
     return r

@@ -74,7 +74,7 @@ tests/               pytest; API tests drive simulated printers end to end
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
 9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
-10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
+10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). `registerSettingsSection({id, order, module, render(el)})` adds a card to the Settings page after "Features". Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
 11. **Guided tour**: the tour (`static/tour.js`) shows what PrintFarm can do. It starts by itself once per browser
    (localStorage `printfarm.tour`, after setup), can be skipped at any step (button, ✕, Esc) and is started again from the
    `?` button in the sidebar or Settings → Guided tour (`startTour()`). A feature adds its own stop with
@@ -184,6 +184,14 @@ For companies that print for themselves: colleagues request parts, the print roo
   `/request#/scan/<token>` shows the part and can order it again.
 - Notifications: events `inhouse_request`, `inhouse_urgent`, `inhouse_reply`; colleagues can set a personal ntfy topic.
 - Switching profiles never deletes in-house data.
+- **Request page on/off and its look** (`inhouse.portal*` settings): `portal: false` closes `/request` (a plain 404 page,
+  no name), the portal API and colleagues' phone messages; the print room keeps working and adds requests itself
+  (`portalOn()` in `pages/inhouse.js` hides the links). Switch on Requests → Request page, on Settings
+  (`registerSettingsSection` in `extensions.js`) and in a setup-guide step (order 46). Look: `portal_name`,
+  `portal_welcome`, `portal_accent` (`#rrggbb`), logo in `<data>/inhouse/brand/` (so backups have it) via
+  `POST/DELETE /api/inhouse/logo`, served to colleagues at `/api/inhouse/portal/logo`. `static/request-brand.js` turns
+  the colour into readable accent variables (light and dark) and draws the live preview with the request page's own
+  look; `static/inhouse-brand.js` is the editor.
 
 ## Print queue and file library
 
