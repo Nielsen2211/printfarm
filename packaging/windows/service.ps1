@@ -32,13 +32,13 @@ switch ($Action) {
   'install' {
     New-Item -ItemType Directory -Force -Path $Data | Out-Null
     Stop-PrintFarm
-    $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$App\start.cmd`"" -WorkingDirectory $App
+    $taskAction = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$App\start.cmd`"" -WorkingDirectory $App
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
       -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     Register-ScheduledTask -TaskName $Task -Description 'PrintFarm: manages your 3D printers. Open http://printfarm.local' `
-      -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+      -Action $taskAction -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
     # Devices on the home network may connect (any network profile, but only from the local subnet, never the internet)
     Get-NetFirewallRule -DisplayName 'PrintFarm*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName 'PrintFarm' -Direction Inbound -Program $Python -Action Allow -Profile Any `
