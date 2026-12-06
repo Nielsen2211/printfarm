@@ -5,9 +5,14 @@ Tables: `library_files`, `queue_items`, `queue_runs`, `queue_printers` (migratio
 
 ## Concepts
 
-- **File** (`library_files`): an uploaded `.gcode` or `.3mf` with metadata read from the slicer
+- **File** (`library_files`): an uploaded `.gcode`, `.bgcode` or `.3mf` with metadata read from the slicer
   (time, grams, filament types/colours, printer model, thumbnail). A Bambu `.gcode.3mf` can hold
-  several **plates**; each plate is printed separately.
+  several **plates**; each plate is printed separately. `.gco` and `.g` are stored as `.gcode` (every
+  printer takes that name); 3D models (`.stl`, `.step`, `.obj`, ...) are refused with a "slice it first" message.
+- **Folders and tags**: `folder` is a path, `/` makes a subfolder (`Kunder/Ole`). Tags are in
+  `library_tags` (migration 9). Search columns `search_text`, `filament_types`, `colors` are kept up to
+  date by `Library.reindex(id)` (search logic in `app/queue/search.py`: typos forgiven, any word order,
+  `-word` leaves out, name matches rank first).
 - **Item** (`queue_items`): "print plate P of file F, N copies". Has priority (2 Haster, 1 Høj,
   0 Normal, -1 Lav), queue position, optional pin to a printer or group, `tag` for other modules,
   `held` (on hold), `options` (passed to the printer; `any_model`, `match_color` are queue options).
@@ -57,9 +62,18 @@ Browser push: `{"type": "queue.update"}` on the WebSocket whenever the queue cha
 ## REST
 
 Library
-- `GET /api/library/files?q=&folder=` · `GET /api/library/files/{id}` (includes `queued` items)
+- `GET /api/library/search` → `{items, total, offset, limit, sort}`. Filters: `q`, `folder` (`""` = no folder;
+  subfolders included unless `sub=false`), `tag` (repeat; all must match), `type` (filament, repeat; any),
+  `color` (hex, close match), `model`, `ext`, `sliced`, `printed=never|yes`, `time=short|medium|long|xlong`;
+  `sort` = relevance | recent | newest | oldest | name | name_desc | time | time_desc | filament | filament_desc |
+  size_desc | most_printed; `offset`, `limit` (≤ 500).
+- `GET /api/library/files` same filters, every match as a plain list · `GET /api/library/ids` same filters → `{ids, total}`
+- `GET /api/library/facets` → folders (with counts, parents included), tags, filament types, colours, printer models, file types
+- `POST /api/library/bulk` `{ids, action: move|add_tags|remove_tags|delete, folder, tags, force}` → `{done, skipped}`
+- `POST /api/library/folders/rename` `{old, new}` (subfolders move along) → `{moved}`
+- `GET /api/library/files/{id}` (includes `queued` items and `tags`)
 - `POST /api/library/files` multipart `files` (one or more), `folder` → list of files (`duplicate: true` if the same content was already there)
-- `PATCH /api/library/files/{id}` `{name, folder, notes}` · `DELETE /api/library/files/{id}[?force=true]` (409 if queued)
+- `PATCH /api/library/files/{id}` `{name, folder, notes, tags}` · `DELETE /api/library/files/{id}[?force=true]` (409 if queued)
 - `GET /api/library/files/{id}/thumbnail[?plate=N]` · `GET /api/library/files/{id}/download` · `GET /api/library/folders`
 
 Queue

@@ -7,7 +7,7 @@ import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -61,8 +61,22 @@ class PrinterPrefIn(BaseModel):
 
 class FilePatch(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=120)
-    folder: str | None = Field(None, max_length=60)
+    folder: str | None = Field(None, max_length=200)
     notes: str | None = Field(None, max_length=2000)
+    tags: list[str] | None = Field(None, max_length=30)
+
+
+class BulkIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    action: str                      # move | add_tags | remove_tags | delete
+    folder: str | None = Field(None, max_length=200)
+    tags: list[str] = Field([], max_length=30)
+    force: bool = False              # delete: also files waiting in the queue (their queue jobs go too)
+
+
+class FolderRenameIn(BaseModel):
+    old: str = Field(min_length=1, max_length=200)
+    new: str = Field(max_length=200)
 
 
 def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
@@ -84,13 +98,81 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         raise HTTPException(404, what)
 
     # ---------------------------------------------------------------- library
+    def filters(folder, sub, tag, type_, color, model, ext, sliced, printed, time_):
+        return dict(folder=folder, sub=sub, tags=tag or [], types=type_ or [], color=color, model=model, ext=ext,
+                    sliced=sliced, printed=printed, time=time_)
+
     @r.get("/api/library/files")
-    def list_files(q: str = "", folder: str | None = None):
-        return library.list(q.strip(), folder)
+    def list_files(q: str = "", folder: str | None = None, sub: bool = True, tag: list[str] = Query(None),
+                   type: list[str] = Query(None), color: str = "", model: str = "", ext: str = "",  # noqa: A002
+                   sliced: bool | None = None, printed: str = "", time: str = "", sort: str = ""):
+        """Every matching file as a list (no paging). The library page uses /api/library/search."""
+        return library.search(q.strip(), **filters(folder, sub, tag, type, color, model, ext, sliced, printed, time),
+                              sort=sort, limit=None)["items"]
+
+    @r.get("/api/library/search")
+    def search_files(q: str = "", folder: str | None = None, sub: bool = True, tag: list[str] = Query(None),
+                     type: list[str] = Query(None), color: str = "", model: str = "", ext: str = "",  # noqa: A002
+                     sliced: bool | None = None, printed: str = "", time: str = "", sort: str = "",
+                     offset: int = Query(0, ge=0), limit: int = Query(60, ge=1, le=500)):
+        return library.search(q.strip(), **filters(folder, sub, tag, type, color, model, ext, sliced, printed, time),
+                              sort=sort, offset=offset, limit=limit)
+
+    @r.get("/api/library/ids")
+    def search_ids(q: str = "", folder: str | None = None, sub: bool = True, tag: list[str] = Query(None),
+                   type: list[str] = Query(None), color: str = "", model: str = "", ext: str = "",  # noqa: A002
+                   sliced: bool | None = None, printed: str = "", time: str = ""):
+        """The ids of every match, for "select all" (same filters as /api/library/search)."""
+        return library.search(q.strip(), **filters(folder, sub, tag, type, color, model, ext, sliced, printed, time),
+                              ids_only=True)
+
+    @r.get("/api/library/facets")
+    def facets():
+        return library.facets()
 
     @r.get("/api/library/folders")
     def folders():
         return library.folders()
+
+    @r.post("/api/library/folders/rename")
+    def rename_folder(p: FolderRenameIn):
+        n = library.rename_folder(p.old, p.new)
+        if n:
+            queue.changed()
+        return {"moved": n}
+
+    @r.post("/api/library/bulk")
+    def bulk(p: BulkIn):
+        if p.action not in ("move", "add_tags", "remove_tags", "delete"):
+            raise HTTPException(400, tr("Unknown action"))
+        if p.action == "move" and p.folder is None:
+            raise HTTPException(400, tr("Choose a folder"))
+        if p.action in ("add_tags", "remove_tags") and not p.tags:
+            raise HTTPException(400, tr("Write at least one tag"))
+        active = queue.items("active") if p.action == "delete" else []
+        done, skipped = 0, []
+        for fid in dict.fromkeys(p.ids):
+            f = library.get(fid)
+            if not f:
+                continue
+            if p.action == "move":
+                library.update(fid, folder=p.folder)
+            elif p.action == "add_tags":
+                library.add_tags(fid, p.tags)
+            elif p.action == "remove_tags":
+                library.remove_tags(fid, p.tags)
+            else:
+                busy = [i for i in active if i["file_id"] == fid]
+                if any(i["printing"] for i in busy):
+                    skipped.append({"id": fid, "name": f["name"], "reason": tr("The file is being printed right now")})
+                    continue
+                if busy and not p.force:
+                    skipped.append({"id": fid, "name": f["name"], "reason": tr("The file is in the queue")})
+                    continue
+                library.delete(fid)
+            done += 1
+        queue.changed()
+        return {"done": done, "skipped": skipped}
 
     @r.post("/api/library/files", status_code=201)
     async def upload(files: list[UploadFile] = File(...), folder: str = Form("")):
@@ -118,8 +200,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     @r.patch("/api/library/files/{fid}")
     def patch_file(fid: int, p: FilePatch):
         library.get(fid) or nf(tr("File not found"))
-        library.update(fid, name=p.name.strip() if p.name else None, folder=p.folder.strip() if p.folder is not None else None,
-                       notes=p.notes)
+        library.update(fid, name=p.name.strip() if p.name else None, folder=p.folder, notes=p.notes, tags=p.tags)
         queue.changed()
         return library.get(fid)
 

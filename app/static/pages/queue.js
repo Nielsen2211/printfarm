@@ -221,22 +221,31 @@ function wireTotal(el, file) {
 
 export async function addDialog(file = null) {
   if (!file) {
-    const files = await act(() => api("/api/library/files")) || [];
+    // Search on the server: forgiving (typos, any word order) and fast with thousands of files.
+    const first = await act(() => api("/api/library/search?limit=40"));
+    if (!first) return;
     const { el, close } = openModal(`<h2>${t("Add to queue")}</h2>
       <p>${t("Choose a file from your library.")}</p>
-      <div class="field"><input id="pk-q" type="search" placeholder="${t("Search…")}"></div>
+      <div class="field"><input id="pk-q" type="search" placeholder="${t("Search…")}" autocomplete="off"></div>
       <div class="q-pick" id="pk-list"></div>
       <div class="btn-row"><a class="btn ghost" href="#/library" id="pk-up">${icon("upload")}${t("Upload new files")}</a></div>`, { wide: true });
+    const empty = !first.total;
+    let files = first.items, timer, token = 0;
     const drawList = () => {
-      const q = el.querySelector("#pk-q").value.toLowerCase();
-      const shown = files.filter((f) => f.name.toLowerCase().includes(q));
-      el.querySelector("#pk-list").innerHTML = shown.length ? shown.map((f) => `<button data-id="${f.id}">${thumb(f.thumbnail_url)}
+      el.querySelector("#pk-list").innerHTML = files.length ? files.map((f) => `<button data-id="${f.id}">${thumb(f.thumbnail_url)}
         <span><strong>${esc(f.name)}</strong><span class="q-meta">${facts(f).join("")}</span></span>
         <small>${f.print_count ? `${t("printed")} ${f.print_count}×` : ""}</small></button>`).join("")
-        : `<p class="hint">${files.length ? t("No files match.") : t("The library is empty. Upload your .gcode or .3mf files first.")}</p>`;
+        : `<p class="hint">${empty ? t("The library is empty. Upload your .gcode or .3mf files first.") : t("No files match.")}</p>`;
       el.querySelectorAll("#pk-list button").forEach((b) => b.onclick = () => { close(); addDialog(files.find((f) => f.id === +b.dataset.id)); });
     };
-    el.querySelector("#pk-q").oninput = drawList;
+    el.querySelector("#pk-q").oninput = (e) => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const my = ++token;
+        const r = await api(`/api/library/search?limit=40&q=${encodeURIComponent(e.target.value.trim())}`).catch(() => null);
+        if (r && my === token) { files = r.items; drawList(); }
+      }, 160);
+    };
     el.querySelector("#pk-up").onclick = close;
     drawList();
     el.querySelector("#pk-q").focus();

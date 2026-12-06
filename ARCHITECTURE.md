@@ -144,7 +144,11 @@ Module id `business` (`ready=True` set in `business/routes.py`); on by default f
 `app/queue/` (see `docs/queue-api.md`): file library with slicer metadata, print queue with automatic start on free printers,
 and a planner that fits jobs to the owner's day (`Schedule`: awake hours or fixed plate-change rounds). Modules `queue`
 (pages Printkø, Bibliotek, Plan) and `rounds` (offers fixed rounds in "Din dag"). Front end: `pages/queue.js`, `pages/library.js`,
-`pages/plan.js`, shared bits in `queue-common.js`, wizard step in `queue-setup.js`, styles in `queue.css`. Other modules use
+`pages/plan.js`, shared bits in `queue-common.js`, wizard step in `queue-setup.js`, styles in `queue.css`.
+Library search (`queue/search.py`, pure): forgiving word search (typos, any order, `-word`), plus filters on folder
+(`/` = subfolder), tags (`library_tags`), filament type/colour, printer model, print time; sorting and paging via
+`GET /api/library/search`, filter choices from `/api/library/facets`, bulk edit `POST /api/library/bulk`. Call
+`library.reindex(id)` after changing a file's row directly. Danish for the page in `lang/da/library.js`. Other modules use
 `app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
 
 ## Backup, restore and update (`app/system/`)
