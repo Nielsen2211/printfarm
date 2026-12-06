@@ -16,7 +16,7 @@ from .sources import CameraError, local
 from .hub import CameraHub
 
 register_module(Module("camera", "Cameras", "See live pictures from the printers' cameras, also on your phone.",
-                       ("hobby", "business", "farm"), ready=True, order=25, icon="camera"))
+                       ("hobby", "business", "farm", "inhouse"), ready=True, order=25, icon="camera"))
 
 BOUNDARY = "pfframe"
 NO_CACHE = {"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"}

@@ -1,4 +1,4 @@
-"""App settings, user profile (hobby / business / farm) and switchable modules.
+"""App settings, user profile (hobby / business / farm / inhouse) and switchable modules.
 
 Feature packages declare themselves with ``register_module`` (or update the
 pre-declared entry below) and check ``is_enabled(db, "<id>")`` where needed.
@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 
 from .db import Database
 
-PROFILES = ("hobby", "business", "farm")
+PROFILES = ("hobby", "business", "farm", "inhouse")  # inhouse: a company printing parts for itself
 
 
 @dataclass
@@ -35,9 +35,9 @@ def register_module(m: Module) -> Module:
 
 # Pre-declared so the setup wizard can offer them already. Feature threads flip ready=True.
 register_module(Module("queue", "Print queue", "Queue prints and send them automatically to the next free printer.",
-                       ("hobby", "business", "farm"), order=10, icon="layers", ready=True))
+                       ("hobby", "business", "farm", "inhouse"), order=10, icon="layers", ready=True))
 register_module(Module("filament", "Filament", "Keep track of your spools, colours, drying and what each print costs.",
-                       ("hobby", "business", "farm"), ready=True, order=20, icon="spool"))
+                       ("hobby", "business", "farm", "inhouse"), ready=True, order=20, icon="spool"))
 register_module(Module("rounds", "Rounds and plate changes", "Plan set rounds where you clear plates, so the printers never stand idle.",
                        ("farm",), order=30, icon="clock", ready=True))
 register_module(Module("business", "Business", "Products, production runs, stock, orders and shipping.",

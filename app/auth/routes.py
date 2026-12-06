@@ -15,8 +15,9 @@ from .service import COOKIE, MIN_LENGTH, AuthService
 
 # Reachable without logging in: the app shell, the login API and the files a phone needs to install the app.
 PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/info",
-                "/manifest.webmanifest", "/sw.js", "/favicon.ico"}
-PUBLIC_PREFIX = ("/static/",)
+                "/manifest.webmanifest", "/sw.js", "/favicon.ico", "/request"}
+# The request page for colleagues (app/inhouse) checks its own login, so the owner's login doesn't guard it.
+PUBLIC_PREFIX = ("/static/", "/api/inhouse/portal/")
 API_V1 = "/api/v1"                       # the open API: API keys only (see app/publicapi)
 API_PUBLIC = {"/api/v1/openapi.json"}
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -96,7 +97,7 @@ class AuthGuard:
         unsafe = scope["type"] == "websocket" or scope.get("method") in UNSAFE
         if unsafe and cross_site(headers):
             return await self._deny(scope, receive, send, 403, tr("Requests from other websites are not allowed."))
-        public = path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX)
+        public = (path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX)) and "/.." not in path
         if not public and self.auth.enabled:
             sess = self.auth.session(read_cookie(headers))
             if not sess:

@@ -157,6 +157,34 @@ Module id `business` (`ready=True` set in `business/routes.py`); on by default f
   `lang/da/business-sales.js`, server Danish in `sales_da.py`.
 - Uses the queue only through `app.state.queue` (`add_item`, `cancel_by_tag`, `items(tag=)`) and `app.state.library` (`get`), and works without them.
 
+## In-house production (`app/inhouse/`, profile `inhouse`)
+
+For companies that print for themselves: colleagues request parts, the print room approves and prints them. Module id
+`inhouse` (on by default for the `inhouse` profile, with queue, filament, maintenance and camera). Migration 11 adds the
+`inhouse_*` tables. Service `InhouseService` in `service.py`, routes in `routes.py`, server Danish in `da.py`.
+
+- **Two sides.** The print room uses the normal app (`static/pages/inhouse.js`, tabs: requests, spare parts, departments
+  & people, statistics, usage, request page). Colleagues use `/request` (`static/request.html/.js/.css`, mobile first),
+  which only talks to `/api/inhouse/portal/...`. Colleagues have their own accounts (`inhouse_people`, scrypt passwords,
+  invite links, optional sign-up code) and their own cookie `pf_request`; `auth/routes.py` leaves `/request` and the
+  portal API public, and every portal call checks that session. A colleague session never opens the owner API.
+  Roles: `requester`, `approver` (can approve requests from their department in the portal).
+- **Kinds**: `print` (describe a part or pick a spare part), `file` (own STL/3MF/STEP or a MakerWorld/Printables/
+  Thingiverse link, colour), `design` (visit/drop-off -> designing -> prototype -> fits/changes, with a to-buy list).
+  `personal` = "Non-production" (label renamable in settings `inhouse.personal_label`): low priority, capped, can be
+  turned off, kept apart in usage and never on a work cost code.
+- **Status is automatic where the app can know it**: approve with a file -> queue item tagged `inhouse:<id>`;
+  `queue_item_started` -> printing, `queue_item_finished` -> usage row (+ misprint if failed/cancelled, requeued),
+  `queue_item_done` -> printed. The print room checks and releases (printed -> ready) by hand unless
+  `auto_release`; a misprint found on inspection is `decide action=misprint` (waste row, requeued at the top).
+  ETA comes from the queue plan. Spare parts with a file within `auto_max_qty` can be auto-approved (rule `approval`).
+- **Usage and statistics**: `inhouse_usage` is a ledger (grams, seconds, parts, outcome); `usage(month)` per department
+  and cost code, `usage.csv` for the monthly report, `stats(days)` adds costs from `filament.*` and `pricing.*` rates.
+- **QR**: each request has a token; the 62x40 mm label and the A4 poster are bare pages under `#/inhouse/print/...`;
+  `/request#/scan/<token>` shows the part and can order it again.
+- Notifications: events `inhouse_request`, `inhouse_urgent`, `inhouse_reply`; colleagues can set a personal ntfy topic.
+- Switching profiles never deletes in-house data.
+
 ## Print queue and file library
 
 `app/queue/` (see `docs/queue-api.md`): file library with slicer metadata, print queue with automatic start on free printers,

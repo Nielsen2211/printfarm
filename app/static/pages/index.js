@@ -22,3 +22,4 @@ import "./cameras.js";
 import "./system.js";
 import "./maintenance.js";
 import "../plateswap.js";
+import "./inhouse.js";

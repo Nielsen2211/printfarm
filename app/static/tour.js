@@ -174,12 +174,14 @@ function place() {
 
 // ---- built-in stops -------------------------------------------------------------------------
 const nav = (href) => `#nav a[href="#/${href}"]`;
-const big = (p) => p === "business" || p === "farm";
+const big = (p) => p === "business" || p === "farm" || p === "inhouse";
 
 registerTourStep({
   id: "welcome", order: 0, icon: "sparkles",
   title: () => t("Welcome to PrintFarm"),
-  text: (p) => p === "farm"
+  text: (p) => p === "inhouse"
+    ? t("Want a quick tour? In about a minute you'll see how colleagues send requests, how you approve and print them, and how usage is counted per department.")
+    : p === "farm"
     ? t("Want a quick tour? In about a minute you'll see how PrintFarm keeps your whole farm running: the queue, the plan, filament and the business side.")
     : p === "business"
       ? t("Want a quick tour? In about a minute you'll see how PrintFarm runs your printers and helps with products, orders and stock.")

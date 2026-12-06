@@ -52,10 +52,11 @@ registerPage({
     const save = (values, msg) => act(async () => { await api("/api/settings", { method: "PUT", body: values }); await reloadSettings(); }, msg);
     $$("[data-p]", main).forEach((b) => b.onclick = async () => {
       $$("[data-p]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
-      // Going up (hobby → business → farm) switches on that profile's features. Nothing is ever deleted or turned off.
-      const rank = { hobby: 0, business: 1, farm: 2 };
+      // Going up (hobby → business → farm), or to in-house, switches on that profile's features.
+      // Nothing is ever deleted or turned off, so switching back and forth keeps every request, order and file.
+      const rank = { hobby: 0, business: 1, inhouse: 1, farm: 2 };
       const values = { profile: b.dataset.p };
-      const up = rank[b.dataset.p] > rank[store.settings.profile];
+      const up = b.dataset.p !== store.settings.profile && (b.dataset.p === "inhouse" || rank[b.dataset.p] > rank[store.settings.profile]);
       if (up) for (const m of store.modules) if (m.ready && m.default_for.includes(b.dataset.p)) values[`modules.${m.id}`] = true;
       await save(values, up ? t("Profile saved. The new features are on, and everything you had is kept.") : t("Profile saved"));
       if (up) this.render(main);
