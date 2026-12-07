@@ -86,7 +86,7 @@ function login() {
       <div class="login-err" id="rq-err"></div>
       <button class="btn primary lg login-btn" type="submit">${t("Log in")}</button></form>
     ${S.info.signup ? `<p class="login-help">${t("First time here?")} <a href="#/signup">${t("Create an account")}</a></p>` : ""}
-    <p class="login-help">${t("Forgot your password or no account? Ask the print room for a link.")}
+    <p class="login-help">${S.info.signup ? t("Forgot your password? Ask the print room for a link.") : t("Forgot your password or no account? Ask the print room for a link.")}
       ${S.info.print_room ? `<br><a href="/#/inhouse">${t("You're logged in to the print room. Open it here.")}</a>` : ""}</p>`);
   $("#rq-login").onsubmit = async (e) => {
     e.preventDefault();
@@ -115,23 +115,40 @@ async function invite(token) {
 }
 
 function signup() {
-  authShell(t("Create an account"), t("You need the sign-up code from the print room (it's on the poster)."), `
+  const code = S.info.signup_mode === "code";
+  authShell(t("Create an account"), code ? t("You need the sign-up code from the print room (it's on the poster).")
+    : t("Use your work e-mail. The print room approves new accounts before you can order."), `
     <form class="form" id="rq-su">
-      <div class="field"><label for="su-code">${t("Sign-up code")}</label><input id="su-code" required autocomplete="off"></div>
+      ${code ? `<div class="field"><label for="su-code">${t("Sign-up code")}</label><input id="su-code" required autocomplete="off"></div>` : ""}
       <div class="field"><label for="su-name">${t("Your name")}</label><input id="su-name" required autocomplete="name"></div>
-      <div class="field"><label for="su-login">${t("Login")}</label><input id="su-login" required autocapitalize="off" autocomplete="username" placeholder="${esc(t("E-mail or initials"))}"></div>
+      <div class="field"><label for="su-login">${t("Work e-mail")}</label><input id="su-login" type="email" required autocapitalize="off" autocomplete="email" placeholder="ole@firma.dk">
+        <div class="hint">${t("You log in with it.")}</div></div>
       ${S.info.departments.length ? `<div class="field"><label for="su-dept">${t("Department")}</label><select id="su-dept"><option value="">${t("Choose …")}</option>${S.info.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select></div>` : ""}
-      <div class="field"><label for="su-pw">${t("Password")}</label><input id="su-pw" type="password" minlength="6" required autocomplete="new-password"></div>
-      <div class="login-err" id="rq-err"></div><button class="btn primary lg login-btn" type="submit">${t("Create account")}</button></form>
+      <div class="field"><label for="su-pw">${t("Password")}</label><input id="su-pw" type="password" minlength="6" required autocomplete="new-password"><div class="hint">${t("At least 6 characters.")}</div></div>
+      ${code ? "" : `<div class="field"><label for="su-note">${t("Anything the print room should know?")} <span class="faint">(${t("optional")})</span></label>
+        <input id="su-note" maxlength="500" placeholder="${esc(t("E.g. I'm new in Maintenance"))}"></div>`}
+      <div class="login-err" id="rq-err"></div><button class="btn primary lg login-btn" type="submit">${code ? t("Create account") : t("Ask for an account")}</button></form>
     <p class="login-help"><a href="#/">${t("I already have an account")}</a></p>`);
   $("#rq-su").onsubmit = async (e) => {
     e.preventDefault();
+    const btn = $("#rq-su button[type=submit]");
+    btn.disabled = true;
     try {
-      S.me = await api(`${P}/signup`, { method: "POST", body: { code: $("#su-code").value, name: $("#su-name").value, login: $("#su-login").value,
-        password: $("#su-pw").value, department_id: +($("#su-dept")?.value || 0) || null } });
+      const r = await api(`${P}/signup`, { method: "POST", body: { code: $("#su-code")?.value || "", name: $("#su-name").value, login: $("#su-login").value,
+        password: $("#su-pw").value, department_id: +($("#su-dept")?.value || 0) || null, note: $("#su-note")?.value || "" } });
+      if (r.pending) return waiting(r);
+      S.me = r;
       location.hash = "#/";
-    } catch (err) { $("#rq-err").textContent = err.message; }
+      toast(t("You're in! Send your first request."), "ok");
+    } catch (err) { $("#rq-err").textContent = err.message; btn.disabled = false; }
   };
+}
+
+function waiting(r) {
+  authShell(t("Thanks, {name}", { name: r.name.split(" ")[0] }),
+    t("Your account is waiting for the print room to approve it. Then you can log in with <b>{login}</b>.", { login: esc(r.email) }),
+    `<p class="muted">${t("You'll usually hear back within a working day. If it's urgent, call or drop by the print room.")}</p>
+     <a class="btn lg login-btn" href="#/">${t("Back to log in")}</a>`);
 }
 
 // ---------------------------------------------------------------- home: start a request + my requests
