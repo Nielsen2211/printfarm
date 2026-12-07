@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build a ready-to-use Raspberry Pi image with PrintFarm on it:
-#   dist/printfarm-pi-<version>.img.xz             write it to an SD card with Raspberry Pi Imager
-#   dist/printfarm-pi.rpi-imager-manifest          lets Imager offer "PrintFarm" with Wi-Fi/user settings
+# Build a ready-to-use Raspberry Pi image with Spoolmill on it:
+#   dist/spoolmill-pi-<version>.img.xz             write it to an SD card with Raspberry Pi Imager
+#   dist/spoolmill-pi.rpi-imager-manifest          lets Imager offer "Spoolmill" with Wi-Fi/user settings
 #
 #   sudo packaging/raspberrypi/build-image.sh
 #
 # Starts from the newest official Raspberry Pi OS Lite (64-bit), so Imager's settings (Wi-Fi, user, hostname, SSH)
-# keep working. Inside: PrintFarm as a git clone in /opt/printfarm (one-click updates from the app), its own
-# 'printfarm' user, a service on port 80 (http://printfarm.local), ffmpeg for Bambu X1/H2 cameras, avahi, and the
+# keep working. Inside: Spoolmill as a git clone in /opt/spoolmill (one-click updates from the app), its own
+# 'spoolmill' user, a service on port 80 (http://spoolmill.local), ffmpeg for Bambu X1/H2 cameras, avahi, and the
 # printer network helper (the Pi's Wi-Fi as the printers' own network while the Pi is on the cable), the setup menu
-# that opens at every SSH login (printfarm-setup) and the setup Wi-Fi "PrintFarm-Setup" when the Pi finds no network.
+# that opens at every SSH login (spoolmill-setup) and the setup Wi-Fi "Spoolmill-Setup" when the Pi finds no network.
 # Runs on an ARM Linux machine (GitHub Actions ubuntu-24.04-arm), or on x86 with qemu-user-static; needs root for loop devices.
 #
 # Settings:  PI_BASE_URL (another base image)  IMAGE_URL (where the .img.xz will be downloaded from)
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/../.."
 ROOT="$(pwd)"
 VERSION="$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("app/__init__.py").read()).group(1))')"
 BASE_URL="${PI_BASE_URL:-https://downloads.raspberrypi.com/raspios_lite_arm64_latest}"
-NAME="printfarm-pi-$VERSION"
+NAME="spoolmill-pi-$VERSION"
 IMAGE_URL="${IMAGE_URL:-https://github.com/Nielsen2211/printfarm/releases/download/v$VERSION/$NAME.img.xz}"
 WORK="$ROOT/build/pi"
 MNT="$WORK/mnt"
@@ -47,7 +47,7 @@ curl -fL --retry 3 -o "$WORK/base.img.xz" "$BASE_URL"
 xz -dc "$WORK/base.img.xz" > "$IMG"
 rm -f "$WORK/base.img.xz"
 
-echo "== Room for PrintFarm (+1.5 GB)"
+echo "== Room for Spoolmill (+1.5 GB)"
 truncate -s +1536M "$IMG"
 parted -s "$IMG" resizepart 2 100%
 LOOP="$(losetup -fP --show "$IMG")"
@@ -63,15 +63,15 @@ cp /etc/resolv.conf "$MNT/etc/resolv.conf"
 if [ -e "$MNT/etc/cloud/cloud.cfg" ]; then INIT=cloudinit-rpi; else INIT=systemd; fi
 echo "== Imager settings format: $INIT"
 
-echo "== PrintFarm (git clone, so updates work from the app)"
-git clone -q --no-local "$ROOT" "$MNT/opt/printfarm"
-git -C "$MNT/opt/printfarm" checkout -q -B main
-git -C "$MNT/opt/printfarm" remote set-url origin https://github.com/Nielsen2211/printfarm.git
-git -C "$MNT/opt/printfarm" config branch.main.remote origin
-git -C "$MNT/opt/printfarm" config branch.main.merge refs/heads/main
-git -C "$MNT/opt/printfarm" update-ref refs/remotes/origin/main HEAD   # the app's first update check fetches the real one
+echo "== Spoolmill (git clone, so updates work from the app)"
+git clone -q --no-local "$ROOT" "$MNT/opt/spoolmill"
+git -C "$MNT/opt/spoolmill" checkout -q -B main
+git -C "$MNT/opt/spoolmill" remote set-url origin https://github.com/Nielsen2211/printfarm.git
+git -C "$MNT/opt/spoolmill" config branch.main.remote origin
+git -C "$MNT/opt/spoolmill" config branch.main.merge refs/heads/main
+git -C "$MNT/opt/spoolmill" update-ref refs/remotes/origin/main HEAD   # the app's first update check fetches the real one
 # the working tree may hold changes that are not committed yet (a test build): copy the files over
-cp -a app packaging run.py requirements.txt install.sh "$MNT/opt/printfarm/"
+cp -a app packaging run.py requirements.txt install.sh "$MNT/opt/spoolmill/"
 
 echo "== Packages and service (inside the image, emulated ARM; takes a while)"
 chroot "$MNT" /bin/bash -euo pipefail <<'CHROOT'
@@ -79,7 +79,7 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends python3-venv python3-pip git ffmpeg openssl avahi-daemon ca-certificates \
   network-manager dnsmasq-base nftables iw rfkill >/dev/null   # network tools: Settings → Printer network
-/opt/printfarm/install.sh --user printfarm --port 80 --no-start --appliance
+/opt/spoolmill/install.sh --user spoolmill --port 80 --no-start --appliance
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache
 CHROOT
@@ -87,8 +87,8 @@ rm -f "$MNT/etc/resolv.conf"
 if [ -e "$WORK/resolv.conf.orig" ] || [ -L "$WORK/resolv.conf.orig" ]; then mv "$WORK/resolv.conf.orig" "$MNT/etc/resolv.conf"; fi
 cat > "$MNT/etc/motd" <<'MOTD'
 
-  PrintFarm is running.  Open  http://printfarm.local  in a browser on your network.
-  Setup menu (Wi-Fi, address, password, updates):  printfarm-setup
+  Spoolmill is running.  Open  http://spoolmill.local  in a browser on your network.
+  Setup menu (Wi-Fi, address, password, updates):  spoolmill-setup
 
 MOTD
 cleanup
@@ -105,7 +105,7 @@ DL_SIZE="$(stat -c %s "$XZ")"
 DL_SHA="$(sha256sum "$XZ" | cut -d' ' -f1)"
 
 # A manifest for Raspberry Pi Imager: "Content Repository → Use custom URL/file", or double-click it.
-python3 - "$ROOT/dist/printfarm-pi.rpi-imager-manifest" <<PY
+python3 - "$ROOT/dist/spoolmill-pi.rpi-imager-manifest" <<PY
 import json, sys
 dev = lambda name, tags, desc: {"name": name, "tags": tags, "description": desc, "matching_type": "inclusive",
                                 "capabilities": []}
@@ -116,8 +116,8 @@ manifest = {
     dev("Raspberry Pi 3", ["pi3-64bit"], "Raspberry Pi 3 Model B / B+ (works, but a Pi 4 or 5 is nicer)"),
   ]},
   "os_list": [{
-    "name": "PrintFarm",
-    "description": "Raspberry Pi OS Lite (64-bit) with PrintFarm ready to go. Set your Wi-Fi below (or later: join the Wi-Fi PrintFarm-Setup, password printfarm), then open http://printfarm.local",
+    "name": "Spoolmill",
+    "description": "Raspberry Pi OS Lite (64-bit) with Spoolmill ready to go. Set your Wi-Fi below (or later: join the Wi-Fi Spoolmill-Setup, password spoolmill), then open http://spoolmill.local",
     "icon": "https://raw.githubusercontent.com/Nielsen2211/printfarm/main/app/static/pwa/icon-192.png",
     "url": "$IMAGE_URL",
     "extract_size": $EXTRACT_SIZE,
@@ -132,4 +132,4 @@ manifest = {
 }
 open(sys.argv[1], "w").write(json.dumps(manifest, indent=2) + "\n")
 PY
-echo "Built $XZ ($((DL_SIZE / 1048576)) MB) and dist/printfarm-pi.rpi-imager-manifest"
+echo "Built $XZ ($((DL_SIZE / 1048576)) MB) and dist/spoolmill-pi.rpi-imager-manifest"

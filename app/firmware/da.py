@@ -6,10 +6,10 @@ add_translations("da", {
     "An update is already running on this printer": "Der kører allerede en opdatering på denne printer",
     "Check the printer.": "Tjek printeren.",
     "Couldn't download the update: {e}": "Kunne ikke hente opdateringen: {e}",
-    "PrintFarm can't download this update by itself. Download it from the maker and choose the file.":
-        "PrintFarm kan ikke selv hente denne opdatering. Hent den hos producenten, og vælg filen.",
-    "PrintFarm stopped during the update. Check the printer.": "PrintFarm stoppede under opdateringen. Tjek printeren.",
-    "PrintFarm's printer network isn't on": "PrintFarms printernetværk er ikke tændt",
+    "Spoolmill can't download this update by itself. Download it from the maker and choose the file.":
+        "Spoolmill kan ikke selv hente denne opdatering. Hent den hos producenten, og vælg filen.",
+    "Spoolmill stopped during the update. Check the printer.": "Spoolmill stoppede under opdateringen. Tjek printeren.",
+    "Spoolmill's printer network isn't on": "Spoolmills printernetværk er ikke tændt",
     "Prusa printers need the .bbf file": "Prusa-printere skal bruge .bbf-filen",
     "That doesn't look like a firmware file": "Det ligner ikke en firmwarefil",
     "That file name can't be used": "Det filnavn kan ikke bruges",
@@ -21,8 +21,8 @@ add_translations("da", {
         "Printeren er allerede i gang med at opdatere noget. Prøv igen om et par minutter.",
     "The update took too long. Check the printer.": "Opdateringen tog for lang tid. Tjek printeren.",
     "There is nothing to update": "Der er intet at opdatere",
-    "This printer can't receive update files from PrintFarm": "Denne printer kan ikke modtage opdateringsfiler fra PrintFarm",
-    "This printer is updated on its own screen, not from PrintFarm": "Denne printer opdateres på sin egen skærm, ikke fra PrintFarm",
+    "This printer can't receive update files from Spoolmill": "Denne printer kan ikke modtage opdateringsfiler fra Spoolmill",
+    "This printer is updated on its own screen, not from Spoolmill": "Denne printer opdateres på sin egen skærm, ikke fra Spoolmill",
     "Update file copied: {file}": "Opdateringsfil kopieret: {file}",
     "{name} is offline": "{name} er offline",
     "{name} is printing. Update when the print is done.": "{name} printer. Opdatér, når printet er færdigt.",
@@ -30,11 +30,11 @@ add_translations("da", {
     "{name}: firmware update": "{name}: firmwareopdatering",
     "{name}: the update didn't finish": "{name}: opdateringen blev ikke færdig",
     "{what} was updated.": "{what} blev opdateret.",
-    "{what} {latest} is out (you have {version}). Open Firmware in PrintFarm to update.":
-        "{what} {latest} er ude (du har {version}). Åbn Firmware i PrintFarm for at opdatere.",
+    "{what} {latest} is out (you have {version}). Open Firmware in Spoolmill to update.":
+        "{what} {latest} er ude (du har {version}). Åbn Firmware i Spoolmill for at opdatere.",
     "Printer": "Printer",
     "Updating firmware": "Opdaterer firmware",
-    "This printer can't be updated from PrintFarm": "Denne printer kan ikke opdateres fra PrintFarm",
-    "This printer can't receive update files from PrintFarm": "Denne printer kan ikke modtage opdateringsfiler fra PrintFarm",
+    "This printer can't be updated from Spoolmill": "Denne printer kan ikke opdateres fra Spoolmill",
+    "This printer can't receive update files from Spoolmill": "Denne printer kan ikke modtage opdateringsfiler fra Spoolmill",
     "The printer didn't say which firmware it has": "Printeren fortalte ikke, hvilken firmware den har",
 })

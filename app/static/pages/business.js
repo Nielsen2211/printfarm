@@ -179,7 +179,7 @@ async function renderOverview(main) {
   const s = B.settings;
   const steps = [
     [products.length > 0, t("Create your first product"), "#/business/products", t("E.g. a hook or a figure, with how many fit on a plate.")],
-    [boxes.length > 0, t("Add the boxes you ship in"), "#/business/shipping", t("Then PrintFarm can work out which boxes an order goes in.")],
+    [boxes.length > 0, t("Add the boxes you ship in"), "#/business/shipping", t("Then Spoolmill can work out which boxes an order goes in.")],
     [!!s.sender?.name, t("Enter your sender address"), "#settings", t("It goes on address labels.")],
     [ov.runs.length > 0 || ov.stock_units > 0, t("Start a production run or count your stock"), "#/business/runs", t("E.g. 500 pcs. It counts up by itself as prints finish.")],
   ];
@@ -297,7 +297,7 @@ async function renderProducts(main) {
         <td class="r num">${p.margin_per_unit != null ? money(p.margin_per_unit) : "–"}</td>
         <td class="r num ${p.low ? "biz-warn" : ""}">${num(p.available)}${p.in_production ? ` <span class="hint">+${num(p.in_production)}</span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("No products yet")}</h2>
-      <p>${t("A product is what you sell. Say how many fit on a plate, and PrintFarm works out time, price and stock for you.")}</p>
+      <p>${t("A product is what you sell. Say how many fit on a plate, and Spoolmill works out time, price and stock for you.")}</p>
       <button class="btn primary" id="new-prod2">${icon("plus")}${t("Create your first product")}</button></div>`}
     ${archived.length ? `<details class="biz-archived"><summary>${t("Archived products")} (${archived.length})</summary>
       <div class="panel biz-table"><table><tbody>${archived.map((p) => `<tr data-id="${p.id}" class="click"><td>${esc(p.name)}</td><td class="r num">${num(p.on_hand)} ${t("in stock")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
@@ -605,7 +605,7 @@ async function renderOrders(main) {
         <td>${pill(ORDER_STATE[o.state])}${o.state === "waiting" ? `<div class="hint">${t("{n} pcs missing", { n: num(o.missing_units) })}</div>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`
     : `<div class="panel empty"><div class="empty-art">${icon("edit")}</div>${all.length ? `<p>${t("No orders in this view.")}</p>` : `<h2>${t("No orders yet")}</h2>
-      <p>${t("Enter your orders here, e.g. from Etsy, your web shop or a market. PrintFarm checks whether the items are in stock and tells you what to produce.")}</p>
+      <p>${t("Enter your orders here, e.g. from Etsy, your web shop or a market. Spoolmill checks whether the items are in stock and tells you what to produce.")}</p>
       <a class="btn primary" href="#/business/orders/new">${icon("plus")}${t("Create first order")}</a>`}</div>`}`;
   main.querySelectorAll("[data-f]").forEach((c) => c.onclick = () => { orderFilter = c.dataset.f; renderOrders(main); });
   main.querySelectorAll("tr[data-id]").forEach((tr) => tr.onclick = () => { location.hash = `#/business/orders/${tr.dataset.id}`; });
@@ -856,7 +856,7 @@ async function renderShipping(main) {
         ${boxes.map((b) => `<tr class="${b.archived ? "biz-dim" : ""}"><td><strong>${esc(b.name)}</strong></td><td class="num">${num(b.length_mm)} × ${num(b.width_mm)} × ${num(b.height_mm)} mm <span class="hint">${num(b.volume_l, 1)} L</span></td>
           <td class="r num">${num(b.max_weight_g / 1000, 1)} kg</td><td class="r num">${b.cost ? money(b.cost) : "–"}</td>
           <td class="r num">${b.stock == null ? "–" : num(b.stock)}</td><td class="r"><button class="btn sm" data-box="${b.id}">${t("Edit")}</button></td></tr>`).join("")}
-        </tbody></table>` : `<div class="empty"><p>${t("Add the boxes and bags you ship in, with inside sizes. Then PrintFarm works out which box each order goes in, and how many boxes you need today.")}</p>
+        </tbody></table>` : `<div class="empty"><p>${t("Add the boxes and bags you ship in, with inside sizes. Then Spoolmill works out which box each order goes in, and how many boxes you need today.")}</p>
         <button class="btn primary" id="add-box2">${icon("plus")}${t("Add your first box")}</button></div>`}</section>
     <p class="biz-hintline"><span>${t("Sender on labels")}:</span> ${senderLines().length ? `<b>${senderLines().map(esc).join(", ")}</b>` : `<span class="hint">${t("not filled in yet")}</span>`}
       <button class="btn sm ghost" id="sender">${icon("edit")}${t("Edit")}</button></p>`;

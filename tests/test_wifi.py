@@ -25,7 +25,7 @@ def load(name, path):
 
 
 W = load("wifi_helper", ROOT / "packaging" / "setup" / "printfarm-wifi")
-M = load("setup_menu", ROOT / "packaging" / "setup" / "printfarm-setup")
+M = load("setup_menu", ROOT / "packaging" / "setup" / "spoolmill-setup")
 
 
 # ------------------------------------------------------------------ the root helper
@@ -46,10 +46,10 @@ def test_scan_groups_by_name_and_puts_the_network_in_use_first():
         "*:Home:60:WPA2:36:5180 MHz",
         " :Home:75:WPA2:1:2412 MHz",
         " ::50:WPA2:1:2412 MHz",                 # hidden network: no name
-        " :PrintFarm-Setup:99:WPA2:6:2437 MHz",  # our own setup Wi-Fi
+        " :Spoolmill-Setup:99:WPA2:6:2437 MHz",  # our own setup Wi-Fi
         " :Cafe:20::11:2462 MHz",
     ])
-    nets = W.parse_scan(text, ("PrintFarm-Setup",))
+    nets = W.parse_scan(text, ("Spoolmill-Setup",))
     assert [n["ssid"] for n in nets] == ["Home", "Neighbour", "Cafe"]
     assert nets[0]["in_use"] and nets[0]["band"] == "5 GHz" and set(nets[0]["bands"]) == {"2.4 GHz", "5 GHz"}
     assert nets[2]["security"] == "open"
@@ -96,9 +96,9 @@ def test_hotspot_is_wpa2_on_its_own_address():
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     state = tmp_path / "fake-wifi.json"
-    monkeypatch.setenv("PRINTFARM_WIFI_HELPER", str(FAKE))
-    monkeypatch.setenv("PRINTFARM_WIFI_FAKE", str(state))
-    monkeypatch.delenv("PRINTFARM_INSTALL", raising=False)
+    monkeypatch.setenv("SPOOLMILL_WIFI_HELPER", str(FAKE))
+    monkeypatch.setenv("SPOOLMILL_WIFI_FAKE", str(state))
+    monkeypatch.delenv("SPOOLMILL_INSTALL", raising=False)
     app = create_app(tmp_path)
     with TestClient(app) as c:
         c.machine = lambda: json.loads(state.read_text()) if state.exists() else {}
@@ -156,7 +156,7 @@ def test_forget_country_hotspot_and_auto(client):
 
 
 def test_not_available_without_the_helper(client, monkeypatch):
-    monkeypatch.delenv("PRINTFARM_WIFI_HELPER")
+    monkeypatch.delenv("SPOOLMILL_WIFI_HELPER")
     from app.wifi import routes
     monkeypatch.setattr(routes, "INSTALLED", Path("/nonexistent/a"))
     monkeypatch.setattr(routes, "PACKAGED", Path("/nonexistent/b"))
@@ -169,13 +169,13 @@ def test_local_admin_key_from_this_computer_only(tmp_path):
     app = create_app(tmp_path)
     key = (tmp_path / ".local-admin").read_text()
     assert len(key) > 30 and oct((tmp_path / ".local-admin").stat().st_mode & 0o777) == "0o600"
-    local = {"X-PrintFarm-Local": key}
+    local = {"X-Spoolmill-Local": key}
     with TestClient(app, client=("127.0.0.1", 40000)) as c:
         assert c.post("/api/auth/password", json={"new": "rigtig-kode-1"}).status_code == 200
         c.cookies.clear()
         assert c.get("/api/printers").status_code == 401                   # login is on now
         assert c.get("/api/printers", headers=local).status_code == 200     # the menu on this computer
-        assert c.get("/api/printers", headers={"X-PrintFarm-Local": "wrong"}).status_code == 401
+        assert c.get("/api/printers", headers={"X-Spoolmill-Local": "wrong"}).status_code == 401
         # through a proxy on this computer (tailscale serve, public link): not the menu
         assert c.get("/api/printers", headers={**local, "X-Forwarded-For": "1.2.3.4"}).status_code == 401
         # forgot the password: the menu sets a new one without the old one, and other devices log out
@@ -192,7 +192,7 @@ def test_local_admin_key_from_this_computer_only(tmp_path):
 
 # ------------------------------------------------------------------ the menu's pure parts
 def test_menu_texts_all_have_danish():
-    tree = ast.parse((ROOT / "packaging" / "setup" / "printfarm-setup").read_text())
+    tree = ast.parse((ROOT / "packaging" / "setup" / "spoolmill-setup").read_text())
     used = {n.args[0].value for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "T"
             and n.args and isinstance(n.args[0], ast.Constant)}
     used.add(M.OWN_NAME)
@@ -206,25 +206,25 @@ def test_menu_texts_all_have_danish():
 
 
 def test_menu_qr_code_matches_the_browser_one():
-    m = M.qr_matrix("http://printfarm.local")
+    m = M.qr_matrix("http://spoolmill.local")
     assert len(m) == 25
     # finder patterns in three corners, timing pattern between them
     for x0, y0 in ((0, 0), (18, 0), (0, 18)):
         assert all(m[y0][x0 + i] for i in range(7)) and not m[y0 + 1][x0 + 1]
     assert [m[6][x] for x in range(8, 17)] == [i % 2 == 0 for i in range(8, 17)]
-    lines = M.qr_lines("http://printfarm.local")
+    lines = M.qr_lines("http://spoolmill.local")
     assert len(lines) == (25 + 4 + 1) // 2 and all(len(line) == 29 for line in lines)
 
 
 def test_menu_finds_the_install_from_systemd(monkeypatch, tmp_path):
     (tmp_path / ".port").write_text("8080")
-    text = ("LoadState=loaded\nWorkingDirectory=/opt/printfarm\nExecStart={ path=/opt/printfarm/.venv/bin/python ; "
-            f"argv[]=/opt/printfarm/.venv/bin/python run.py --data {tmp_path} --port 80 --fallback-port 8080 ; ignore_errors=no }}\n")
+    text = ("LoadState=loaded\nWorkingDirectory=/opt/spoolmill\nExecStart={ path=/opt/spoolmill/.venv/bin/python ; "
+            f"argv[]=/opt/spoolmill/.venv/bin/python run.py --data {tmp_path} --port 80 --fallback-port 8080 ; ignore_errors=no }}\n")
     monkeypatch.setattr(M, "run", lambda *a, **k: (0, text))
-    monkeypatch.delenv("PRINTFARM_SETUP_DATA", raising=False)
-    monkeypatch.delenv("PRINTFARM_SETUP_URL", raising=False)
+    monkeypatch.delenv("SPOOLMILL_SETUP_DATA", raising=False)
+    monkeypatch.delenv("SPOOLMILL_SETUP_URL", raising=False)
     inst = M.find_install()
-    assert inst["dir"] == "/opt/printfarm" and inst["data"] == str(tmp_path) and inst["port"] == 8080
+    assert inst["dir"] == "/opt/spoolmill" and inst["data"] == str(tmp_path) and inst["port"] == 8080
     assert inst["url"] == "http://127.0.0.1:8080"
     assert M.ssh_server_ip("192.168.1.10 50000 192.168.1.42 22") == "192.168.1.42"
 

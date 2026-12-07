@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build PrintFarm's Linux packages into dist/:
-#   printfarm_<version>_all.deb      Debian 12+, Ubuntu 24.04+, Raspberry Pi OS (Bookworm/Trixie), Linux Mint ...
-#   printfarm-<version>-1.noarch.rpm Fedora 39+, RHEL/Alma/Rocky 10, openSUSE (needs rpmbuild; skipped without it)
+# Build Spoolmill's Linux packages into dist/:
+#   spoolmill_<version>_all.deb      Debian 12+, Ubuntu 24.04+, Raspberry Pi OS (Bookworm/Trixie), Linux Mint ...
+#   spoolmill-<version>-1.noarch.rpm Fedora 39+, RHEL/Alma/Rocky 10, openSUSE (needs rpmbuild; skipped without it)
 #
 #   packaging/linux/build.sh
 #
 # The packages hold the code only (no compiled parts), so one package fits every CPU (x86, ARM, Raspberry Pi).
-# The Python packages are installed into /opt/printfarm/.venv when the package is installed (needs internet).
+# The Python packages are installed into /opt/spoolmill/.venv when the package is installed (needs internet).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$(pwd)"
@@ -19,16 +19,16 @@ HERE="$ROOT/packaging/linux"
 
 stage() {   # $1 = root folder to fill
   local R="$1"
-  mkdir -p "$R/opt/printfarm" "$R/usr/lib/systemd/system" "$R/usr/bin" "$R/usr/share/doc/printfarm"
-  cp -r app run.py requirements.txt "$R/opt/printfarm/"
-  find "$R/opt/printfarm" -name __pycache__ -type d -prune -exec rm -rf {} +
-  install -m 644 "$HERE/printfarm.service" "$R/usr/lib/systemd/system/printfarm.service"
-  install -m 755 "$HERE/printfarm.sh" "$R/usr/bin/printfarm"
+  mkdir -p "$R/opt/spoolmill" "$R/usr/lib/systemd/system" "$R/usr/bin" "$R/usr/share/doc/spoolmill"
+  cp -r app run.py requirements.txt "$R/opt/spoolmill/"
+  find "$R/opt/spoolmill" -name __pycache__ -type d -prune -exec rm -rf {} +
+  install -m 644 "$HERE/spoolmill.service" "$R/usr/lib/systemd/system/spoolmill.service"
+  install -m 755 "$HERE/spoolmill.sh" "$R/usr/bin/spoolmill"
   install -D -m 755 "$ROOT/packaging/printernet/printfarm-printernet" "$R/usr/lib/printfarm/printfarm-printernet"
   install -D -m 755 "$ROOT/packaging/osupdate/printfarm-osupdate" "$R/usr/lib/printfarm/printfarm-osupdate"
   install -D -m 755 "$ROOT/packaging/setup/printfarm-wifi" "$R/usr/lib/printfarm/printfarm-wifi"
-  install -m 755 "$ROOT/packaging/setup/printfarm-setup" "$R/usr/bin/printfarm-setup"
-  install -m 644 README.md "$R/usr/share/doc/printfarm/README.md"
+  install -m 755 "$ROOT/packaging/setup/spoolmill-setup" "$R/usr/bin/spoolmill-setup"
+  install -m 644 README.md "$R/usr/share/doc/spoolmill/README.md"
 }
 
 # ---- .deb ------------------------------------------------------------------------------------------------
@@ -36,27 +36,30 @@ D="$WORK/deb"
 stage "$D"
 mkdir -p "$D/DEBIAN"
 cat > "$D/DEBIAN/control" <<CONTROL
-Package: printfarm
+Package: spoolmill
 Version: $VERSION
 Section: misc
 Priority: optional
 Architecture: all
-Maintainer: PrintFarm <noreply@github.com>
+Maintainer: Spoolmill <noreply@github.com>
+Provides: printfarm
+Conflicts: printfarm
+Replaces: printfarm
 Depends: python3 (>= 3.11), python3-venv, python3-pip, ca-certificates, openssl, passwd, util-linux
 Recommends: avahi-daemon, ffmpeg
 Homepage: https://github.com/Nielsen2211/printfarm
 Description: Manage your 3D printers, from one hobby printer to a print farm
- PrintFarm runs on your own network: live status, print queue, file library,
+ Spoolmill runs on your own network: live status, print queue, file library,
  filament stock, cameras and phone notifications for Bambu Lab, Prusa, Elegoo,
  Creality, Anycubic, Klipper and OctoPrint printers.
- Open http://printfarm.local after installing.
+ Open http://spoolmill.local after installing.
 CONTROL
 SIZE="$(du -sk "$D" | cut -f1)"
 echo "Installed-Size: $SIZE" >> "$D/DEBIAN/control"
 install -m 755 "$HERE/postinst.sh" "$D/DEBIAN/postinst"
 install -m 755 "$HERE/prerm.sh" "$D/DEBIAN/prerm"
 install -m 755 "$HERE/postrm.sh" "$D/DEBIAN/postrm"
-DEB="$OUT/printfarm_${VERSION}_all.deb"
+DEB="$OUT/spoolmill_${VERSION}_all.deb"
 dpkg-deb --root-owner-group --build "$D" "$DEB" >/dev/null
 echo "Built $DEB"
 
@@ -70,13 +73,15 @@ mkdir -p "$R"/{BUILD,RPMS,SOURCES,SPECS,SRPMS,stage}
 stage "$R/stage"
 {
 cat <<SPEC
-Name:           printfarm
+Name:           spoolmill
 Version:        $VERSION
 Release:        1
 Summary:        Manage your 3D printers, from one hobby printer to a print farm
 License:        Proprietary
 URL:            https://github.com/Nielsen2211/printfarm
 BuildArch:      noarch
+Provides:       printfarm
+Obsoletes:      printfarm < 0.5
 Requires:       python3 >= 3.11, python3-pip, ca-certificates, openssl, shadow-utils, util-linux
 Recommends:     avahi, ffmpeg-free
 AutoReqProv:    no
@@ -85,9 +90,9 @@ AutoReqProv:    no
 %global debug_package %{nil}
 
 %description
-PrintFarm runs on your own network: live status, print queue, file library, filament stock, cameras and phone
+Spoolmill runs on your own network: live status, print queue, file library, filament stock, cameras and phone
 notifications for Bambu Lab, Prusa, Elegoo, Creality, Anycubic, Klipper and OctoPrint printers.
-Open http://printfarm.local after installing.
+Open http://spoolmill.local after installing.
 
 %install
 cp -a $R/stage/. %{buildroot}/
@@ -103,13 +108,13 @@ echo "%postun"
 cat "$HERE/postrm.sh"
 echo
 echo "%files"
-echo "/opt/printfarm"
-echo "/usr/lib/systemd/system/printfarm.service"
-echo "/usr/bin/printfarm"
-echo "/usr/bin/printfarm-setup"
+echo "/opt/spoolmill"
+echo "/usr/lib/systemd/system/spoolmill.service"
+echo "/usr/bin/spoolmill"
+echo "/usr/bin/spoolmill-setup"
 echo "/usr/lib/printfarm"
-echo "%doc /usr/share/doc/printfarm/README.md"
-} > "$R/SPECS/printfarm.spec"
-rpmbuild --quiet --define "_topdir $R" -bb "$R/SPECS/printfarm.spec"
+echo "%doc /usr/share/doc/spoolmill/README.md"
+} > "$R/SPECS/spoolmill.spec"
+rpmbuild --quiet --define "_topdir $R" -bb "$R/SPECS/spoolmill.spec"
 cp "$R"/RPMS/noarch/*.rpm "$OUT/"
-echo "Built $(ls "$OUT"/printfarm-*.rpm)"
+echo "Built $(ls "$OUT"/spoolmill-*.rpm)"

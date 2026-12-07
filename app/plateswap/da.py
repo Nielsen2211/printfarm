@@ -9,9 +9,9 @@ add_translations("da", {
     "Unknown plate changer": "Ukendt pladeskifter",
     "Unknown method": "Ukendt metode",
     "Type the G-code or macro that runs the plate changer": "Skriv den G-code eller makro, der kører pladeskifteren",
-    "This printer can not receive G-code from PrintFarm. Put the swap code in the slicer's end G-code instead.":
-        "Printeren kan ikke modtage G-code fra PrintFarm. Læg i stedet skiftekoden i slicerens slut-G-code.",
-    "This printer can not receive G-code from PrintFarm": "Printeren kan ikke modtage G-code fra PrintFarm",
+    "This printer can not receive G-code from Spoolmill. Put the swap code in the slicer's end G-code instead.":
+        "Printeren kan ikke modtage G-code fra Spoolmill. Læg i stedet skiftekoden i slicerens slut-G-code.",
+    "This printer can not receive G-code from Spoolmill": "Printeren kan ikke modtage G-code fra Spoolmill",
     "This printer has no plate changer": "Printeren har ingen pladeskifter",
     "There is no finished plate to swap": "Der er ingen færdig plade at skifte",
     "This plate changer swaps at the end of each print file. Clear the plate by hand instead.":

@@ -39,7 +39,7 @@ export function renderNav() {
   const link = (p) => `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`;
   const main = shown.filter((p) => p.order < LESS_USED), more = shown.filter((p) => p.order >= LESS_USED);
   $("#nav").innerHTML = main.map(link).join("") + (main.length && more.length ? `<hr class="nav-sep">` : "") + more.map(link).join("");
-  const name = farmName || "PrintFarm";
+  const name = farmName || "Spoolmill";
   $("#brand-name").textContent = name;
   $("#brand-name").title = name;
 }

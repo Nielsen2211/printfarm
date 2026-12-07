@@ -1,4 +1,4 @@
-// System updates for the computer PrintFarm runs on (Raspberry Pi OS + the Pi's bootloader firmware, Debian, Ubuntu,
+// System updates for the computer Spoolmill runs on (Raspberry Pi OS + the Pi's bootloader firmware, Debian, Ubuntu,
 // Fedora): a source for the update icon (updates.js) and a card on Backup & update (mountOsCard, used by pages/system.js).
 import "./lang/da/updates.js";
 import { registerUpdateSource } from "./updates.js";
@@ -31,7 +31,7 @@ const busyText = (s) => t("Wait until the printers are done: {names} is printing
 
 async function install(s) {
   const ok = await confirmModal(t("Install system updates?"),
-    t("{machine} installs {what}. PrintFarm keeps running while it happens, and it can take 5 to 30 minutes. Do not turn the power off.",
+    t("{machine} installs {what}. Spoolmill keeps running while it happens, and it can take 5 to 30 minutes. Do not turn the power off.",
       { machine: machine(s), what: summary(s) }), t("Install"));
   if (!ok) return null;
   return api("/api/osupdate/install", { method: "POST", body: { eeprom: true } });
@@ -39,7 +39,7 @@ async function install(s) {
 
 async function reboot(s) {
   const ok = await confirmModal(t("Restart the {machine} now?", { machine: machine(s) }),
-    t("PrintFarm is away for about a minute while the computer restarts, then it comes back by itself. The printers are not touched."), t("Restart now"));
+    t("Spoolmill is away for about a minute while the computer restarts, then it comes back by itself. The printers are not touched."), t("Restart now"));
   if (!ok) return null;
   const r = await api("/api/osupdate/reboot", { method: "POST" });
   waitForReboot();
@@ -70,7 +70,7 @@ registerUpdateSource({
     }
     if (s.count) items.push({
       title: t("Updates for the {machine}", { machine: machine(s) }), detail: summary(s),
-      note: s.busy.length ? busyText(s) : t("Installed while PrintFarm keeps running. Never during a print."),
+      note: s.busy.length ? busyText(s) : t("Installed while Spoolmill keeps running. Never during a print."),
       href: "#/system", hrefLabel: t("See the list"),
       action: { label: t("Install"), primary: true, disabled: !!s.busy.length, run: () => install(s) },
     });
@@ -99,7 +99,7 @@ export function mountOsCard(el) {
   function draw() {
     if (!s || s.reason === "not_linux" || s.reason === "docker") { el.innerHTML = ""; return; }
     const head = `<div class="os-head"><span class="os-logo">${icon("chip", "lg")}</span><div><h2>${esc(s.model || machine(s))}</h2>
-      <p class="muted">${s.os ? esc(s.os) : t("The computer PrintFarm runs on")}</p></div></div>`;
+      <p class="muted">${s.os ? esc(s.os) : t("The computer Spoolmill runs on")}</p></div></div>`;
     let body = "";
     if (!s.supported) {
       body = `<div class="alert info">${icon("info")}<span>${esc(s.reason_text)}${s.install_cmd ? `<pre class="sys-cmd">${esc(s.install_cmd)}</pre>` : ""}</span></div>`;
@@ -129,7 +129,7 @@ export function mountOsCard(el) {
           ${s.busy.length ? `<div class="alert warn">${icon("clock")}<span>${esc(busyText(s))}</span></div>` : ""}
           <div class="btn-row"><button class="btn primary" data-os-install ${s.busy.length ? "disabled" : ""}>${icon("download")}${t("Install")}</button>
             <button class="btn ghost sm" data-os-check>${icon("refresh")}${t("Check again")}</button></div>
-          <p class="hint" style="margin:0">${t("Installed while PrintFarm keeps running. Never during a print.")}</p></div>`);
+          <p class="hint" style="margin:0">${t("Installed while Spoolmill keeps running. Never during a print.")}</p></div>`);
       } else if (s.checked_at) parts.push(`<div class="alert ok">${icon("check")}<span>${t("The system is up to date.")} <span style="font-weight:500">${t("Checked {when}.", { when: esc(fmtDate(s.checked_at)) })}</span></span></div>
         <div class="btn-row"><button class="btn ghost sm" data-os-check>${icon("refresh")}${t("Check again")}</button></div>`);
       else parts.push(`<div class="btn-row"><button class="btn" data-os-check>${icon("refresh")}${t("Check for system updates")}</button></div>`);

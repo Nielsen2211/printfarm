@@ -35,7 +35,7 @@ DEFAULTS = {
     "quiet_enabled": False,
     "quiet_start": "22:00",
     "quiet_end": "07:00",
-    "app_url": "",  # e.g. http://printfarm.local:8000 -> notifications get a link to the printer
+    "app_url": "",  # e.g. http://spoolmill.local:8000 -> notifications get a link to the printer
 }
 
 MASK = "••••••"
@@ -170,7 +170,7 @@ class NotifyService:
             try:
                 cfg.update(webpush.clean_subscription(cfg))
             except ValueError as e:
-                raise ValueError(tr("This browser can't receive messages from PrintFarm.")) from e
+                raise ValueError(tr("This browser can't receive messages from Spoolmill.")) from e
         missing = [k for k in spec["required"] if not cfg.get(k)]
         if missing:
             raise ValueError(tr("Fill in all fields"))
@@ -248,7 +248,7 @@ class NotifyService:
         except httpx.HTTPError as e:
             raise channels.SendError(tr("Couldn't reach the service: {error}", error=e.__class__.__name__)) from e
         except ValueError as e:
-            raise channels.SendError(tr("This browser can't receive messages from PrintFarm.")) from e
+            raise channels.SendError(tr("This browser can't receive messages from Spoolmill.")) from e
         if r.status_code >= 400:
             raise channels.SendError(tr("The service answered {code}: {text}", code=r.status_code, text=r.text[:200]))
 
@@ -256,7 +256,7 @@ class NotifyService:
         ch = self.get_channel(cid, raw=True)
         if not ch:
             raise LookupError(tr("Recipient not found"))
-        return await self.deliver(ch, {"event": "test", "title": "PrintFarm", "priority": "default",
+        return await self.deliver(ch, {"event": "test", "title": "Spoolmill", "priority": "default",
                                        "body": tr("It works! You'll get messages here when your prints are done or fail."),
                                        "url": self._url(None), "tags": ["white_check_mark"]})
 
@@ -341,7 +341,7 @@ class NotifyService:
                 self.notify("printer_paused", tr("{name}: paused", name=name),
                             (err.rstrip(".") + ". " if err else "") + tr("The printer is waiting for you (e.g. filament or a pause)."), pid)
             elif new == "offline" and old not in (None, "offline"):
-                self.notify("printer_offline", tr("{name}: offline", name=name), tr("PrintFarm lost the connection to the printer."), pid)
+                self.notify("printer_offline", tr("{name}: offline", name=name), tr("Spoolmill lost the connection to the printer."), pid)
         elif event == "filament_low":
             left = data.get("remaining_g")
             where = f" ({data['slot_label']})" if data.get("slot_label") else ""
@@ -352,6 +352,6 @@ class NotifyService:
 
     def _printer_name(self, pid: int) -> str:
         if not pid:
-            return "PrintFarm"
+            return "Spoolmill"
         p = self.db.get_printer(pid)
         return p["name"] if p else f"Printer {pid}"

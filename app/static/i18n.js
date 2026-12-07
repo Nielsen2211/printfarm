@@ -157,7 +157,7 @@ export const KIND_INFO = {
     examples: t("Prusa, Ender and others via USB"),
     icon: "printer",
     hint: t("For printers run by OctoPrint, e.g. on a Raspberry Pi."),
-    steps: [t("Open OctoPrint → Settings → <b>Application Keys</b> and create a key for PrintFarm.")],
+    steps: [t("Open OctoPrint → Settings → <b>Application Keys</b> and create a key for Spoolmill.")],
     fields: [
       { ...ip, label: t("Address"), placeholder: "octopi.local", hint: t("The address you open OctoPrint with.") },
       { key: "api_key", label: t("API key"), required: true, secret: true, hint: t("From Settings → Application Keys.") },

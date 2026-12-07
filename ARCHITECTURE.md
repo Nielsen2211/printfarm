@@ -1,6 +1,6 @@
 # Architecture
 
-PrintFarm is a single Python process (FastAPI + SQLite) that keeps a live connection to every printer and serves a plain-JavaScript dashboard. No build step, no cloud, no external services. It must stay installable with `pip install -r requirements.txt` on a Raspberry Pi.
+Spoolmill is a single Python process (FastAPI + SQLite) that keeps a live connection to every printer and serves a plain-JavaScript dashboard. No build step, no cloud, no external services. It must stay installable with `pip install -r requirements.txt` on a Raspberry Pi.
 
 ```
 app/
@@ -74,9 +74,9 @@ tests/               pytest; API tests drive simulated printers end to end
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
-9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, quick, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). The first run is short and the same for every profile: only `quick: true` steps (welcome 0, Wi-Fi 5 when the setup hotspot is on, login 7, "Who do you print for?" 10, printers 70, summary 100). Feature steps (default `quick: false`) only show when the owner runs the guide again from Settings; put feature setup in the feature's own page or the Get started list instead. Use order 30–60 and `when: (draft) => draft.modules.<id>`. The summary's lines open their step and come back. Demo printers are a developer tool: `python run.py --demo` / `PRINTFARM_DEMO=1` (setting `dev.demo`).
+9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, quick, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). The first run is short and the same for every profile: only `quick: true` steps (welcome 0, Wi-Fi 5 when the setup hotspot is on, login 7, "Who do you print for?" 10, printers 70, summary 100). Feature steps (default `quick: false`) only show when the owner runs the guide again from Settings; put feature setup in the feature's own page or the Get started list instead. Use order 30–60 and `when: (draft) => draft.modules.<id>`. The summary's lines open their step and come back. Demo printers are a developer tool: `python run.py --demo` / `SPOOLMILL_DEMO=1` (setting `dev.demo`).
 10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). `registerSettingsSection({id, order, module, render(el)})` adds a card to the Settings page after "Features". Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
-11. **Guided tour**: the tour (`static/tour.js`) shows what PrintFarm can do. It starts by itself once per browser
+11. **Guided tour**: the tour (`static/tour.js`) shows what Spoolmill can do. It starts by itself once per browser
    (localStorage `printfarm.tour`, after setup), can be skipped at any step (button, ✕, Esc) and is started again from the
    `?` button in the sidebar or Settings → Guided tour (`startTour()`). A feature adds its own stop with
    `registerTourStep({id, order, module, profiles, target, icon, title: () => t("…"), text: (profile) => t("…")})`;
@@ -89,11 +89,11 @@ tests/               pytest; API tests drive simulated printers end to end
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (`push` = Web Push straight to the PrintFarm app, `webpush.py` with VAPID keys in settings `push.vapid`; Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist. The browser side is `static/push.js` (`pushState()`, `subscribePush(key)`) and the `push`/`notificationclick` handlers in `static/pwa/sw.js`; push needs an https address and, on iPhone, the app on the home screen. Colleagues on `/request` turn on their own phone (stored as `push:` JSON in `inhouse_people.ntfy_topic`). ntfy is no longer offered; old ntfy channels are switched off at start.
+- `app/notify/`: phone notifications (`push` = Web Push straight to the Spoolmill app, `webpush.py` with VAPID keys in settings `push.vapid`; Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist. The browser side is `static/push.js` (`pushState()`, `subscribePush(key)`) and the `push`/`notificationclick` handlers in `static/pwa/sw.js`; push needs an https address and, on iPhone, the app on the home screen. Colleagues on `/request` turn on their own phone (stored as `push:` JSON in `inhouse_people.ntfy_topic`). ntfy is no longer offered; old ntfy channels are switched off at start.
 - `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
   whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
   Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).
-  Print hours come from `print_jobs` (cancelled prints don't count) plus `hours_offset` for hours before PrintFarm.
+  Print hours come from `print_jobs` (cancelled prints don't count) plus `hours_offset` for hours before Spoolmill.
   A start guard keeps a printer in maintenance mode (and, if the setting `maintenance.block_overdue` is on, one with an
   overdue task) out of the queue. Event `maintenance_due` {task_id, name} once per task; view extra `maintenance`.
   UI: `static/pages/maintenance.js` (page, dashboard section, drawer section, card line), Danish in `lang/da/maintenance.js`.
@@ -106,7 +106,7 @@ tests/               pytest; API tests drive simulated printers end to end
   (`in_file` only). View extra `plate_swap` is read by the planner (`planner.swaps_left`): such printers don't wait for
   the owner's day, until the stack runs out. Events `plate_swapped`, `plates_empty`, `plate_swap_failed`. UI:
   `static/plateswap.js` (drawer section with set-up dialog, card line, dashboard to-do), Danish in `lang/da/plateswap.js`.
-- `app/brand/`: the app's logo. PrintFarm's flat mark (`static/brand.js` `MARK`, also `static/pwa/icon*.png`) until a company logo is set: Settings → Profile → Logo (`<data>/brand/`), else the request page's logo, else the quotes' logo. `GET /api/brand/public` and `/api/brand/image` are public (login screen). In the browser use `logoHtml(cls)`; every `[data-brand]` element and the tab icon follow changes.
+- `app/brand/`: the app's logo. Spoolmill's flat mark (`static/brand.js` `MARK`, also `static/pwa/icon*.png`) until a company logo is set: Settings → Profile → Logo (`<data>/brand/`), else the request page's logo, else the quotes' logo. `GET /api/brand/public` and `/api/brand/image` are public (login screen). In the browser use `logoHtml(cls)`; every `[data-brand]` element and the tab icon follow changes.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 
@@ -130,10 +130,10 @@ Core feature (no module switch; the setting `pictures.official` turns maker phot
   a Shopify search (`/search/suggest.json`) or a page's `og:image`. Add a printer model here.
 - `fetch.py`: downloads, prefers clean product shots (file names/alt texts like "best … 2025", "sale", "vs" are skipped),
   checks the bytes are an image, and `trim()` cuts the empty background (only when Pillow is installed).
-- `service.py`: the photos are **never shipped with PrintFarm**; each install downloads them once into
+- `service.py`: the photos are **never shipped with Spoolmill**; each install downloads them once into
   `<data>/printer_pictures/models/` (shared by printers of the same model; a failed shop is asked again after 6 h).
   The owner's photo or a picture from an address goes to `printer_pictures/own/<id>`. Per-printer choice (auto, a model
-  key, own, off) in `pictures.printers`. Tests set `PRINTFARM_NO_PICTURE_DOWNLOADS` (no network).
+  key, own, off) in `pictures.printers`. Tests set `SPOOLMILL_NO_PICTURE_DOWNLOADS` (no network).
 - UI: `static/pictures.js` (`pictureHtml(p, size)` on the card and in the printer window, drawer section + "Change
   picture" dialog with "Choose another of the maker's pictures"), `pictures.css`, Danish in `lang/da/pictures.js`.
 
@@ -204,7 +204,7 @@ For companies that print for themselves: colleagues request parts, the print roo
 
 ## E-mail notifications (`app/mailer/`, `static/mail.js`)
 
-- **One sending address** for the whole PrintFarm, settings `mail.*` (in `PROTECTED`, so never in `/api/settings`;
+- **One sending address** for the whole Spoolmill, settings `mail.*` (in `PROTECTED`, so never in `/api/settings`;
   `password`/`client_secret` sealed with the vault). `transport.py`: `smtp` (Gmail app password, company server/relay,
   Microsoft 365 SMTP AUTH while a tenant still allows it) or `graph` (Microsoft 365 app registration with Mail.Send,
   client credentials, `POST /users/{from}/sendMail`). Microsoft turns SMTP AUTH off by default at the end of
@@ -248,7 +248,7 @@ Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & 
 - **Restart** is `os.execv` of the same command line (same PID, works under systemd and as Docker PID 1). Tests replace `app.state.system.restart`. Live progress is pushed as `system.update` messages.
 - Install: `install.sh` (venv + systemd service `printfarm`, stores the git login for updates), `Dockerfile` + `compose.yaml` (host network for discovery, data in `./data`), `update.sh`.
   A private repository's login can also be typed in the app (`POST /api/system/github-login`, shown when
-  `login_needed`); it goes into git's credential store for the service user. Packaged installs (`PRINTFARM_INSTALL`
+  `login_needed`); it goes into git's credential store for the service user. Packaged installs (`SPOOLMILL_INSTALL`
   `package`, `windows`, `macos`) update by installing the newer package; the page links to the latest release.
 
 ## Update icon and system updates (`static/updates.js`, `app/osupdate/`)
@@ -257,53 +257,53 @@ Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & 
   the menu, shown only when something can be updated, with a red count; it opens one "Updates" dialog. Features add what
   they can update with `registerUpdateSource({id, order, module, title, icon, messages, load})`; `load()` returns
   `{count, running, items: [{title, detail, list, note, href, hrefLabel, action: {label, primary, disabled, run}}]}`.
-  `messages` are WebSocket types that make the icon look again. Built in: `app` (order 10, PrintFarm itself from
+  `messages` are WebSocket types that make the icon look again. Built in: `app` (order 10, Spoolmill itself from
   `/api/system/notice`), `system` (order 20, `static/osupdate.js`); printer firmware registers order 30.
-- **PrintFarm itself**: git installs compare with `origin/main` (every merged PR is a new version). Installer and Docker
+- **Spoolmill itself**: git installs compare with `origin/main` (every merged PR is a new version). Installer and Docker
   installs ask GitHub for the latest release (`Updater.check_release()`), so they only see versions that have a `v*` tag.
 - **System updates** (`app/osupdate/`, `/api/osupdate`): the root helper `packaging/osupdate/printfarm-osupdate` (sudo -n,
   same pattern as the printer network; install.sh -> `/usr/local/sbin`, packages -> `/usr/lib/printfarm`) lists updates
   (`apt-get -s full-upgrade` or `dnf check-update`, plus `rpi-eeprom-update` on a Pi 4/5) and installs them as its own
-  systemd unit `printfarm-osupdate` (a PrintFarm restart never interrupts dpkg), then says whether a restart is needed.
+  systemd unit `printfarm-osupdate` (a Spoolmill restart never interrupts dpkg), then says whether a restart is needed.
   Checked once a day (setting `osupdate.auto_check`); the last result is in `<data>/.osupdate.json`. Install and restart
   are refused while a printer is printing, paused or preparing. Not offered on Windows, macOS or in Docker. Card on
-  Backup & update (`mountOsCard`). Tests drive `tests/fake_osupdate` via `PRINTFARM_OSUPDATE_HELPER`.
+  Backup & update (`mountOsCard`). Tests drive `tests/fake_osupdate` via `SPOOLMILL_OSUPDATE_HELPER`.
 
 ## Installers and first start (`packaging/`, `get.sh`, `install.sh`)
 
-Every way of installing ends the same: PrintFarm runs in the background, starts with the computer, listens on port 80
+Every way of installing ends the same: Spoolmill runs in the background, starts with the computer, listens on port 80
 (`--port 80 --fallback-port 8080`: if 80 is taken it uses 8080; on Windows a restart waits for the port with
-`PRINTFARM_RESTART_WAIT`) and answers on `http://printfarm.local`. `run.py` writes the chosen port to `<data>/.port`
-for the "Open PrintFarm" shortcuts.
+`SPOOLMILL_RESTART_WAIT`) and answers on `http://spoolmill.local`. `run.py` writes the chosen port to `<data>/.port`
+for the "Open Spoolmill" shortcuts.
 
-- `get.sh`: one-line Linux installer (apt/dnf/pacman/zypper): installs git, clones to `~/printfarm` (root:
-  `/opt/printfarm` with a `printfarm` system user), runs `install.sh`. Asks for a GitHub login while the repo is private.
+- `get.sh`: one-line Linux installer (apt/dnf/pacman/zypper): installs git, clones to `~/spoolmill` (root:
+  `/opt/spoolmill` with a `printfarm` system user), runs `install.sh`. Asks for a GitHub login while the repo is private.
 - `install.sh`: Python 3.11+ (installs it if missing), venv, service user (`--user`), systemd unit with
   `CAP_NET_BIND_SERVICE`, firewall (firewalld/ufw). `--no-start` is used inside the Raspberry Pi image. A git clone:
   one-click updates work.
-- `packaging/linux/build.sh`: `.deb` and `.rpm` (noarch; code in `/opt/printfarm`, venv made by the post-install
-  script, data in `/var/lib/printfarm`, `/usr/bin/printfarm` for `--reset-password`). `PRINTFARM_INSTALL=package`.
-- `packaging/windows/`: Inno Setup installer with its own Python (python-build-standalone) in `Program Files\PrintFarm`,
-  a scheduled task "PrintFarm" at start-up as SYSTEM (`start.cmd`), a firewall rule for the local subnet, data in
-  `C:\ProgramData\PrintFarm`. `service.ps1 install|stop|uninstall|open`.
+- `packaging/linux/build.sh`: `.deb` and `.rpm` (noarch; code in `/opt/spoolmill`, venv made by the post-install
+  script, data in `/var/lib/spoolmill`, `/usr/bin/spoolmill` for `--reset-password`). `SPOOLMILL_INSTALL=package`.
+- `packaging/windows/`: Inno Setup installer with its own Python (python-build-standalone) in `Program Files\Spoolmill`,
+  a scheduled task "Spoolmill" at start-up as SYSTEM (`start.cmd`), a firewall rule for the local subnet, data in
+  `C:\ProgramData\Spoolmill`. `service.ps1 install|stop|uninstall|open`.
 - `packaging/macos/`: one `.pkg` for Apple chip and Intel (both Pythons inside, `postinstall` keeps the right one),
-  LaunchDaemon `dk.printfarm.server` running as the installing user, data in `/Library/Application Support/PrintFarm`,
-  `/Applications/PrintFarm.app` opens the browser, `/Library/PrintFarm/uninstall.sh`.
-- `packaging/raspberrypi/build-image.sh`: the newest Raspberry Pi OS Lite 64-bit + PrintFarm (git clone in
-  `/opt/printfarm`, installed with `install.sh` in a qemu chroot) + an Imager manifest (`init_format` follows the base
+  LaunchDaemon `dk.printfarm.server` running as the installing user, data in `/Library/Application Support/Spoolmill`,
+  `/Applications/Spoolmill.app` opens the browser, `/Library/Spoolmill/uninstall.sh`.
+- `packaging/raspberrypi/build-image.sh`: the newest Raspberry Pi OS Lite 64-bit + Spoolmill (git clone in
+  `/opt/spoolmill`, installed with `install.sh` in a qemu chroot) + an Imager manifest (`init_format` follows the base
   image, so Imager's Wi-Fi/user settings work).
 - `.github/workflows/installers.yml` builds all of them, installs each on a real Windows/Mac/Linux runner and checks
-  that PrintFarm answers; on a `v*` tag it puts them on a GitHub release and pushes the Docker image to ghcr.io.
+  that Spoolmill answers; on a `v*` tag it puts them on a GitHub release and pushes the Docker image to ghcr.io.
 
-**printfarm.local** (`app/localname/`): `LocalName` publishes `<name>.local` and an `_http._tcp` service "PrintFarm"
+**spoolmill.local** (`app/localname/`): `LocalName` publishes `<name>.local` and an `_http._tcp` service "Spoolmill"
 with python-zeroconf (works on Linux, Windows and macOS without avahi/Bonjour). If another device answers for the name
 with a different address it takes `printfarm-2`, and so on; it follows a new IP address every minute. Settings
 `localname.enabled|name`, `GET/PUT /api/localname`, card on Settings → Access (`static/localname.js`). Tests set
-`PRINTFARM_NO_MDNS`; `LocalName(backend=...)` takes a fake.
+`SPOOLMILL_NO_MDNS`; `LocalName(backend=...)` takes a fake.
 
 **Getting started** (`app/gettingstarted/`, `static/getting-started.js`): dashboard checklist (order 0, also on the
 empty dashboard): add your printer (simulators don't count), add filament (only with the filament module), first
-successful print, open on your phone (ticks itself when a phone asks), plus optional extras that never block it: reach PrintFarm away from home (`remote`, public link on) and phone messages (`notify`, a channel exists). Done steps stay done (`gettingstarted.done`);
+successful print, open on your phone (ticks itself when a phone asks), plus optional extras that never block it: reach Spoolmill away from home (`remote`, public link on) and phone messages (`notify`, a channel exists). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
 ## Printer firmware (`app/firmware/`)
@@ -313,9 +313,9 @@ Page `#/firmware` (`static/pages/firmware.js`, `firmware.css`, Danish in `lang/d
 `firmware/da.py`), plus a printer-window section, a card line, a dashboard notice and a source for the top-bar update
 icon (`updates.js`, imported dynamically, so it is optional).
 
-- **Adapters** say how (`firmware_method`): `printfarm` = PrintFarm installs through the printer's API
+- **Adapters** say how (`firmware_method`): `printfarm` = Spoolmill installs through the printer's API
   (`update_firmware(ids)`: Moonraker `/machine/update/upgrade`, OctoPrint `/plugin/softwareupdate/update`, simulator);
-  `storage` = PrintFarm copies the maker's file onto the SD card / USB stick (`put_firmware_file`: Bambu over FTPS,
+  `storage` = Spoolmill copies the maker's file onto the SD card / USB stick (`put_firmware_file`: Bambu over FTPS,
   Prusa over PrusaLink) and the owner starts it on the screen; `screen` = only on the printer (Elegoo, Creality,
   Anycubic; `fwutil.find_version` reads the version they report). `firmware()` returns
   `{"components": [{id, name, version, latest, update, can_install, note}], "busy"}`; `latest`/`update` are None when
@@ -323,7 +323,7 @@ icon (`updates.js`, imported dynamically, so it is optional).
 - **Newest versions** (`sources.py`, pure except `fetch_latest`): Bambu from the wiki's release history page per family
   (the download page blocks programs, so the owner downloads the offline package), Prusa from GitHub releases of
   Prusa-Firmware-Buddy (with the .bbf per model). Cached in settings `firmware.latest` (12 h, retry after 1 h).
-  Tests set `PRINTFARM_NO_FIRMWARE_DOWNLOADS`.
+  Tests set `SPOOLMILL_NO_FIRMWARE_DOWNLOADS`.
 - **Service** (`service.py`): daily check of printers not checked for 24 h (setting `firmware.auto_check`), event
   `firmware_available` once per printer+version (notification), `firmware_updated` after an update. An update is refused
   while printing/offline (checked again right before), a start guard ("Updating firmware") keeps the queue away while it
@@ -331,13 +331,13 @@ icon (`updates.js`, imported dynamically, so it is optional).
   `firmware` {updates, names, latest, version, main, updating, copying}. `GET /api/firmware/summary` is the short list
   for the update icon; WebSocket `firmware.update` on changes. "Skip this version" per printer (`firmware.dismissed`).
 - **Printer network**: when `app.state.printernet` runs and a printer's address is in its subnet with internet off,
-  PrintFarm-installed updates are refused until the owner allows internet; `POST /api/firmware/internet {minutes}`
+  Spoolmill-installed updates are refused until the owner allows internet; `POST /api/firmware/internet {minutes}`
   turns it on and closes it again by itself (also after a restart, and only if we opened it).
 
 ## Printer network (`app/printernet/`, `static/printernet.js`)
 
 Settings → Printer network (`#/printer-network`): one button turns the computer's built-in Wi-Fi (Raspberry Pi) into the
-printers' own Wi-Fi while the computer stays on the normal network by cable. Colleagues reach PrintFarm over the cable;
+printers' own Wi-Fi while the computer stays on the normal network by cable. Colleagues reach Spoolmill over the cable;
 the printers sit behind it, isolated.
 
 - **Root helper** `packaging/printernet/printfarm-printernet` (stdlib Python, run with `sudo -n`; install.sh copies it
@@ -354,9 +354,9 @@ the printers sit behind it, isolated.
 - **Printers that move**: before switching, printers' MAC addresses are read from `/proc/net/arp`; when a MAC (or a Bambu
   serial from discovery) shows up on the printer network with a new IP, the printer's `host` is changed and it reconnects.
 - **Hooks in core**: `discovery.EXTRA_NETWORKS` (the scan and the Elegoo broadcast also cover the printer network) and
-  `auth.remote.HIDDEN_NETWORKS` (its address is left out of QR codes and printfarm.local).
+  `auth.remote.HIDDEN_NETWORKS` (its address is left out of QR codes and spoolmill.local).
 - Raspberry Pi Wi-Fi handles about 8 devices in access-point mode (`CAPACITY_PI`). Not available in Docker or on
-  Windows/macOS. Tests drive `tests/fake_printernet` via `PRINTFARM_PRINTERNET_HELPER`.
+  Windows/macOS. Tests drive `tests/fake_printernet` via `SPOOLMILL_PRINTERNET_HELPER`.
 
 ## Wi-Fi and the SSH setup menu (`app/wifi/`, `static/wifi.js`, `packaging/setup/`)
 
@@ -366,21 +366,21 @@ the printers sit behind it, isolated.
   byte list; on failure the new one is deleted and the old network or the setup Wi-Fi comes back; ignores SIGHUP, so a
   dropped SSH session doesn't stop it), `forget`, `country` (raspi-config + `iw reg set` + rfkill unblock),
   `hotspot-on|off`, `set-auto`, and `auto` (service `printfarm-wifi-setup`: no network 90 s after boot, or 3 min later →
-  setup Wi-Fi `PrintFarm-Setup` / `printfarm` on 192.168.4.1; closes when a cable or Wi-Fi works; every 5 min with
+  setup Wi-Fi `Spoolmill-Setup` / `printfarm` on 192.168.4.1; closes when a cable or Wi-Fi works; every 5 min with
   nobody on it, tries the saved networks again). Never touches the printer network's connection. Outcome of the last
   join in `/run/printfarm-wifi/last.json`. One change at a time (flock).
 - **API** `/api/wifi` (status, `scan`, `connect` runs in the background and answers 202, `forget`, `country`,
   `hotspot`, `auto`); `via_wifi` tells the page that the browser is on the Wi-Fi that changes. Tests use
-  `tests/fake_wifi/printfarm-wifi` via `PRINTFARM_WIFI_HELPER`, and `tests/fake_wifi/bin/nmcli` for the real helper.
+  `tests/fake_wifi/printfarm-wifi` via `SPOOLMILL_WIFI_HELPER`, and `tests/fake_wifi/bin/nmcli` for the real helper.
 - **UI** `static/wifi.js`: page `#/wifi`, Settings card (only where it works), dashboard notice and setup-wizard step
   (order 5) while the setup Wi-Fi is on. Danish in `lang/da/wifi.js`.
-- **SSH menu** `packaging/setup/printfarm-setup` (stdlib curses, `/usr/local/bin/printfarm-setup`, `/usr/bin` in
+- **SSH menu** `packaging/setup/spoolmill-setup` (stdlib curses, `/usr/local/bin/spoolmill-setup`, `/usr/bin` in
   packages). Re-runs itself with sudo; the SSH address and language go as arguments. Wi-Fi through the root helper;
-  everything about PrintFarm through its own API with the **local admin key** (`app/auth/local.py`: `<data>/.local-admin`,
-  0600, header `X-PrintFarm-Local`, loopback only and never through a proxy; counts as the owner, may set a new
-  password without the old one). Finds the install from `systemctl show printfarm`. English/Danish in its `DA` dict
+  everything about Spoolmill through its own API with the **local admin key** (`app/auth/local.py`: `<data>/.local-admin`,
+  0600, header `X-Spoolmill-Local`, loopback only and never through a proxy; counts as the owner, may set a new
+  password without the old one). Finds the install from `systemctl show spoolmill`. English/Danish in its `DA` dict
   (`T()`; `tests/test_wifi.py` checks every text has Danish). `install.sh --appliance` (used by the Pi image) adds
-  `/etc/profile.d/printfarm-setup.sh` (opens the menu at an interactive SSH login; `~/.hushprintfarm` turns it off)
+  `/etc/profile.d/spoolmill-setup.sh` (opens the menu at an interactive SSH login; `~/.hushspoolmill` turns it off)
   and the setup Wi-Fi service.
 
 ## Adding a printer brand
@@ -452,17 +452,17 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 - **Remote access**: `GET /api/auth/remote` reads (never changes) `tailscale status/serve --json` and the LAN addresses; the Access page shows the address and a QR code (`static/qr.js`). We recommend Tailscale (+ `tailscale serve` for https); never port forwarding.
 - **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
 - Forgot the password: `python run.py --reset-password` turns login off (password and username) and logs every device out.
-- **Public link** (`app/publiclink/`, `static/publiclink.js`, Danish in `lang/da/publiclink.js`): one click puts PrintFarm on
+- **Public link** (`app/publiclink/`, `static/publiclink.js`, Danish in `lang/da/publiclink.js`): one click puts Spoolmill on
   the internet without port forwarding, and only while login is on. Tailscale Funnel (recommended: fixed
-  `https://printfarm.<tailnet>.ts.net`) or Cloudflare Tunnel (`domain`: log in once, PrintFarm creates the tunnel and DNS
+  `https://spoolmill.<tailnet>.ts.net`) or Cloudflare Tunnel (`domain`: log in once, Spoolmill creates the tunnel and DNS
   record; `token`: a dashboard tunnel; `quick`: a free `*.trycloudflare.com` link that changes on restart, event
-  `public_link_changed` + notification, and notify's `app_url` follows it). PrintFarm downloads `tailscale`/`tailscaled`
+  `public_link_changed` + notification, and notify's `app_url` follows it). Spoolmill downloads `tailscale`/`tailscaled`
   (pkgs.tailscale.com) or `cloudflared` (GitHub releases) for the CPU into `<data>/.publiclink/bin` (Linux only; programs
   already on the PATH are used too) and runs them as child processes: tailscaled in userspace-networking mode with its
   state in `<data>/.publiclink/tailscale`, so no root and it works in Docker. `.publiclink` starts with a dot, so backups
   skip it. Child PIDs are kept in `pids.json` and stopped after a restart (`os.execv` keeps children). Turning login
   off (or `--reset-password`) turns the link off. `AuthGuard` accepts writes from the public host name (`public_hosts`)
-  because a proxy may rewrite `Host`. Tests drive fake programs in `tests/fake_tunnel` via `PRINTFARM_PUBLICLINK_BIN`.
+  because a proxy may rewrite `Host`. Tests drive fake programs in `tests/fake_tunnel` via `SPOOLMILL_PUBLICLINK_BIN`.
   Setup-wizard step order 27 (only with login on), dashboard to-do while a login/approval is pending.
 
 ## Security: encrypted secrets, HTTPS, open API, retention

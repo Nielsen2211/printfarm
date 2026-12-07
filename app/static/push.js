@@ -1,4 +1,4 @@
-// Web Push in the browser: lets this phone or computer get PrintFarm's messages straight from the PrintFarm app,
+// Web Push in the browser: lets this phone or computer get Spoolmill's messages straight from the Spoolmill app,
 // with no extra app or account. Used by the Notifications page, the setup guide and the colleague request page.
 // The service worker (/sw.js) shows the messages. Needs an https address (or localhost); on iPhone and iPad the
 // page must first be added to the home screen (iOS 16.4 or newer).
@@ -20,8 +20,8 @@ export function pushState() {
 // One short sentence on what to do when pushState() is not "ok".
 export function pushHelp(state) {
   return {
-    insecure: t("Messages need PrintFarm's secure address (starting with https://). Open PrintFarm on the phone through your Tailscale address or public link, and turn them on there."),
-    "ios-home": t("On iPhone: tap Share, then <b>Add to Home Screen</b>. Open PrintFarm from the home screen and turn messages on there."),
+    insecure: t("Messages need Spoolmill's secure address (starting with https://). Open Spoolmill on the phone through your Tailscale address or public link, and turn them on there."),
+    "ios-home": t("On iPhone: tap Share, then <b>Add to Home Screen</b>. Open Spoolmill from the home screen and turn messages on there."),
     unsupported: t("This browser can't show messages from web apps. Use Safari on iPhone, or Chrome, Edge or Firefox."),
     denied: t("Messages are blocked for this site in the browser. Allow notifications for it in the browser's settings and try again."),
   }[state] || "";
@@ -57,7 +57,7 @@ export async function subscribePush(publicKey) {
   let sub = await reg.pushManager.getSubscription();
   const key = keyBytes(publicKey);
   if (sub) {
-    // made with another PrintFarm key (e.g. after moving to a new computer): start over
+    // made with another Spoolmill key (e.g. after moving to a new computer): start over
     const old = sub.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
     if (old && (old.length !== key.length || old.some((b, i) => b !== key[i]))) { await sub.unsubscribe(); sub = null; }
   }

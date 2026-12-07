@@ -10,7 +10,7 @@ STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 
 
 def test_tour_is_served_and_wired(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRINTFARM_NO_DISCOVERY", "1")
+    monkeypatch.setenv("SPOOLMILL_NO_DISCOVERY", "1")
     with TestClient(create_app(tmp_path)) as c:
         html = c.get("/").text
         assert 'id="help-btn"' in html and "/static/tour.css" in html

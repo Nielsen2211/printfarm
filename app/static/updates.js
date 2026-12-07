@@ -1,5 +1,5 @@
 // The update icon: a small button next to the name at the top of the menu. It is always there (it is also the way to
-// printer firmware and backups), and stands out with a count when something can be updated (PrintFarm itself, the
+// printer firmware and backups), and stands out with a count when something can be updated (Spoolmill itself, the
 // computer's system, printer firmware, ...). Clicking it opens one dialog with everything and a button for each.
 //
 // A feature adds what it can update with registerUpdateSource():
@@ -18,7 +18,7 @@
 //     }),
 //   });
 //
-// A source that throws, or returns count 0 and running false, is left out. Built in: "app" (order 10, PrintFarm
+// A source that throws, or returns count 0 and running false, is left out. Built in: "app" (order 10, Spoolmill
 // itself, below) and "system" (order 20, the computer's system updates, osupdate.js).
 import "./lang/da/updates.js";
 import { $, $$, api, esc, icon, toast } from "./ui.js";
@@ -123,7 +123,7 @@ function renderDialog() {
     <div class="upd-links">${moduleOn("firmware") ? `<a class="upd-link" href="#/firmware" data-close>${icon("printer")}<span><strong>${t("Printer firmware")}</strong>
         <small>${t("Versions of every printer, and how to update them")}</small></span>${icon("chevron")}</a>` : ""}
       <a class="upd-link" href="#/system" data-close>${icon("shield")}<span><strong>${t("Backup & update")}</strong>
-        <small>${t("Backups, restore and the PrintFarm version")}</small></span>${icon("chevron")}</a></div>`;
+        <small>${t("Backups, restore and the Spoolmill version")}</small></span>${icon("chevron")}</a></div>`;
   $("[data-x]", box).onclick = closeModal;
   $$("[data-close]", box).forEach((a) => a.addEventListener("click", () => closeModal()));
   $$("[data-act]", box).forEach((b) => b.onclick = async () => {
@@ -136,23 +136,23 @@ function renderDialog() {
   });
 }
 
-// ---------------------------------------------------------------- built in: PrintFarm itself
+// ---------------------------------------------------------------- built in: Spoolmill itself
 registerUpdateSource({
-  id: "app", order: 10, icon: "sparkles", title: () => t("PrintFarm"),
+  id: "app", order: 10, icon: "sparkles", title: () => t("Spoolmill"),
   messages: ["system.update"],
   async load() {
     const n = await api("/api/system/notice");
     const u = n.update;
     if (!u || !u.available) return { count: 0 };
-    const title = u.new_version && u.new_version !== n.version ? t("PrintFarm {v} is ready", { v: u.new_version })
-      : u.behind === 1 ? t("1 improvement to PrintFarm is ready") : t("{n} improvements to PrintFarm are ready", { n: u.behind });
+    const title = u.new_version && u.new_version !== n.version ? t("Spoolmill {v} is ready", { v: u.new_version })
+      : u.behind === 1 ? t("1 improvement to Spoolmill is ready") : t("{n} improvements to Spoolmill are ready", { n: u.behind });
     const list = (u.changes || []).slice(0, 6).map((c) => c.title);
     const more = (u.changes || []).length - list.length;
     if (more > 0) list.push(t("…and {n} more.", { n: more }));
     const item = { title, list, detail: n.version ? t("You have {v}.", { v: n.version }) : "" };
     if (u.blocked) Object.assign(item, { note: u.blocked, href: "#/system", hrefLabel: t("Open Backup & update") });
     else if (n.install === "git") Object.assign(item, {
-      note: t("PrintFarm takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version."),
+      note: t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version."),
       href: "#/system", hrefLabel: t("Read more"),
       action: { label: t("Update now"), primary: true, run: async () => {
         await api("/api/system/update", { method: "POST" });
@@ -161,7 +161,7 @@ registerUpdateSource({
       } },
     });
     else if (n.install === "docker") Object.assign(item, {
-      note: t("PrintFarm runs in Docker. Update it from the server with one command:") + " ./update.sh", href: "#/system", hrefLabel: t("Show me how") });
+      note: t("Spoolmill runs in Docker. Update it from the server with one command:") + " ./update.sh", href: "#/system", hrefLabel: t("Show me how") });
     else Object.assign(item, {
       note: t("To update, install the new version over this one. Your printers, files and settings stay."),
       href: u.url || n.releases_url, hrefLabel: t("Download") });

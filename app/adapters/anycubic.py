@@ -248,7 +248,7 @@ class AnycubicAdapter(PrinterAdapter):
             await asyncio.sleep(delay)
             delay = min(delay * 2, 60)
         hs = self.hs
-        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"printfarm-{uuid.uuid4().hex[:10]}",
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"spoolmill-{uuid.uuid4().hex[:10]}",
                         protocol=mqtt.MQTTv311)
         c.username_pw_set(hs["username"], hs["password"])
         ctx = ssl.create_default_context()

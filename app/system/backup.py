@@ -1,4 +1,4 @@
-"""Backups of everything PrintFarm stores: the database and the files in the data folder.
+"""Backups of everything Spoolmill stores: the database and the files in the data folder.
 
 A backup is one zip file in ``<data>/backups``::
 
@@ -36,7 +36,9 @@ RESTORED_MARK = "restored.json"
 # Never copied into a backup or touched by a restore.
 SKIP = (BACKUP_DIR, PENDING_DIR, RESTORED_MARK, "update-state.json", "restore-previous", DB_NAME, "tmp", ".")
 KINDS = ("manual", "auto", "before-update", "before-restore", "uploaded")
-NAME_RE = re.compile(r"^printfarm-\d{8}-\d{6}(?:-\d+)?-[a-z-]+\.zip$")
+# Spoolmill was called PrintFarm before: backups from then (printfarm-....zip, app "printfarm") still list and restore
+NAME_RE = re.compile(r"^(?:spoolmill|printfarm)-\d{8}-\d{6}(?:-\d+)?-[a-z-]+\.zip$")  # legacy-name
+APPS = ("spoolmill", "printfarm")  # legacy-name
 STORED_EXT = {".3mf", ".png", ".jpg", ".jpeg", ".zip", ".gz", ".mp4", ".webp"}  # already compressed
 
 
@@ -85,9 +87,9 @@ def read_manifest(zf: zipfile.ZipFile) -> dict:
     try:
         m = json.loads(zf.read("manifest.json"))
     except (KeyError, ValueError):
-        raise BackupError(tr("This file is not a PrintFarm backup (manifest.json is missing)."))
-    if m.get("app") != "printfarm" or DB_NAME not in zf.namelist():
-        raise BackupError(tr("This file is not a PrintFarm backup."))
+        raise BackupError(tr("This file is not a Spoolmill backup (manifest.json is missing)."))
+    if m.get("app") not in APPS or DB_NAME not in zf.namelist():
+        raise BackupError(tr("This file is not a Spoolmill backup."))
     return m
 
 
@@ -101,10 +103,10 @@ class BackupStore:
     # ---- create -------------------------------------------------------
     def _new_name(self, kind: str) -> Path:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        path, n = self.dir / f"printfarm-{stamp}-{kind}.zip", 1
+        path, n = self.dir / f"spoolmill-{stamp}-{kind}.zip", 1
         while path.exists():
             n += 1
-            path = self.dir / f"printfarm-{stamp}-{n}-{kind}.zip"
+            path = self.dir / f"spoolmill-{stamp}-{n}-{kind}.zip"
         return path
 
     def create(self, kind: str = "manual", include_files: bool = True) -> dict:
@@ -127,7 +129,7 @@ class BackupStore:
                 dst.close()
                 files = data_files(self.data_dir) if include_files else []
                 manifest = {
-                    "app": "printfarm", "format": 1, "version": __version__, "schema": schema,
+                    "app": "spoolmill", "format": 1, "version": __version__, "schema": schema,
                     "created_at": time.time(), "kind": kind, "host": socket.gethostname(),
                     "includes_files": include_files, "file_count": len(files),
                     "files_bytes": sum((self.data_dir / f).stat().st_size for f in files), "counts": counts,
@@ -179,7 +181,7 @@ class BackupStore:
     def list(self) -> list[dict]:
         if not self.dir.is_dir():
             return []
-        items = [self.entry(p) for p in self.dir.glob("printfarm-*.zip") if NAME_RE.match(p.name)]
+        items = [self.entry(p) for p in self.dir.glob("*.zip") if NAME_RE.match(p.name)]
         return sorted(items, key=lambda e: e["created_at"], reverse=True)
 
     def delete(self, name: str):
@@ -220,7 +222,7 @@ class BackupStore:
         if ok != "ok":
             raise BackupError(tr("The database in the backup is damaged."))
         if schema > len(MIGRATIONS):
-            raise BackupError(tr("The backup was made with a newer PrintFarm ({version}). Update PrintFarm first, "
+            raise BackupError(tr("The backup was made with a newer Spoolmill ({version}). Update Spoolmill first, "
                                  "then try again.", version=m.get("version", "?")))
         return m
 
@@ -229,10 +231,10 @@ class BackupStore:
         m = self.check(src)
         self.dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.fromtimestamp(m.get("created_at") or time.time()).strftime("%Y%m%d-%H%M%S")
-        dst, n = self.dir / f"printfarm-{stamp}-uploaded.zip", 1
+        dst, n = self.dir / f"spoolmill-{stamp}-uploaded.zip", 1
         while dst.exists():
             n += 1
-            dst = self.dir / f"printfarm-{stamp}-{n}-uploaded.zip"
+            dst = self.dir / f"spoolmill-{stamp}-{n}-uploaded.zip"
         shutil.move(str(src), dst)
         return self.entry(dst)
 

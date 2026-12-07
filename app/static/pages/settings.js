@@ -28,7 +28,7 @@ registerPage({
           <button class="choice" data-p="${k}" aria-pressed="${audienceOf(s.profile) === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(a.icon)}</span><strong>${a.label()}</strong><p>${a.text()}</p></button>`).join("")}</div>
         <div class="field"><label for="fname">${t("Name of workshop or business")}</label>
-          <input id="fname" maxlength="40" value="${esc(s.farm_name || "")}" placeholder="PrintFarm"></div>
+          <input id="fname" maxlength="40" value="${esc(s.farm_name || "")}" placeholder="Spoolmill"></div>
         <div id="logo-field"></div>
       </section>
       <section class="panel"><div style="padding:1.3rem 1.5rem .3rem"><h2>${t("Features")}</h2>
@@ -41,11 +41,11 @@ registerPage({
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Access and security")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Password, devices and access from away.")
           : t("Anyone on your Wi-Fi can control your printers.")}</p></div>
-        <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
+        <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect Spoolmill")}</a></div></section>
       <div id="wifi-card" style="display:contents"></div>
       <div id="pn-card" style="display:contents"></div>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Backup & update")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Backups and the PrintFarm version.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("Backups and the Spoolmill version.")}</p></div>
         <a class="btn" href="#/system">${icon("shield")}${t("Open")}</a></div></section>
       ${moduleOn("firmware") ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Printer firmware")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Firmware of every printer.")}</p></div>

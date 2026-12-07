@@ -1,4 +1,4 @@
-// The app's logo: PrintFarm's mark (a nozzle laying the top layer), or the company's own logo once one is set
+// The app's logo: Spoolmill's mark (a nozzle laying the top layer), or the company's own logo once one is set
 // (Settings → Logo, else the request page's or the quotes' logo; the server picks, see app/brand/routes.py).
 //
 //   import { logoHtml } from "./brand.js";
@@ -65,7 +65,7 @@ function tabIcon() {
     try {
       if (link) { link.removeAttribute("type"); link.href = square(64, 0, ""); }
       if (touch) touch.href = square(180, 18, "#ffffff");
-    } catch { /* a picture the canvas may not read: keep PrintFarm's icon */ }
+    } catch { /* a picture the canvas may not read: keep Spoolmill's icon */ }
   };
   img.src = brand.logo;
 }

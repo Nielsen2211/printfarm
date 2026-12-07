@@ -24,8 +24,8 @@ addTranslations("da", {
   "No networks found. Move the Pi closer to the router and search again.": "Ingen netværk fundet. Flyt Pi'en tættere på routeren og søg igen.",
   "No password": "Ingen adgangskode",
   "Not connected to Wi-Fi": "Ikke forbundet til wifi",
-  "PrintFarm has no network yet and opened its setup Wi-Fi. Choose the Wi-Fi it should use.":
-    "PrintFarm har ikke noget netværk endnu og har åbnet sit opsætnings-wifi. Vælg det wifi, den skal bruge.",
+  "Spoolmill has no network yet and opened its setup Wi-Fi. Choose the Wi-Fi it should use.":
+    "Spoolmill har ikke noget netværk endnu og har åbnet sit opsætnings-wifi. Vælg det wifi, den skal bruge.",
   "Saved networks": "Gemte netværk",
   "Saved – leave empty to use it": "Gemt – lad feltet være tomt for at bruge den",
   "Saved": "Gemt",
@@ -37,8 +37,8 @@ addTranslations("da", {
   "The Pi joins these by itself when they are nearby.": "Pi'en går selv på disse, når de er i nærheden.",
   "The Pi will not join it by itself any more.": "Pi'en går ikke længere selv på det.",
   "The Wi-Fi is the printers' own network": "Wifi'en er printernes eget netværk",
-  "The same settings are in the menu you get when you log in to the Pi with ssh (or type printfarm-setup).":
-    "De samme indstillinger findes i menuen, du får, når du logger ind på Pi'en med ssh (eller skriver printfarm-setup).",
+  "The same settings are in the menu you get when you log in to the Pi with ssh (or type spoolmill-setup).":
+    "De samme indstillinger findes i menuen, du får, når du logger ind på Pi'en med ssh (eller skriver spoolmill-setup).",
   "This page loses its connection while the Pi changes network. That is normal. Connect this phone or computer to {ssid}, then open {url}.":
     "Siden mister forbindelsen, mens Pi'en skifter netværk. Det er helt normalt. Forbind denne telefon eller computer til {ssid}, og åbn så {url}.",
   "Type the Wi-Fi password.": "Skriv wifi-adgangskoden.",
@@ -46,16 +46,16 @@ addTranslations("da", {
   "When the Pi finds no network after starting, it opens its own Wi-Fi {ssid} (password {pw}). Join it with a phone and open {url} to pick your Wi-Fi.":
     "Når Pi'en ikke finder noget netværk efter start, åbner den sit eget wifi {ssid} (adgangskode {pw}). Gå på det med en telefon og åbn {url} for at vælge dit wifi.",
   "Where are you?": "Hvor er du?",
-  "Which Wi-Fi this PrintFarm computer uses. Pick a network nearby and type its password.":
-    "Hvilket wifi denne PrintFarm-computer bruger. Vælg et netværk i nærheden og skriv dets adgangskode.",
+  "Which Wi-Fi this Spoolmill computer uses. Pick a network nearby and type its password.":
+    "Hvilket wifi denne Spoolmill-computer bruger. Vælg et netværk i nærheden og skriv dets adgangskode.",
   "Wi-Fi needs to know the country, because the rules for radio channels differ.":
     "Wifi skal kende landet, fordi reglerne for radiokanaler er forskellige.",
   "Wi-Fi password": "Wifi-adgangskode",
-  "You are on PrintFarm's setup Wi-Fi. Pick your own Wi-Fi below. Afterwards, connect this phone to the same Wi-Fi and open {url}.":
-    "Du er på PrintFarms opsætnings-wifi. Vælg dit eget wifi herunder. Forbind bagefter denne telefon til samme wifi og åbn {url}.",
+  "You are on Spoolmill's setup Wi-Fi. Pick your own Wi-Fi below. Afterwards, connect this phone to the same Wi-Fi and open {url}.":
+    "Du er på Spoolmills opsætnings-wifi. Vælg dit eget wifi herunder. Forbind bagefter denne telefon til samme wifi og åbn {url}.",
   "Connect to your Wi-Fi": "Forbind til dit wifi",
-  "PrintFarm couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.":
-    "PrintFarm kunne ikke finde et netværk, så den har åbnet sit eget opsætnings-wifi. Vælg det wifi, den skal bruge fremover.",
+  "Spoolmill couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.":
+    "Spoolmill kunne ikke finde et netværk, så den har åbnet sit eget opsætnings-wifi. Vælg det wifi, den skal bruge fremover.",
   "Internet": "Internet",
   "No internet": "Intet internet",
   "Network cable: the printers' router": "Netværkskabel: printernes router",

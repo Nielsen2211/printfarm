@@ -196,12 +196,12 @@ def test_describe_device():
 
 
 def test_tailscale_parsing():
-    st = remote.parse_status({"BackendState": "Running", "Self": {"DNSName": "printfarm.tail1234.ts.net.",
-                                                                  "HostName": "printfarm", "TailscaleIPs": ["100.101.1.2"]}})
-    assert st["running"] and st["name"] == "printfarm.tail1234.ts.net" and st["ips"] == ["100.101.1.2"]
+    st = remote.parse_status({"BackendState": "Running", "Self": {"DNSName": "spoolmill.tail1234.ts.net.",
+                                                                  "HostName": "spoolmill", "TailscaleIPs": ["100.101.1.2"]}})
+    assert st["running"] and st["name"] == "spoolmill.tail1234.ts.net" and st["ips"] == ["100.101.1.2"]
     serve = {"TCP": {"443": {"HTTPS": True}},
-             "Web": {"printfarm.tail1234.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8080"}}}}}
-    assert remote.parse_serve(serve, 8080) == "https://printfarm.tail1234.ts.net"
+             "Web": {"spoolmill.tail1234.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8080"}}}}}
+    assert remote.parse_serve(serve, 8080) == "https://spoolmill.tail1234.ts.net"
     assert remote.parse_serve(serve, 9000) == ""
     assert remote.parse_serve({}, 8080) == ""
     assert remote.is_tailscale_ip("100.101.1.2") and not remote.is_tailscale_ip("192.168.1.5")

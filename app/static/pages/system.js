@@ -21,7 +21,7 @@ const STEP = {
   download: t("Downloading the new version"),
   install: t("Installing"),
   verify: t("Checking that it starts"),
-  restart: t("Restarting PrintFarm"),
+  restart: t("Restarting Spoolmill"),
 };
 
 const fmtSize = (b) => b == null ? "–" : b >= 1e9 ? `${(b / 1e9).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} GB`
@@ -102,23 +102,23 @@ function draw() {
 
 function versionCard() {
   const u = info.update, st = info.update_status || {};
-  const ver = `<div class="sys-ver"><span class="sys-logo">${icon("refresh", "lg")}</span><div><h2>PrintFarm ${esc(info.version)}</h2>
+  const ver = `<div class="sys-ver"><span class="sys-logo">${icon("refresh", "lg")}</span><div><h2>Spoolmill ${esc(info.version)}</h2>
     <p class="muted">${info.commit ? `${t("Build")} <code>${esc(info.commit)}</code>` : ""}${info.committed_at ? ` · ${esc(fmtDate(info.committed_at))}` : ""}</p></div></div>`;
   let body = "";
   if (info.install === "docker") {
-    body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("PrintFarm runs in Docker. Update it from the server with one command:")}
-      <pre class="sys-cmd">cd printfarm && ./update.sh</pre>${t("It takes a backup, downloads the new version and restarts the container. Your data stays in the data folder.")}</span></div>`;
+    body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("Spoolmill runs in Docker. Update it from the server with one command:")}
+      <pre class="sys-cmd">cd spoolmill && ./update.sh</pre>${t("It takes a backup, downloads the new version and restarts the container. Your data stays in the data folder.")}</span></div>`;
   } else if (["package", "windows", "macos"].includes(info.install)) {
-    const how = info.install === "windows" ? t("Download the newest <b>PrintFarm-Setup.exe</b> and run it.")
-      : info.install === "macos" ? t("Download the newest <b>PrintFarm .pkg</b> for your Mac and open it.")
+    const how = info.install === "windows" ? t("Download the newest <b>Spoolmill-Setup.exe</b> and run it.")
+      : info.install === "macos" ? t("Download the newest <b>Spoolmill .pkg</b> for your Mac and open it.")
       : t("Download the newest <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) or <b>.rpm</b> (Fedora) and open it, or run:")
-        + `<pre class="sys-cmd">sudo apt install ./printfarm_*.deb     # ${t("or")}: sudo dnf install ./printfarm-*.rpm</pre>`;
+        + `<pre class="sys-cmd">sudo apt install ./spoolmill_*.deb     # ${t("or")}: sudo dnf install ./spoolmill-*.rpm</pre>`;
     body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("To update, install the new version over this one. Your printers, files and settings stay.")}<br>${how}</span></div>
       <div class="btn-row"><a class="btn ${u?.available ? "primary" : ""}" href="${esc(u?.url || info.releases_url)}" target="_blank" rel="noopener">${icon("download")}${t("Get the newest version")}</a></div>`;
   } else if (info.install !== "git") {
-    body = `<div class="alert info">${icon("info")}<span>${t("Install PrintFarm with <b>install.sh</b> (or git clone) to get updates with one click. See the guide in README.")}</span></div>`;
+    body = `<div class="alert info">${icon("info")}<span>${t("Install Spoolmill with <b>install.sh</b> (or git clone) to get updates with one click. See the guide in README.")}</span></div>`;
   } else if (st.state === "failed") {
-    body = `<div class="alert">${icon("alert")}<span>${t("The update did not go through: {error}", { error: esc(st.error) })}<br>${t("PrintFarm is still on the old version, and nothing was lost.")}</span></div>
+    body = `<div class="alert">${icon("alert")}<span>${t("The update did not go through: {error}", { error: esc(st.error) })}<br>${t("Spoolmill is still on the old version, and nothing was lost.")}</span></div>
       <div class="btn-row"><button class="btn" data-check>${icon("refresh")}${t("Try again")}</button></div>`;
   } else if (checking) {
     body = `<p class="muted"><span class="spinner sm"></span> ${t("Looking for a new version…")}</p>`;
@@ -135,12 +135,12 @@ function versionCard() {
   } else if (u && u.available) {
     const shown = u.changes.slice(0, 8);
     body = `<div class="sys-new"><div class="row"><span class="badge st-printing">${icon("sparkles")}${t("New version")}</span>
-        <strong>${u.new_version !== info.version ? `PrintFarm ${esc(u.new_version)}` : plural(u.behind, "{n} improvement", "{n} improvements")}</strong></div>
+        <strong>${u.new_version !== info.version ? `Spoolmill ${esc(u.new_version)}` : plural(u.behind, "{n} improvement", "{n} improvements")}</strong></div>
       ${shown.length ? `<p class="muted" style="margin:.7rem 0 .3rem">${t("What's new:")}</p><ul class="sys-changes">${shown.map((c) => `<li>${esc(c.title)}</li>`).join("")}</ul>
         ${u.changes.length > shown.length ? `<p class="hint">${t("…and {n} more.", { n: u.changes.length - shown.length })}</p>` : ""}` : ""}
       ${u.blocked ? `<div class="alert warn" style="margin-top:.8rem">${icon("alert")}<span>${esc(u.blocked)}</span></div>` : `
       <div class="btn-row" style="margin-top:1rem"><button class="btn primary lg" data-update>${icon("download")}${t("Update now")}</button></div>
-      <p class="hint">${t("PrintFarm takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version.")}</p>`}</div>`;
+      <p class="hint">${t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version.")}</p>`}</div>`;
   } else if (u) {
     body = `<div class="alert ok">${icon("check")}<span>${t("You have the newest version.")} <span style="font-weight:500">${t("Checked {when}.", { when: fmtAgo(u.checked_at) })}</span></span></div>
       <div class="btn-row"><button class="btn ghost sm" data-check>${icon("refresh")}${t("Check again")}</button></div>`;
@@ -158,7 +158,7 @@ function newRelease(u) {
   if (!u?.available) return "";
   const notes = (u.changes || []).slice(0, 8);
   return `<div class="sys-new" style="margin-bottom:1rem"><div class="row"><span class="badge st-printing">${icon("sparkles")}${t("New version")}</span>
-    <strong>PrintFarm ${esc(u.new_version)}</strong></div>
+    <strong>Spoolmill ${esc(u.new_version)}</strong></div>
     ${notes.length ? `<ul class="sys-changes" style="margin-top:.6rem">${notes.map((c) => `<li>${esc(c.title)}</li>`).join("")}</ul>` : ""}</div>`;
 }
 
@@ -185,7 +185,7 @@ function backupCard() {
         <span class="switch"><input type="checkbox" data-pref="include_files" ${s.include_files ? "checked" : ""}><span></span></span></label>
       <div class="toggle-row" style="cursor:default"><span class="ti">${icon("download")}</span>
         <div><strong>${t("Also save a copy somewhere else")}</strong><p>${t("E.g. a USB stick, so a broken SD card doesn't take the backups with it.")}</p>
-        <div class="sys-fields"><input class="input" style="flex:1" data-pref="copy_to" value="${esc(s.copy_to)}" placeholder="/media/usb/printfarm"></div></div></div>
+        <div class="sys-fields"><input class="input" style="flex:1" data-pref="copy_to" value="${esc(s.copy_to)}" placeholder="/media/usb/spoolmill"></div></div></div>
     </div></details>
     <input type="file" id="sysfile" accept=".zip,application/zip" hidden>
   </section>`;
@@ -211,7 +211,7 @@ function moveCard() {
   return `<details class="more"><summary>${t("Moving to a new computer?")}</summary>
     <ol class="sys-steps">
       <li>${t("Press <b>Back up now</b> and download the backup (the arrow in the list).")}</li>
-      <li>${t("Install PrintFarm on the new computer, for example a Raspberry Pi with <b>./install.sh</b>, or Docker.")}</li>
+      <li>${t("Install Spoolmill on the new computer, for example a Raspberry Pi with <b>./install.sh</b>, or Docker.")}</li>
       <li>${t("Open <b>Backup & update</b> there, press <b>Restore from a file</b> and pick the backup. Everything comes back: printers, queue, files, filament and history.")}</li>
     </ol></details>`;
 }
@@ -263,7 +263,7 @@ function bind(el) {
 async function restore(b) {
   if (!b) return;
   const ok = await confirmModal(t("Restore this backup?"),
-    t("PrintFarm goes back to how it was on {date}: {contents}. What you have now is saved as a backup first, so you can come back to it. PrintFarm restarts; the printers keep printing.",
+    t("Spoolmill goes back to how it was on {date}: {contents}. What you have now is saved as a backup first, so you can come back to it. Spoolmill restarts; the printers keep printing.",
       { date: fmtDate(b.created_at), contents: contents(b) }), t("Restore"), true);
   if (!ok) return;
   const r = await act(() => api(`/api/system/backups/${encodeURIComponent(b.name)}/restore`, { method: "POST" }));
@@ -277,7 +277,7 @@ async function startUpdate() {
 
 async function rollback() {
   const ok = await confirmModal(t("Go back to version {v}?", { v: info.previous_version }),
-    t("PrintFarm goes back to the version you had before the last update and restarts. Your data stays as it is now."), t("Go back"));
+    t("Spoolmill goes back to the version you had before the last update and restarts. Your data stays as it is now."), t("Go back"));
   if (!ok) return;
   if (await act(() => api("/api/system/update/rollback", { method: "POST" }))) waitForRestart("rollback");
 }
@@ -295,7 +295,7 @@ function showProgress(st) {
   }
   const steps = st.steps?.length ? st.steps : ["backup", "download", "install", "verify", "restart"];
   const cur = st.step === "check" ? -1 : steps.indexOf(st.step);
-  const html = `<div class="sys-progress"><h2>${t("Updating PrintFarm")}</h2>
+  const html = `<div class="sys-progress"><h2>${t("Updating Spoolmill")}</h2>
     <p class="muted">${t("You can keep this page open. It reloads by itself when the new version is ready.")}</p>
     <div class="todo">${steps.map((s, i) => {
       const state = i < cur ? "success" : i === cur ? "printing" : "idle";
@@ -310,7 +310,7 @@ async function waitForRestart(reason) {
   if (waiting) return;
   waiting = true;
   const text = { restore: t("Restoring the backup…"), update: t("Starting the new version…"), rollback: t("Going back to the earlier version…") }[reason]
-    || t("Restarting PrintFarm…");
+    || t("Restarting Spoolmill…");
   const html = `<div class="sys-progress center"><span class="spinner lg"></span><h2>${text}</h2>
     <p class="muted">${t("This takes a moment. The page reloads by itself.")}</p></div>`;
   if (progressOpen && $("#modal .modal")) $("#modal .modal").innerHTML = html; else openModal(html);
@@ -321,8 +321,8 @@ async function waitForRestart(reason) {
     try { const r = await fetch("/api/info", { cache: "no-store" }); if (r.ok) { location.hash = "#/system"; location.reload(); return; } } catch {}
     await new Promise((r) => setTimeout(r, 1500));
   }
-  $("#modal .modal").innerHTML = `<div class="sys-progress center"><h2>${t("PrintFarm has not come back yet")}</h2>
-    <p class="muted">${t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart printfarm).")}</p>
+  $("#modal .modal").innerHTML = `<div class="sys-progress center"><h2>${t("Spoolmill has not come back yet")}</h2>
+    <p class="muted">${t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart spoolmill).")}</p>
     <div class="btn-row center"><button class="btn primary" onclick="location.reload()">${t("Try again")}</button></div></div>`;
 }
 
@@ -339,7 +339,7 @@ registerDashboardSection({
       if (n.backup_error) parts.push(`<div class="alert warn sys-notice">${icon("alert")}<span>${t("The nightly backup had a problem: {error}", { error: esc(n.backup_error) })}</span>
         <a class="btn sm" href="#/system">${t("Open backup")}</a></div>`);
       const key = n.update ? (n.update.changes[0]?.commit || n.update.new_version) : "";
-      if (n.update && key !== dismissed && !n.update.blocked) parts.push(`<div class="alert info sys-notice">${icon("sparkles")}<span>${t("A new version of PrintFarm is ready")}${
+      if (n.update && key !== dismissed && !n.update.blocked) parts.push(`<div class="alert info sys-notice">${icon("sparkles")}<span>${t("A new version of Spoolmill is ready")}${
         n.update.changes[0] ? `: <span style="font-weight:500">${esc(n.update.changes[0].title)}${n.update.changes.length > 1 ? ` ${t("and {n} more", { n: n.update.changes.length - 1 })}` : ""}</span>` : ""}</span>
         <a class="btn sm primary" href="#/system">${t("See and update")}</a><button class="btn sm ghost icon-only" data-dismiss="${esc(key)}" aria-label="${t("Hide")}">${icon("x")}</button></div>`);
       el.innerHTML = parts.join("");

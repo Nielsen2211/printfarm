@@ -60,6 +60,6 @@ add_translations("da", {
     "Reminders to clean, oil and check your printers after a number of print hours, prints or days.":
         "Påmindelser om at rense, smøre og tjekke dine printere efter et antal printtimer, print eller dage.",
     "{name}: maintenance due": "{name}: tid til vedligehold",
-    "Time to: {task}. Mark it as done in PrintFarm when you have done it.":
-        "Tid til: {task}. Markér den som udført i PrintFarm, når du har gjort det.",
+    "Time to: {task}. Mark it as done in Spoolmill when you have done it.":
+        "Tid til: {task}. Markér den som udført i Spoolmill, når du har gjort det.",
 })

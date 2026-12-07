@@ -32,7 +32,7 @@ class RouterIn(BaseModel):
 
 def create_router(app, db, manager) -> APIRouter:
     svc = PrinterNet(db, manager, app.state.discovery, broadcast=manager.broadcast,
-                     install_kind=os.environ.get("PRINTFARM_INSTALL", ""), system=platform.system())
+                     install_kind=os.environ.get("SPOOLMILL_INSTALL", ""), system=platform.system())
     app.state.printernet = svc
 
     @asynccontextmanager

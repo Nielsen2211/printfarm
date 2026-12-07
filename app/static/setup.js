@@ -85,7 +85,7 @@ function draw(main) {
   const step = list[index];
   const isFirst = index === 0, isLast = index === list.length - 1;
   main.innerHTML = `<div class="wizard">
-    <div class="wz-top"><span class="brand" style="padding:0">${logoHtml()}<span>PrintFarm</span></span>
+    <div class="wz-top"><span class="brand" style="padding:0">${logoHtml()}<span>Spoolmill</span></span>
       <div class="wz-steps" aria-label="${t("Step {a} of {b}", { a: index + 1, b: list.length })}">${list.map((_, i) => `<i class="${i === index ? "on" : i < index ? "done" : ""}"></i>`).join("")}</div></div>
     <div class="wz-body" id="wz-body"></div>
     ${step.hideFooter ? "<div></div>" : `<div class="wz-foot">
@@ -132,7 +132,7 @@ registerSetupStep({
   id: "welcome", order: 0, hideFooter: true, quick: true,
   render(el, d, nav) {
     el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div>${logoHtml("app-logo lg")}
-      <h1>${t("Welcome to PrintFarm")}</h1>
+      <h1>${t("Welcome to Spoolmill")}</h1>
       <p class="lead" style="max-width:520px">${d.full ? t("Go through every setting again. Change what you like, skip the rest.")
         : t("Control all your 3D printers in one place. Three short steps and you are ready. Everything else can wait.")}</p>
       <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>
@@ -225,11 +225,11 @@ registerSetupStep({
     const row = (id, ic, title, text) => `<button type="button" class="toggle-row wz-sum" data-goto="${id}">
         <span class="ti">${icon(ic)}</span><div><strong>${title}</strong><p>${text}</p></div>
         <span class="wz-change">${t("Change")}${icon("chevron")}</span></button>`;
-    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how PrintFarm is set up for you. Press a line to change it.")}</p>
+    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how Spoolmill is set up for you. Press a line to change it.")}</p>
       <div class="panel toggle-list">
         ${row("password", auth.enabled ? "shield" : "lock", t("Login"), auth.enabled
           ? (auth.username ? t("You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` }) : t("Login with password is on."))
-          : t("Not set up. Anyone on your Wi-Fi can use PrintFarm."))}
+          : t("Not set up. Anyone on your Wi-Fi can use Spoolmill."))}
         ${row("profile", aud.icon, aud.label(), aud.text())}
         ${row("printers", "printer", ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length }),
           ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready."))}

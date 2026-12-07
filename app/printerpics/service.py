@@ -34,7 +34,7 @@ class PictureService:
         (self.root / "own").mkdir(parents=True, exist_ok=True)
         self.prefs = Prefs(db, "pictures", {"official": True, "printers": {}})
         self.fetcher, self.url_fetcher, self.lister = fetcher, url_fetcher, lister
-        self.auto_download = not os.environ.get("PRINTFARM_NO_PICTURE_DOWNLOADS")  # tests
+        self.auto_download = not os.environ.get("SPOOLMILL_NO_PICTURE_DOWNLOADS")  # tests
         self._meta_path = self.root / "models.json"
         self.meta: dict = self._load_meta()
         self._settings: dict | None = None

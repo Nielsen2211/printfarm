@@ -169,7 +169,7 @@ def create_keys_router(keys: ApiKeys) -> APIRouter:
 
 # ---------------------------------------------------------------- /api/v1
 def create_v1_router(app, db, manager, data_dir: Path) -> APIRouter:
-    r = APIRouter(prefix=V1, tags=["PrintFarm API v1"])
+    r = APIRouter(prefix=V1, tags=["Spoolmill API v1"])
     write = [Depends(require_write)]
 
     def queue():
@@ -206,7 +206,7 @@ def create_v1_router(app, db, manager, data_dir: Path) -> APIRouter:
         counts: dict[str, int] = {}
         for v in views:
             counts[v["display_status"]] = counts.get(v["display_status"], 0) + 1
-        return {"api": 1, "version": __version__, "farm": app.state.settings.get("farm_name") or "PrintFarm",
+        return {"api": 1, "version": __version__, "farm": app.state.settings.get("farm_name") or "Spoolmill",
                 "key": {"name": key.get("name"), "scope": key.get("scope")},
                 "printers": len(views), "by_status": counts,
                 "need_attention": sum(1 for v in views if v["needs"]),
@@ -389,8 +389,8 @@ def mount_openapi(app, v1: APIRouter):
     @app.get(OPENAPI_PATH, include_in_schema=False)
     def openapi():
         if "doc" not in cache:
-            doc = get_openapi(title="PrintFarm API", version="1", routes=v1.routes,
-                              description="Local API of PrintFarm. Send your key as `Authorization: Bearer pf_...`. "
+            doc = get_openapi(title="Spoolmill API", version="1", routes=v1.routes,
+                              description="Local API of Spoolmill. Send your key as `Authorization: Bearer pf_...`. "
                                           "See docs/api.md or the API page in the app.")
             doc.setdefault("components", {})["securitySchemes"] = {
                 "apiKey": {"type": "http", "scheme": "bearer", "description": "An API key from Settings → API"}}

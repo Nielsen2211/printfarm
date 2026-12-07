@@ -82,7 +82,7 @@ function drawOverview(body) {
   const s = data.summary;
   if (!spools.length && !data.stock.length) {
     body.innerHTML = `<div class="panel">${emptyState({ art: "spool", title: t("Keep track of your filament"),
-      text: t("Enter your filament spools, and PrintFarm keeps an eye on how much is left, what needs drying, which spools to fetch for the printers, and what each print costs.")
+      text: t("Enter your filament spools, and Spoolmill keeps an eye on how much is left, what needs drying, which spools to fetch for the printers, and what each print costs.")
         + `<br><span class="hint">${t("You don't need to enter your spools to get a price per print: without spools, your default price per kg is used.")}</span>`,
       actions: `<button class="btn primary lg" id="first">${icon("plus")}${t("Add your first spool")}</button><a class="btn lg" href="#/filament/settings">${t("Set filament price")}</a>` })}</div>`;
     $("#first").onclick = () => spoolForm();
@@ -229,7 +229,7 @@ function drawPrinters(body) {
     body.innerHTML = `<div class="panel">${emptyState({ art: "printer", title: t("You don't have any printers yet"), actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` })}</div>`;
     return;
   }
-  body.innerHTML = `<p class="lead">${t("Tell PrintFarm which spool is where. Then usage is taken off the spool automatically after each print, and you're told before it runs out.")}</p>
+  body.innerHTML = `<p class="lead">${t("Tell Spoolmill which spool is where. Then usage is taken off the spool automatically after each print, and you're told before it runs out.")}</p>
     <div class="card">${data.printers.map((p) => {
       const used = new Set(p.spools.map((s) => s.slot));
       const amsOnly = p.ams.filter((a) => !used.has(a.global_slot));
@@ -396,7 +396,7 @@ function dryForm(s) {
 
 function weighForm(s) {
   const m = openModal(`<h2>${t("Weigh the spool")}</h2>
-    <p>${t("Put the spool on a kitchen scale and type what it weighs. PrintFarm subtracts the empty spool ({e} g).", { e: Math.round(s.empty_spool_g) })}</p>
+    <p>${t("Put the spool on a kitchen scale and type what it weighs. Spoolmill subtracts the empty spool ({e} g).", { e: Math.round(s.empty_spool_g) })}</p>
     <form class="form" id="wf"><div class="field"><label for="gross">${t("Weight with spool (grams)")}</label><input id="gross" type="number" min="0" step="1" required style="max-width:180px"></div>
       <div class="hint" id="calc"></div>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Save")}</button></div></form>`);
@@ -580,7 +580,7 @@ registerPrinterSection({
           <div class="faint" style="font-size:.84rem">${esc([s.slot_label, s.brand, `#${s.id}`].filter(Boolean).join(" · "))}</div>
           <div class="bar st-${s.low ? "paused" : "success"}" style="margin-top:.3rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></div></div>`).join("")
         : ""}
-      <div class="dsec-row">${info.spools.length ? "" : `<span class="muted" title="${esc(t("Tell PrintFarm which spool is loaded, so usage is taken off automatically and you're told before it runs out."))}">${t("No spool set")}</span>`}
+      <div class="dsec-row">${info.spools.length ? "" : `<span class="muted" title="${esc(t("Tell Spoolmill which spool is loaded, so usage is taken off automatically and you're told before it runs out."))}">${t("No spool set")}</span>`}
         <a class="btn sm ${info.spools.length ? "ghost" : ""}" href="#/filament/printers">${icon("spool")}${info.spools.length ? t("Change spool") : t("Load spool")}</a></div></div>`;
   },
 });

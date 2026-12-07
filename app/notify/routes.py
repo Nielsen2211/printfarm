@@ -44,7 +44,7 @@ def create_router(app, db, manager) -> APIRouter:
 
     @r.get("/push/key")
     def push_key():
-        """The public key a browser needs to subscribe to messages from this PrintFarm (Web Push)."""
+        """The public key a browser needs to subscribe to messages from this Spoolmill (Web Push)."""
         return {"key": webpush.public_key(db)}
 
     @r.get("/channels")

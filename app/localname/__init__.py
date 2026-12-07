@@ -1,1 +1,1 @@
-"""printfarm.local: an easy address on the home network (mDNS / Bonjour), no IP address to find."""
+"""spoolmill.local: an easy address on the home network (mDNS / Bonjour), no IP address to find."""

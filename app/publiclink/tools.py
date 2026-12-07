@@ -20,7 +20,7 @@ from .parse import arch
 TS_INDEX = "https://pkgs.tailscale.com/stable/?mode=json"
 TS_BASE = "https://pkgs.tailscale.com/stable/"
 CF_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{arch}"
-ENV_BIN = "PRINTFARM_PUBLICLINK_BIN"  # tests: use the programs in this folder, never download
+ENV_BIN = "SPOOLMILL_PUBLICLINK_BIN"  # tests: use the programs in this folder, never download
 
 
 class InstallError(Exception):

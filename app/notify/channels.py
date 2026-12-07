@@ -1,7 +1,7 @@
 """Where notifications go. Each sender posts one message to a phone-notification service.
 
 Telegram, Pushover, Discord and a generic webhook (for Home Assistant, Node-RED ...), all plain HTTPS POSTs
-with httpx. "push" (the PrintFarm app itself, Web Push) is sent by NotifyService with app/notify/webpush.py,
+with httpx. "push" (the Spoolmill app itself, Web Push) is sent by NotifyService with app/notify/webpush.py,
 and "email" by app/mailer.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ TIMEOUT = 10.0
 
 # kind -> config keys; secret keys are masked in API responses
 KINDS: dict[str, dict] = {
-    # Web Push to the PrintFarm app on a phone or computer (sent by NotifyService, see webpush.py)
+    # Web Push to the Spoolmill app on a phone or computer (sent by NotifyService, see webpush.py)
     "push": {"required": ["endpoint", "p256dh", "auth"], "optional": ["device"], "secret": ["auth"]},
     "telegram": {"required": ["bot_token", "chat_id"], "optional": [], "secret": ["bot_token"]},
     "pushover": {"required": ["app_token", "user_key"], "optional": [], "secret": ["app_token", "user_key"]},

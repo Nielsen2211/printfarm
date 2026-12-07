@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""PrintFarm printer network helper: runs as root (sudo), so PrintFarm itself never needs root.
+"""Spoolmill printer network helper: runs as root (sudo), so Spoolmill itself never needs root.
 
 Turns the computer's built-in Wi-Fi into a separate Wi-Fi network for the printers while the computer stays on the
 normal network with a cable. Printers sit behind it: they cannot reach the company/home network, and the
@@ -27,7 +27,7 @@ Two ways to keep printers apart from the normal network:
   use the cable for internet or DNS (ipv4/ipv6 never-default + ignore-auto-dns). The Pi does not pass traffic
   between the two networks.
 
-Installed by install.sh as /usr/local/sbin/printfarm-printernet (root-owned) with a sudoers rule for the PrintFarm
+Installed by install.sh as /usr/local/sbin/printfarm-printernet (root-owned) with a sudoers rule for the Spoolmill
 user that allows exactly this program. Every value it gets is checked here again: it never trusts its caller.
 """
 from __future__ import annotations
@@ -360,7 +360,7 @@ def apply_rules():
 
 def install_dispatchers():
     me = os.path.realpath(sys.argv[0])
-    script = (f'#!/bin/sh\n# PrintFarm printer network: keep the printers isolated (installed by {me})\n'
+    script = (f'#!/bin/sh\n# Spoolmill printer network: keep the printers isolated (installed by {me})\n'
               f'[ "$CONNECTION_ID" = "{CON}" ] || exit 0\n'
               f'case "$2" in pre-up|up) exec "{me}" apply-rules ;; esac\n')
     for d in DISPATCHERS:

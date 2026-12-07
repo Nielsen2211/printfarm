@@ -1,4 +1,4 @@
-"""How this PrintFarm can be reached: addresses on the home network and Tailscale (for use outside the house).
+"""How this Spoolmill can be reached: addresses on the home network and Tailscale (for use outside the house).
 
 Everything here is best effort and read-only: we only look at what is installed, we never change it.
 """
@@ -11,8 +11,8 @@ import shutil
 import socket
 
 
-# Networks whose addresses other devices cannot use to reach PrintFarm (the printer network, app/printernet):
-# left out of the addresses we show and publish as printfarm.local.
+# Networks whose addresses other devices cannot use to reach Spoolmill (the printer network, app/printernet):
+# left out of the addresses we show and publish as spoolmill.local.
 HIDDEN_NETWORKS: set[str] = set()
 
 

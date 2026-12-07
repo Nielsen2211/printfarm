@@ -1,5 +1,5 @@
 // "Get started" checklist on the dashboard: add your printer, add your filament, send your first print, open
-// PrintFarm on your phone. Ticks itself as you go (the server checks), and hides when everything is done or when
+// Spoolmill on your phone. Ticks itself as you go (the server checks), and hides when everything is done or when
 // the owner hides it. Also shown under the "add your first printer" screen on an empty dashboard.
 import "./lang/da/getting-started.js";
 import { $, api, esc, icon } from "./ui.js";
@@ -12,13 +12,13 @@ import { printerNetNote } from "./printernet.js";
 // Optional extras under the list: not counted, never in the way. Tick themselves when set up.
 const OPTIONAL = {
   remote: {
-    icon: "globe", title: () => t("Use PrintFarm away from home"),
+    icon: "globe", title: () => t("Use Spoolmill away from home"),
     text: () => t("Through Tailscale or a Cloudflare link. A few minutes, whenever you like."),
     href: "#/access",
   },
   notify: {
     icon: "bell", title: () => t("Messages on your phone"),
-    text: () => t("Know when a print is done or fails, without opening PrintFarm."),
+    text: () => t("Know when a print is done or fails, without opening Spoolmill."),
     href: "#/notify",
   },
 };
@@ -26,12 +26,12 @@ const OPTIONAL = {
 const STEP = {
   printer: {
     icon: "printer", title: () => t("Add your printer"),
-    text: () => t("PrintFarm finds it on your network. You type at most one code."),
+    text: () => t("Spoolmill finds it on your network. You type at most one code."),
     action: () => `<a class="btn sm" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`,
   },
   filament: {
     icon: "spool", title: () => t("Add your filament"),
-    text: () => t("Tell PrintFarm which spools you have, so it can warn you before one runs out."),
+    text: () => t("Tell Spoolmill which spools you have, so it can warn you before one runs out."),
     action: () => `<a class="btn sm" href="#/filament">${icon("plus")}${t("Add filament")}</a>`,
   },
   print: {
@@ -43,7 +43,7 @@ const STEP = {
       : `<a class="btn sm" href="#/printers">${icon("printer")}${t("Open a printer")}</a>`,
   },
   phone: {
-    icon: "phone", title: () => t("Open PrintFarm on your phone"),
+    icon: "phone", title: () => t("Open Spoolmill on your phone"),
     text: (st) => st.local_url
       ? t("Scan the code, or type {url} on any device on your Wi-Fi.", { url: `<b>${esc(st.local_url.replace(/^https?:\/\//, ""))}</b>` })
       : t("Scan the code with your phone's camera while it is on the same Wi-Fi."),

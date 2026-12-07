@@ -127,9 +127,9 @@ ANY_AMS = r"(?P<dev>07|12|18)(?P<unit>0[0-7]|FF|FE)"
 
 # ---- filament and AMS (the most common ones) -------------------------------------------------
 RUNOUT_EN = ("Filament ran out", "{where} is out of filament.",
-             ["Put a new spool in {where}.", "Press Resume on the printer (or in PrintFarm) if it doesn't continue by itself."])
+             ["Put a new spool in {where}.", "Press Resume on the printer (or in Spoolmill) if it doesn't continue by itself."])
 RUNOUT_DA = ("Filamentet er sluppet op", "{where} er løbet tør for filament.",
-             ["Sæt en ny rulle i {where}.", "Tryk Fortsæt på printeren (eller i PrintFarm), hvis den ikke selv kører videre."])
+             ["Sæt en ny rulle i {where}.", "Tryk Fortsæt på printeren (eller i Spoolmill), hvis den ikke selv kører videre."])
 rule("hms", AMS + r"2(?P<slot>[0-3])000002000[12]", RUNOUT_EN, RUNOUT_DA)
 rule("hms", EXT + r"200000020001|" + EXT + r"200000020002", RUNOUT_EN, RUNOUT_DA)
 rule("error", ANY_AMS + r"8011", RUNOUT_EN, RUNOUT_DA)
@@ -246,9 +246,9 @@ rule("hms", r"03001A0000020001|030018000001000[68]|03002D000001000[0-9A-F]", ("N
      ("Dyse eller plade ikke som forventet", "Printeren mærkede noget uventet, da den rørte pladen: filament på dysen, noget på pladen eller en skæv plade.",
       ["Rens dysespidsen og byggepladen.", "Tjek, at intet ligger under eller på pladen, og at pladen ligger fladt. Start så igen."]))
 SPAGHETTI_EN = ("Spaghetti detected", "The camera thinks the print has come loose and is turning into a tangle (\"spaghetti\").",
-                ["Look at the print (in PrintFarm's camera view or at the printer).", "If it's ruined: stop the print and clear the plate. If it looks fine: press Resume."])
+                ["Look at the print (in Spoolmill's camera view or at the printer).", "If it's ruined: stop the print and clear the plate. If it looks fine: press Resume."])
 SPAGHETTI_DA = ("Spaghetti fundet", "Kameraet tror, at printet er gået løs og er ved at blive til et virvar (\"spaghetti\").",
-                ["Kig på printet (i PrintFarms kameravisning eller ved printeren).", "Er det ødelagt: stop printet og tøm pladen. Ser det fint ud: tryk Fortsæt."])
+                ["Kig på printet (i Spoolmills kameravisning eller ved printeren).", "Er det ødelagt: stop printet og tøm pladen. Ser det fint ud: tryk Fortsæt."])
 rule("hms", r"0C00030000030008", SPAGHETTI_EN, SPAGHETTI_DA)
 rule("error", r"03008003|0C00C004", SPAGHETTI_EN, SPAGHETTI_DA)
 rule("hms", r"0C00030000030007", ("First layer may be bad",
@@ -403,9 +403,9 @@ rule("hms", r"0300410000010001", ("Power is unstable", "The printer's supply vol
      ("Strømmen er ustabil", "Printerens spænding faldt, så beskyttelsen mod strømsvigt slog til.",
       ["Sæt printeren direkte i en stikkontakt (ikke en lang forlængerledning), og del ikke med varmeapparater."]))
 FILE_EN = ("Print file problem", "The printer couldn't read or find the print file.",
-           ["Send the file again from PrintFarm or the slicer.", "If you use an SD card or USB stick, check that it's inserted and not full."])
+           ["Send the file again from Spoolmill or the slicer.", "If you use an SD card or USB stick, check that it's inserted and not full."])
 FILE_DA = ("Problem med printfilen", "Printeren kunne ikke læse eller finde printfilen.",
-           ["Send filen igen fra PrintFarm eller sliceren.", "Bruger du SD-kort eller USB-stik, så tjek at det sidder i og ikke er fuldt."])
+           ["Send filen igen fra Spoolmill eller sliceren.", "Bruger du SD-kort eller USB-stik, så tjek at det sidder i og ikke er fuldt."])
 rule("hms", r"050004000001000[1-4]", FILE_EN, FILE_DA)
 rule("error", r"0300800E|05008013", FILE_EN, FILE_DA)
 STORAGE_EN = ("Storage is full", "There isn't enough free space on the printer's SD card or USB stick.",
@@ -415,9 +415,9 @@ STORAGE_DA = ("Lageret er fuldt", "Der er ikke plads nok på printerens SD-kort 
 rule("hms", r"050001000003000[4-7]|0500030000020020", STORAGE_EN, STORAGE_DA)
 rule("error", r"05004006", STORAGE_EN, STORAGE_DA)
 rule("hms", r"050002000002000[0-9A-F]", ("Printer can't reach the internet",
-     "The printer can't connect to Bambu's cloud. In LAN Only Mode (which PrintFarm uses) this is normal and nothing to worry about.",
+     "The printer can't connect to Bambu's cloud. In LAN Only Mode (which Spoolmill uses) this is normal and nothing to worry about.",
      ["If you don't use Bambu's cloud or app, you can ignore this."]),
-     ("Printeren kan ikke nå internettet", "Printeren kan ikke forbinde til Bambus sky. I LAN Only Mode (som PrintFarm bruger) er det normalt og intet at bekymre sig om.",
+     ("Printeren kan ikke nå internettet", "Printeren kan ikke forbinde til Bambus sky. I LAN Only Mode (som Spoolmill bruger) er det normalt og intet at bekymre sig om.",
       ["Bruger du ikke Bambus sky eller app, kan du se bort fra det."]), harmless=True)
 rule("hms", r"050003000001000[0-9A-F]|050003000001002[0-9A-F]", ("Printer system problem", "Part of the printer's system stopped working properly.",
      ["Restart the printer.", "If it keeps happening, update the firmware or contact Bambu support."]),
@@ -452,8 +452,8 @@ def _fallback(kind: str, flat: str) -> tuple[Text, Text, dict]:
                  ("Besked fra printerens system", "Printerens system melder noget (lager, netværk, firmware eller et modul).")),
         "0C00": (("Camera or AI check", "One of the printer's cameras or AI checks reports something."),
                  ("Kamera eller AI-kontrol", "Et af printerens kameraer eller AI-kontroller melder noget.")),
-    }.get(head, (("Printer message", "The printer reports a code PrintFarm doesn't have a text for yet."),
-                 ("Besked fra printeren", "Printeren melder en kode, som PrintFarm endnu ikke har en tekst til.")))
+    }.get(head, (("Printer message", "The printer reports a code Spoolmill doesn't have a text for yet."),
+                 ("Besked fra printeren", "Printeren melder en kode, som Spoolmill endnu ikke har en tekst til.")))
     return (Text(part[0][0], part[0][1], ("Look at the printer's screen.", "Read Bambu's text below, or open Bambu's page for the code.")),
             Text(part[1][0], part[1][1], ("Kig på printerens skærm.", "Læs Bambus tekst herunder, eller åbn Bambus side for koden.")),
             groups)

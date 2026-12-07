@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from ..i18n import tr
 from ..prefs import Prefs
 from . import da  # noqa: F401 - registers the Danish texts
-from .backup import RESTORED_MARK, BackupError, BackupStore
+from .backup import NAME_RE, RESTORED_MARK, BackupError, BackupStore
 from .. import __version__
 from .updater import RELEASES_URL, UpdateError, Updater
 
@@ -48,13 +48,13 @@ class CreateIn(BaseModel):
 
 def restart_process():
     """Replace this process with a fresh copy of itself (same PID, same arguments)."""
-    log.info("Restarting PrintFarm")
+    log.info("Restarting Spoolmill")
     logging.shutdown()
     if os.name == "nt":
         # Windows has no real exec (os.execv also breaks paths with spaces such as "Program Files"): start a new
         # process that waits until this one has let go of the port, then leave.
         import subprocess
-        subprocess.Popen([sys.executable, *sys.argv], env={**os.environ, "PRINTFARM_RESTART_WAIT": "20"},
+        subprocess.Popen([sys.executable, *sys.argv], env={**os.environ, "SPOOLMILL_RESTART_WAIT": "20"},
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         os._exit(0)
     os.execv(sys.executable, [sys.executable, *sys.argv])
@@ -99,7 +99,8 @@ class SystemService:
         try:
             shutil.copy2(self.store.dir / entry["name"], dst / entry["name"])
             keep = max(int(self.prefs.get("keep") or 14), 1)
-            copies = sorted(dst.glob("printfarm-*-auto.zip"), key=lambda p: p.name, reverse=True)
+            # spoolmill-… sorts after the older printfarm-… copies, so the newest come first
+            copies = sorted((p for p in dst.glob("*-auto.zip") if NAME_RE.match(p.name)), key=lambda p: p.name, reverse=True)
             for old in copies[keep:]:
                 old.unlink(missing_ok=True)
         except OSError as e:
@@ -204,7 +205,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
 
     @asynccontextmanager
     async def lifespan(_app):
-        task = None if os.environ.get("PRINTFARM_NO_SYSTEM_LOOP") else asyncio.create_task(svc.loop())
+        task = None if os.environ.get("SPOOLMILL_NO_SYSTEM_LOOP") else asyncio.create_task(svc.loop())
         yield
         if task:
             task.cancel()
@@ -247,7 +248,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
             if not p.is_dir():
                 raise HTTPException(400, tr("The folder {folder} does not exist on the server. Plug in the USB stick, or check the path.", folder=p))
             if not os.access(p, os.W_OK):
-                raise HTTPException(400, tr("PrintFarm is not allowed to write in {folder}.", folder=p))
+                raise HTTPException(400, tr("Spoolmill is not allowed to write in {folder}.", folder=p))
             values["copy_to"] = str(p)
         svc.prefs.update({k: v for k, v in values.items() if not k.startswith("last_")})
         return svc.overview()
@@ -338,7 +339,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         if svc.updater.status["state"] in ("updating", "restarting"):
             raise HTTPException(409, tr("The update is already running."))
         if svc.updater.kind != "git":
-            raise HTTPException(409, tr("One-click update works when PrintFarm was installed with install.sh or git."))
+            raise HTTPException(409, tr("One-click update works when Spoolmill was installed with install.sh or git."))
         loop = asyncio.get_running_loop()
 
         def progress(st):

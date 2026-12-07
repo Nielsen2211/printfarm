@@ -1,4 +1,4 @@
-"""How PrintFarm hands a finished e-mail to a mail server.
+"""How Spoolmill hands a finished e-mail to a mail server.
 
 Two ways, both standard library + httpx:
 
@@ -44,7 +44,7 @@ def build(cfg: dict, to: list[str], subject: str, text: str, html: str, logo: by
     """A multipart message: plain text + HTML (+ the logo as an inline picture ``cid:logo``)."""
     m = EmailMessage()
     m["Subject"] = subject
-    m["From"] = formataddr((cfg.get("from_name") or "PrintFarm", cfg["from_addr"]))
+    m["From"] = formataddr((cfg.get("from_name") or "Spoolmill", cfg["from_addr"]))
     m["To"] = ", ".join(to)
     m["Message-ID"] = make_msgid(domain=cfg["from_addr"].rpartition("@")[2] or None)
     m["Auto-Submitted"] = "auto-generated"  # no out-of-office replies back to us

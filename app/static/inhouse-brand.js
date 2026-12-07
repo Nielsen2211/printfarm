@@ -21,7 +21,7 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
   el.innerHTML = `<div class="ih-brand">
     <div class="form">
       ${field("br-name", t("Name on the page"), `<input id="br-name" maxlength="60" value="${esc(S.name)}" placeholder="${esc(fallbackName || t("Requests"))}">`,
-        t("E.g. your company or the print room. Empty: the name of PrintFarm."))}
+        t("E.g. your company or the print room. Empty: the name of Spoolmill."))}
       ${field("br-welcome", t("Welcome line"), `<input id="br-welcome" maxlength="160" value="${esc(S.welcome)}" placeholder="${esc(t(DEFAULT_WELCOME))}">`,
         t("Under the name on the login page."))}
       <div class="field"><label>${t("Logo")}</label>
@@ -48,7 +48,7 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
     if (S.fromLogo && !list.includes(S.fromLogo)) list.splice(1, 0, S.fromLogo);
     const custom = S.accent && !list.includes(S.accent);
     $("#br-sw", el).innerHTML = list.map((c) => `<button type="button" class="ih-swatch ${c ? "" : "default"}" data-c="${c}" style="--sw:${c || "transparent"}"
-        aria-pressed="${S.accent === c}" title="${esc(c === "" ? t("PrintFarm's own") : c === S.fromLogo ? t("From your logo") : c)}" aria-label="${esc(c === "" ? t("PrintFarm's own") : c === S.fromLogo ? t("From your logo") : c)}"></button>`).join("")
+        aria-pressed="${S.accent === c}" title="${esc(c === "" ? t("Spoolmill's own") : c === S.fromLogo ? t("From your logo") : c)}" aria-label="${esc(c === "" ? t("Spoolmill's own") : c === S.fromLogo ? t("From your logo") : c)}"></button>`).join("")
       + `<label class="ih-swatch-custom"><span class="ih-swatch ih-swatch-any" aria-pressed="${custom}" style="--sw:${custom ? S.accent : "transparent"}">
           <input type="color" id="br-custom" value="${esc(S.accent || "#5146e5")}" aria-label="${esc(t("Other"))}"></span>${t("Other")}</label>`;
     $$("[data-c]", el).forEach((b) => b.onclick = () => setAccent(b.dataset.c));

@@ -14,7 +14,7 @@ from .catalog import Model
 log = logging.getLogger(__name__)
 
 MAX_BYTES = 6 * 1024 * 1024
-HEADERS = {"User-Agent": "Mozilla/5.0 (PrintFarm; +self-hosted) AppleWebKit/537.36 (KHTML, like Gecko)",
+HEADERS = {"User-Agent": "Mozilla/5.0 (Spoolmill; +self-hosted) AppleWebKit/537.36 (KHTML, like Gecko)",
            "Accept-Language": "en"}
 _COMBO = re.compile(r"\b(combo|ams|ace)\b", re.I)
 # Words in a file name or alt text that mean an advert, not a clean product shot ("best printer 2025", sale banners ...)

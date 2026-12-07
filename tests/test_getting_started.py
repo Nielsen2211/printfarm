@@ -1,4 +1,4 @@
-"""Getting started checklist, printfarm.local (mDNS) and the port fallback."""
+"""Getting started checklist, spoolmill.local (mDNS) and the port fallback."""
 import asyncio
 import socket
 import time
@@ -81,14 +81,14 @@ def test_filament_step_only_with_module_and_manual_steps(app_client):
 
 
 def test_local_name_helpers():
-    assert clean_name("PrintFarm Værksted") == "printfarm-vaerksted"
-    assert clean_name("printfarm.local") == "printfarm"
+    assert clean_name("Spoolmill Værksted") == "spoolmill-vaerksted"
+    assert clean_name("spoolmill.local") == "spoolmill"
     assert clean_name("  --!!--  ") == ""
-    assert valid_name("printfarm") and valid_name("pf-2") and not valid_name("-x") and not valid_name("a_b")
-    assert list(candidates("printfarm", 2)) == ["printfarm", "printfarm-2", "printfarm-3"]
-    assert url_for("printfarm.local", 80) == "http://printfarm.local"
-    assert url_for("printfarm.local", 8080) == "http://printfarm.local:8080"
-    assert url_for("printfarm.local", 443, "https") == "https://printfarm.local"
+    assert valid_name("spoolmill") and valid_name("pf-2") and not valid_name("-x") and not valid_name("a_b")
+    assert list(candidates("spoolmill", 2)) == ["spoolmill", "spoolmill-2", "spoolmill-3"]
+    assert url_for("spoolmill.local", 80) == "http://spoolmill.local"
+    assert url_for("spoolmill.local", 8080) == "http://spoolmill.local:8080"
+    assert url_for("spoolmill.local", 443, "https") == "https://spoolmill.local"
 
 
 def test_first_free_port_skips_a_taken_port():
@@ -108,6 +108,7 @@ class FakeMdns:
     def __init__(self, others=None):
         self.others = others or {}
         self.registered = None
+        self.alias = None
         self.updated = []
         self.closed = False
 
@@ -117,6 +118,10 @@ class FakeMdns:
     async def register(self, name, addrs, port):
         self.registered = (name, addrs, port)
         return {"name": name}
+
+    async def register_alias(self, name, addrs, port):
+        self.alias = (name, addrs, port)
+        return {"name": name, "alias": True}
 
     async def update(self, info, addrs, port):
         self.updated.append(addrs)
@@ -131,25 +136,46 @@ def _svc(tmp_path, backend, port=80, addrs=("192.168.1.20",)):
     return LocalName(Database(tmp_path / "t.db"), lambda: port, addresses=lambda: list(addrs), backend=backend)
 
 
-def test_local_name_publishes_and_avoids_taken_names(tmp_path, monkeypatch):
-    monkeypatch.delenv("PRINTFARM_NO_MDNS", raising=False)
+def test_local_name_keeps_the_old_printfarm_name(tmp_path, monkeypatch):
+    """Spoolmill was called PrintFarm before: printfarm.local keeps working, unless another device has it."""
+    monkeypatch.delenv("SPOOLMILL_NO_MDNS", raising=False)
 
     async def run():
-        fake = FakeMdns({"printfarm.local.": ["192.168.1.99"]})  # another PrintFarm on the network
+        fake = FakeMdns()
+        svc = _svc(tmp_path, fake)
+        await svc.start()
+        assert svc.state()["host"] == "spoolmill.local"
+        assert fake.alias == ("printfarm", ["192.168.1.20"], 80)  # legacy-name
+        await svc.stop()
+
+        fake2 = FakeMdns({"printfarm.local.": ["192.168.1.99"]})  # legacy-name: another device uses the old name
+        svc2 = _svc(tmp_path, fake2)
+        await svc2.start()
+        assert svc2.state()["host"] == "spoolmill.local" and fake2.alias is None
+        await svc2.stop()
+
+    asyncio.run(run())
+
+
+def test_local_name_publishes_and_avoids_taken_names(tmp_path, monkeypatch):
+    monkeypatch.delenv("SPOOLMILL_NO_MDNS", raising=False)
+
+    async def run():
+        fake = FakeMdns({"spoolmill.local.": ["192.168.1.99"]})  # another Spoolmill on the network
         svc = _svc(tmp_path, fake)
         await svc.start()
         st = svc.state()
-        assert st["status"] == "on" and st["host"] == "printfarm-2.local" and st["taken"]
-        assert st["url"] == "http://printfarm-2.local"
-        assert fake.registered == ("printfarm-2", ["192.168.1.20"], 80)
+        assert st["status"] == "on" and st["host"] == "spoolmill-2.local" and st["taken"]
+        assert st["url"] == "http://spoolmill-2.local"
+        assert fake.registered == ("spoolmill-2", ["192.168.1.20"], 80)
         await svc.stop()
         assert fake.closed and svc.state()["status"] == "off"
 
         # the name answered with our own address (avahi on this machine) is fine to use
-        fake2 = FakeMdns({"printfarm.local.": ["192.168.1.20"]})
+        fake2 = FakeMdns({"spoolmill.local.": ["192.168.1.20"]})
         svc2 = _svc(tmp_path, fake2, port=8080)
         await svc2.start()
-        assert svc2.state()["url"] == "http://printfarm.local:8080" and not svc2.state()["taken"]
+        assert svc2.state()["url"] == "http://spoolmill.local:8080" and not svc2.state()["taken"]
         await svc2.stop()
 
         # turned off in settings: nothing is published
@@ -169,7 +195,7 @@ def test_local_name_publishes_and_avoids_taken_names(tmp_path, monkeypatch):
 def test_local_name_api(app_client):
     app, c = app_client
     st = c.get("/api/localname").json()
-    assert st["enabled"] and st["name"] == "printfarm" and st["status"] == "off"  # PRINTFARM_NO_MDNS in tests
+    assert st["enabled"] and st["name"] == "spoolmill" and st["status"] == "off"  # SPOOLMILL_NO_MDNS in tests
     assert c.put("/api/localname", json={"enabled": True, "name": "Værksted"}).json()["name"] == "vaerksted"
     assert c.put("/api/localname", json={"enabled": True, "name": "!!!"}).status_code == 400
 

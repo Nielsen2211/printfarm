@@ -2,7 +2,7 @@
 # the Raspberry Pi image, and the Docker image.
 #
 #   - On a pull request that touches the installers: build them, install them on a real Windows / Mac / Linux
-#     machine and check that PrintFarm answers. The files are kept for 5 days under the run's "Artifacts".
+#     machine and check that Spoolmill answers. The files are kept for 5 days under the run's "Artifacts".
 #   - On a tag like v0.3.0: the same, and everything is put on a GitHub release (and the Docker image on ghcr.io).
 #   - By hand: Actions → installers → Run workflow.
 name: installers
@@ -45,7 +45,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "PrintFarm ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Spoolmill ${GITHUB_REF_NAME#v}" --generate-notes
 
   linux:
     needs: release
@@ -62,8 +62,8 @@ jobs:
           cat > /tmp/deb.sh <<'EOF'
           set -e
           export DEBIAN_FRONTEND=noninteractive
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/printfarm_*_all.deb curl
-          runuser -u printfarm -- env PRINTFARM_INSTALL=package /opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 8080 &
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/spoolmill_*_all.deb curl
+          runuser -u spoolmill -- env SPOOLMILL_INSTALL=package /opt/spoolmill/.venv/bin/python /opt/spoolmill/run.py --data /var/lib/spoolmill --port 8080 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/info && exit 0; sleep 1; done
           exit 1
           EOF
@@ -72,8 +72,8 @@ jobs:
         run: |
           cat > /tmp/rpm.sh <<'EOF'
           set -e
-          dnf install -y -q --setopt=install_weak_deps=False /dist/printfarm-*.noarch.rpm curl util-linux
-          runuser -u printfarm -- env PRINTFARM_INSTALL=package /opt/printfarm/.venv/bin/python /opt/printfarm/run.py --data /var/lib/printfarm --port 8080 &
+          dnf install -y -q --setopt=install_weak_deps=False /dist/spoolmill-*.noarch.rpm curl util-linux
+          runuser -u spoolmill -- env SPOOLMILL_INSTALL=package /opt/spoolmill/.venv/bin/python /opt/spoolmill/run.py --data /var/lib/spoolmill --port 8080 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/info && exit 0; sleep 1; done
           exit 1
           EOF
@@ -83,18 +83,18 @@ jobs:
           ./install.sh
           for i in $(seq 1 60); do curl -fsS http://localhost/api/info && break; sleep 1; done
           curl -fsS http://localhost/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["install"]); assert d["install"] == "git"'
-          systemctl is-enabled printfarm
+          systemctl is-enabled spoolmill
           curl -fsS http://localhost/api/localname
       - name: Install the .deb as a real service (this Ubuntu machine)
         run: |
-          sudo systemctl disable --now printfarm
-          sudo rm -f /etc/systemd/system/printfarm.service && sudo systemctl daemon-reload
-          sudo apt-get install -y -qq ./dist/printfarm_*_all.deb
+          sudo systemctl disable --now spoolmill
+          sudo rm -f /etc/systemd/system/spoolmill.service && sudo systemctl daemon-reload
+          sudo apt-get install -y -qq ./dist/spoolmill_*_all.deb
           for i in $(seq 1 60); do curl -fsS http://localhost/api/info && break; sleep 1; done
-          curl -fsS http://localhost/api/info >/dev/null || { sudo systemctl status printfarm --no-pager || true; sudo journalctl -u printfarm --no-pager -n 120; exit 1; }
+          curl -fsS http://localhost/api/info >/dev/null || { sudo systemctl status spoolmill --no-pager || true; sudo journalctl -u spoolmill --no-pager -n 120; exit 1; }
           curl -fsS http://localhost/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["install"]); assert d["install"] == "package"'
-          sudo apt-get remove -y -qq printfarm
-          ! systemctl is-active --quiet printfarm
+          sudo apt-get remove -y -qq spoolmill
+          ! systemctl is-active --quiet spoolmill
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -114,29 +114,29 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-      - name: Build PrintFarm-Setup.exe
+      - name: Build Spoolmill-Setup.exe
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
-      - name: Install it silently and check that PrintFarm runs in the background
+      - name: Install it silently and check that Spoolmill runs in the background
         run: |
-          $exe = (Get-ChildItem dist\PrintFarm-Setup-*.exe).FullName
+          $exe = (Get-ChildItem dist\Spoolmill-Setup-*.exe).FullName
           Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
-          for ($i = 0; $i -lt 60 -and -not (Get-ScheduledTask -TaskName PrintFarm -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
-          Get-Content "$env:ProgramData\PrintFarm\install.log" -ErrorAction SilentlyContinue
-          Get-ScheduledTask -TaskName PrintFarm | Format-List TaskName, State
+          for ($i = 0; $i -lt 60 -and -not (Get-ScheduledTask -TaskName Spoolmill -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+          Get-Content "$env:ProgramData\Spoolmill\install.log" -ErrorAction SilentlyContinue
+          Get-ScheduledTask -TaskName Spoolmill | Format-List TaskName, State
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {
-            $portFile = "$env:ProgramData\PrintFarm\.port"
+            $portFile = "$env:ProgramData\Spoolmill\.port"
             $port = if (Test-Path $portFile) { (Get-Content $portFile -Raw).Trim() } else { '80' }
             try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "http://localhost:$port/api/system"; Write-Host $r.Content.Substring(0, 120); $ok = $true; break } catch { Start-Sleep 2 }
           }
-          if (-not $ok) { Get-Content "$env:ProgramData\PrintFarm\printfarm.log" -ErrorAction SilentlyContinue; throw 'PrintFarm did not answer' }
+          if (-not $ok) { Get-Content "$env:ProgramData\Spoolmill\spoolmill.log" -ErrorAction SilentlyContinue; throw 'Spoolmill did not answer' }
           if (-not $r.Content.Contains('"install":"windows"')) { throw 'wrong install kind' }
       - name: Uninstall
         run: |
-          Start-Process "${env:ProgramFiles}\PrintFarm\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
-          if (Get-ScheduledTask -TaskName PrintFarm -ErrorAction SilentlyContinue) { throw 'task still there' }
+          Start-Process "${env:ProgramFiles}\Spoolmill\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          if (Get-ScheduledTask -TaskName Spoolmill -ErrorAction SilentlyContinue) { throw 'task still there' }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -156,29 +156,29 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rosetta (to set up the Intel Python)
         run: softwareupdate --install-rosetta --agree-to-license || true
-      - name: Build PrintFarm.pkg
+      - name: Build Spoolmill.pkg
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: packaging/macos/build.sh
-      - name: Install it and check that PrintFarm runs in the background
+      - name: Install it and check that Spoolmill runs in the background
         run: |
-          sudo installer -pkg dist/PrintFarm-*.pkg -target /
+          sudo installer -pkg dist/Spoolmill-*.pkg -target /
           for i in $(seq 1 60); do
-            PORT="$(cat '/Library/Application Support/PrintFarm/.port' 2>/dev/null || echo 80)"
+            PORT="$(cat '/Library/Application Support/Spoolmill/.port' 2>/dev/null || echo 80)"
             curl -fsS "http://localhost:$PORT/api/system" -o /tmp/s.json && break; sleep 2
           done
-          if [ ! -s /tmp/s.json ]; then cat /Library/Logs/PrintFarm.log; exit 1; fi
+          if [ ! -s /tmp/s.json ]; then cat /Library/Logs/Spoolmill.log; exit 1; fi
           head -c 200 /tmp/s.json; echo
           grep -q '"install":"macos"' /tmp/s.json
-          test -d /Applications/PrintFarm.app
+          test -d /Applications/Spoolmill.app
       - name: Intel Python works too (under Rosetta)
         run: |
-          mkdir -p /tmp/pkg && cd /tmp/pkg && xar -xf "$GITHUB_WORKSPACE"/dist/PrintFarm-*.pkg
-          cd printfarm-component.pkg && mkdir root && cd root && cat ../Payload | gunzip -dc | cpio -i --quiet
-          arch -x86_64 Library/PrintFarm/python-x86_64/bin/python3 -c "import fastapi, uvicorn, zeroconf, pydantic_core, platform; print('ok', platform.machine())"
+          mkdir -p /tmp/pkg && cd /tmp/pkg && xar -xf "$GITHUB_WORKSPACE"/dist/Spoolmill-*.pkg
+          cd spoolmill-component.pkg && mkdir root && cd root && cat ../Payload | gunzip -dc | cpio -i --quiet
+          arch -x86_64 Library/Spoolmill/python-x86_64/bin/python3 -c "import fastapi, uvicorn, zeroconf, pydantic_core, platform; print('ok', platform.machine())"
       - name: Uninstall
         run: |
-          sudo /Library/PrintFarm/uninstall.sh
+          sudo /Library/Spoolmill/uninstall.sh
           ! curl -fsS http://localhost/api/info
       - uses: actions/upload-artifact@v4
         with:
@@ -206,27 +206,27 @@ jobs:
         run: sudo -E packaging/raspberrypi/build-image.sh
       - name: Check what is inside
         run: |
-          IMG="$(ls dist/printfarm-pi-*.img.xz)"
+          IMG="$(ls dist/spoolmill-pi-*.img.xz)"
           xz -dc "$IMG" > /tmp/pi.img
           LOOP="$(sudo losetup -fP --show /tmp/pi.img)"
           sudo mkdir -p /mnt/pi && sudo mount -o ro "${LOOP}p2" /mnt/pi
-          test -L /mnt/pi/etc/systemd/system/multi-user.target.wants/printfarm.service
-          grep -E "User=printfarm|--port 80" /mnt/pi/etc/systemd/system/printfarm.service
-          sudo chroot /mnt/pi /opt/printfarm/.venv/bin/python -c "import sys; sys.path.insert(0, '/opt/printfarm'); import app.main, zeroconf; print('PrintFarm imports fine on ARM')"
-          test "$(sudo git -C /mnt/pi/opt/printfarm -c safe.directory='*' rev-parse --abbrev-ref main@{u})" = origin/main
+          test -L /mnt/pi/etc/systemd/system/multi-user.target.wants/spoolmill.service
+          grep -E "User=spoolmill|--port 80" /mnt/pi/etc/systemd/system/spoolmill.service
+          sudo chroot /mnt/pi /opt/spoolmill/.venv/bin/python -c "import sys; sys.path.insert(0, '/opt/spoolmill'); import app.main, zeroconf; print('Spoolmill imports fine on ARM')"
+          test "$(sudo git -C /mnt/pi/opt/spoolmill -c safe.directory='*' rev-parse --abbrev-ref main@{u})" = origin/main
           sudo umount /mnt/pi && sudo losetup -d "$LOOP"
-          cat dist/printfarm-pi.rpi-imager-manifest
+          cat dist/spoolmill-pi.rpi-imager-manifest
       - name: Keep the Imager manifest (the image itself is too big to keep for pull requests)
         uses: actions/upload-artifact@v4
         with:
           name: raspberrypi-manifest
-          path: dist/printfarm-pi.rpi-imager-manifest
+          path: dist/spoolmill-pi.rpi-imager-manifest
           retention-days: 5
       - name: Add to the release
         if: env.IS_RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/printfarm-pi-*.img.xz dist/printfarm-pi.rpi-imager-manifest --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/spoolmill-pi-*.img.xz dist/spoolmill-pi.rpi-imager-manifest --clobber
 
   docker:
     if: startsWith(github.ref, 'refs/tags/v')
