@@ -62,7 +62,6 @@ addTranslations("da", {
   "Failed prints": "Fejlede print",
   "Your time": "Din tid",
   "Parts": "Dele",
-  "Setup": "Opstart",
   "Your cost": "Din kostpris",
   "Profit": "Fortjeneste",
   "of the price": "af prisen",

@@ -91,10 +91,19 @@ def test_off_by_default(tmp_path):
 
 
 # ---- products and stock ----------------------------------------------
+def test_filament_price_follows_the_filament_settings_until_set_here(client):
+    client.put("/api/filament/settings", json={"default_price_per_kg": 220})
+    assert client.get("/api/business/settings").json()["filament_price_per_kg"] == 220
+    assert client.get("/api/business/price/rates").json()["price_per_kg"] == 220
+    client.put("/api/business/settings", json={"filament_price_per_kg": 150})
+    assert client.get("/api/business/settings").json()["filament_price_per_kg"] == 150
+
+
+
 def test_product_costs_and_stock(client):
     p = product(client)
-    assert p["cost_per_unit"] == 3.0  # 200 g / 10 units at 150 kr/kg
-    assert p["margin_per_unit"] == 22.0
+    assert p["cost_per_unit"] == 3.6  # 200 g / 10 units at 180 kr/kg, the filament price from setup
+    assert p["margin_per_unit"] == 21.4
     assert p["minutes_per_unit"] == 12.0
 
     r = client.post(f"/api/business/products/{p['id']}/stock", json={"qty": 5})

@@ -269,7 +269,7 @@ export async function openCamSettings(pid, onSaved) {
     $("#url-field", m).style.display = s.mode === "url" ? "" : "none";
     $("#auto-note", m).innerHTML = s.mode === "auto" && c.settings.mode === "auto"
       ? (c.available ? `<div class="alert ok">${icon("check")}<span>${t("Found")}: ${esc(c.label)}</span></div>`
-        : `<div class="alert warn">${icon("info")}<span>${c.reason}</span></div>`) : "";
+        : `<div class="alert warn">${icon("info")}<span>${esc(c.reason)}</span></div>`) : "";
   };
   $$("[data-mode]", m).forEach((b) => b.onclick = () => { s.mode = b.dataset.mode; draw(); if (s.mode === "url") $("#cam-url", m).focus(); });
   $$("[data-rot]", m).forEach((b) => b.onclick = () => { s.rotate = +b.dataset.rot; draw(); });

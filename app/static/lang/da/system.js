@@ -2,6 +2,7 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
+  "Time of day": "Tidspunkt",
   "Taken by you": "Taget af dig",
   "Nightly": "Natlig",
   "Before update": "Før opdatering",
@@ -53,7 +54,6 @@ addTranslations("da", {
   "Free space on the server": "Fri plads på serveren",
   "Automatic backup every night": "Automatisk backup hver nat",
   "Taken at {time}. The newest {n} are kept; older ones are removed.": "Tages kl. {time}. De nyeste {n} gemmes, ældre slettes.",
-  "Time": "Tidspunkt",
   "Keep": "Behold",
   "Include print files": "Medtag printfiler",
   "The files in your library. Turn off if the backups get too big; printers, queue, filament and history are always included.": "Filerne i dit bibliotek. Slå fra, hvis backupperne bliver for store. Printere, kø, filament og historik kommer altid med.",

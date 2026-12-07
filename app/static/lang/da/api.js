@@ -36,7 +36,7 @@ addTranslations("da", {
   "New key": "Ny nøgle",
   "Key": "Nøgle",
   "Can": "Må",
-  "Last used": "Sidst brugt",
+  "Last used": "Senest brugt",
   "No keys yet. Make one for each program, so you can stop one without the others.": "Ingen nøgler endnu. Lav én til hvert program, så du kan stoppe ét uden de andre.",
   "Try it": "Prøv det",
   "Copy an example. Send the key in the Authorization header with every call.": "Kopiér et eksempel. Send nøglen i Authorization-headeren ved hvert kald.",

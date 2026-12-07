@@ -9,7 +9,7 @@ import { bindPrinterActions, canClear, clearBtn, errorText, printerCard, printer
 const FILTERS = [
   ["all", "All", () => true],
   ["needs", "Waiting for you", (p) => !!p.needs],
-  ["printing", "Printer", (p) => ["printing", "preparing"].includes(p.display_status) && !p.needs],
+  ["printing", "Printing", (p) => ["printing", "preparing"].includes(p.display_status) && !p.needs],
   ["ready", "Ready", (p) => ["ready", "idle"].includes(p.display_status)],
   ["offline", "Offline", (p) => p.display_status === "offline"],
 ];

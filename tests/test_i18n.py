@@ -48,6 +48,19 @@ def test_every_text_has_danish():
     assert not missing, f"add these to static/lang/da/<feature>.js: {missing}"
 
 
+def test_one_danish_text_per_english_text():
+    """All feature dictionaries share one table, so the same English text with two Danish texts
+    shows whichever file loaded last. Give texts with another meaning their own English text."""
+    seen, clashes = {}, []
+    for p in sorted((STATIC / "lang" / "da").glob("*.js")):
+        for k, v in ENTRY.findall(p.read_text()):
+            k, v = json.loads(k), json.loads(v)
+            if k in seen and seen[k][1] != v:
+                clashes.append((k, seen[k], (p.name, v)))
+            seen.setdefault(k, (p.name, v))
+    assert not clashes, clashes
+
+
 def test_placeholders_match():
     for en, dk in danish().items():
         assert sorted(re.findall(r"\{\w+\}", en)) == sorted(re.findall(r"\{\w+\}", dk)), en
