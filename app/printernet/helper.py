@@ -15,7 +15,7 @@ from pathlib import Path
 
 INSTALLED = Path("/usr/local/sbin/printfarm-printernet")       # install.sh (git installs, Raspberry Pi image)
 PACKAGED = Path("/usr/lib/printfarm/printfarm-printernet")      # .deb / .rpm
-VERSION = 1          # the helper version this PrintFarm expects (the helper's own VERSION)
+VERSION = 2          # the helper version this PrintFarm expects (the helper's own VERSION)
 
 
 class HelperError(Exception):

@@ -5,20 +5,42 @@ path = os.environ["PRINTERNET_FAKE"]
 st = json.load(open(path)) if os.path.exists(path) else {}
 st.setdefault("cable", True); st.setdefault("wifi", True); st.setdefault("wifi_ips", ["192.168.1.60/24"])
 st.setdefault("ap", False); st.setdefault("clients", []); st.setdefault("calls", []); st.setdefault("default_iface", "eth0")
+st.setdefault("router", False); st.setdefault("eth_ips", ["192.168.1.50/24"]); st.setdefault("eth_gw", "192.168.1.1")
+st.setdefault("eth_internet", True); st.setdefault("wifi_internet", True); st.setdefault("wifi_connected", True)
+st.setdefault("wifi_gw", "192.168.1.1")
 cmd = sys.argv[1]
 body = json.loads(sys.stdin.read() or "{}")
 st["calls"].append([cmd, body])
 
 def status():
-    return {"version": st.get("version", 1), "tools": {"nmcli": True, "nft": True, "iw": True},
+    ap, router = st["ap"], st["router"]
+    w_on = st["wifi_connected"] or ap
+    routes = []
+    if st["cable"] and st["eth_gw"] and not router:
+        routes.append({"dev": "eth0", "gateway": st["eth_gw"], "metric": 100})
+    if st["wifi_connected"] and not ap and st["wifi_gw"]:
+        routes.append({"dev": "wlan0", "gateway": st["wifi_gw"], "metric": 600})
+    if st["default_iface"] == "wlan0":
+        routes.sort(key=lambda r: r["dev"] != "wlan0")
+    gw = {r["dev"]: r["gateway"] for r in routes}
+    return {"version": st.get("version", 2), "tools": {"nmcli": True, "nft": True, "iw": True},
             "model": "Raspberry Pi 4 Model B Rev 1.5", "country": "DK",
-            "wifi": {"iface": "wlan0", "state": "connected", "connection": "printfarm-printers" if st["ap"] else "preconfigured",
-                     "addresses": ["10.42.0.1/24"] if st["ap"] else st["wifi_ips"]} if st["wifi"] else None,
-            "ethernet": {"iface": "eth0", "connected": st["cable"], "carrier": st["cable"],
-                         "addresses": ["192.168.1.50/24"] if st["cable"] else [], "gateway": "192.168.1.1" if st["cable"] else ""},
-            "default_iface": st["default_iface"],
-            "ap": {"active": st["ap"], "configured": st["ap"], "subnet": "10.42.0.0/24" if st["ap"] else "",
-                   "internet": st.get("internet", False), "ssid": st.get("ssid", "")}}
+            "wifi": {"iface": "wlan0", "state": "connected" if w_on else "disconnected",
+                     "connection": "printfarm-printers" if ap else "preconfigured" if w_on else "",
+                     "connected": w_on, "mode": "ap" if ap else "client" if w_on else "",
+                     "ssid": st.get("ssid", "") if ap else st.get("wifi_ssid", "Firma-WiFi") if w_on else "",
+                     "addresses": ["10.42.0.1/24"] if ap else st["wifi_ips"] if w_on else [],
+                     "gateway": gw.get("wlan0", ""), "internet": bool(gw.get("wlan0")) and st["wifi_internet"]} if st["wifi"] else None,
+            "ethernet": {"iface": "eth0", "connected": st["cable"], "carrier": st["cable"], "connection": "Wired connection 1",
+                         "uuid": "11111111-2222-3333-4444-555555555555" if st["cable"] else "",
+                         "addresses": st["eth_ips"] if st["cable"] else [], "gateway": gw.get("eth0", ""),
+                         "router_gateway": st["eth_gw"] if router else "", "never_default": router,
+                         "internet": bool(gw.get("eth0")) and st["eth_internet"]},
+            "default_iface": routes[0]["dev"] if routes else "",
+            "routes": routes,
+            "ap": {"active": ap, "configured": ap, "subnet": "10.42.0.0/24" if ap else "",
+                   "internet": st.get("internet", False), "ssid": st.get("ssid", "")},
+            "router": {"active": router, "iface": "eth0" if router else "", "uuid": ""}}
 
 out, code = None, 0
 if cmd == "status":
@@ -26,6 +48,8 @@ if cmd == "status":
 elif cmd == "up":
     if st.get("fail_up"):
         out, code = {"error": "ap_failed", "detail": "no secrets"}, 1
+    elif st["router"]:
+        out, code = {"error": "router_on"}, 1
     elif not st["cable"]:
         out, code = {"error": "no_ethernet"}, 1
     else:
@@ -36,6 +60,19 @@ elif cmd == "down":
     out = status()
 elif cmd == "firewall":
     st["internet"] = body["internet"]
+    out = status()
+elif cmd == "router-on":
+    if st["ap"]:
+        out, code = {"error": "ap_on"}, 1
+    elif not st["cable"]:
+        out, code = {"error": "no_printer_router"}, 1
+    elif not st["wifi_connected"]:
+        out, code = {"error": "no_wifi_uplink"}, 1
+    else:
+        st["router"] = True
+        out = status()
+elif cmd == "router-off":
+    st["router"] = False
     out = status()
 elif cmd == "clients":
     out = {"clients": st["clients"] if st["ap"] else []}

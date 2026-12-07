@@ -85,6 +85,23 @@ def test_helper_reads_who_is_connected():
     assert neigh == {"aa:bb:cc:dd:ee:03": "10.42.0.30"}
 
 
+def test_helper_reads_the_wifi_name():
+    assert H.parse_iw_link("Connected to aa:bb:cc:dd:ee:ff (on wlan0)\n\tSSID: Firma WiFi\n\tfreq: 2412\n") == "Firma WiFi"
+    assert H.parse_iw_link("Not connected.\n") == ""
+
+
+def test_discovery_searches_every_network_the_pi_is_on():
+    data = [{"ifname": "lo", "flags": ["LOOPBACK", "UP"], "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8}]},
+            {"ifname": "eth0", "flags": ["UP"], "addr_info": [{"family": "inet", "local": "192.168.18.23", "prefixlen": 24}]},
+            {"ifname": "wlan0", "flags": ["UP"], "addr_info": [{"family": "inet", "local": "10.20.5.33", "prefixlen": 16}]},
+            {"ifname": "docker0", "flags": ["UP"], "addr_info": [{"family": "inet", "local": "172.17.0.1", "prefixlen": 16}]},
+            {"ifname": "tailscale0", "flags": ["UP"], "addr_info": [{"family": "inet", "local": "100.101.1.2", "prefixlen": 32}]},
+            {"ifname": "eth1", "flags": [], "addr_info": [{"family": "inet", "local": "192.168.99.2", "prefixlen": 24}]}]
+    got = {ip: str(n) for ip, n in discovery.parse_ip_addr(data)}
+    # the printers' router on the cable, and the office Wi-Fi cut down to the /24 around us
+    assert got == {"192.168.18.23": "192.168.18.0/24", "10.20.5.33": "10.20.5.0/24"}
+
+
 # ------------------------------------------------------------------ the API with a fake helper
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
@@ -93,6 +110,15 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PRINTERNET_FAKE", str(state))
     monkeypatch.delenv("PRINTFARM_INSTALL", raising=False)
     monkeypatch.setattr(pn_service, "LOOP_S", 3600)
+    monkeypatch.setattr(pn_service, "AUTO_S", 3600)
+
+    async def no_scan(self, force=False):
+        return list(self.items.values())
+    monkeypatch.setattr(discovery.DiscoveryCache, "refresh", no_scan)
+
+    async def no_loop(self):   # tests call auto_check() themselves
+        return None
+    monkeypatch.setattr(pn_service.PrinterNet, "_auto_loop", no_loop)
     app = create_app(tmp_path)
     with TestClient(app) as c:
         c.app_ = app
@@ -209,3 +235,75 @@ def test_without_the_helper_it_says_what_to_run(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path)) as c:
         st = c.get("/api/printernet").json()
         assert not st["supported"] and st["reason"] == "no_helper" and "install.sh" in st["reason_text"]
+
+
+# ------------------------------------------------------------------ printers on their own router behind the cable
+def rasmus_setup(c):
+    """Pi 4: Wi-Fi on the office network (internet), cable to a separate router (no internet, no WAN) with the printers.
+    NetworkManager prefers the cable, so the Pi's internet goes to the dead router."""
+    c.setm(eth_ips=["192.168.18.23/24"], eth_gw="192.168.18.1", eth_internet=False, wifi_ips=["10.20.5.33/24"],
+           wifi_gw="10.20.5.1", wifi_internet=True, wifi_ssid="Firma-WiFi")
+
+
+def test_printers_router_is_recognised_and_fixed_by_itself(client):
+    c = client
+    rasmus_setup(c)
+    pid = c.post("/api/printers", json={"name": "P1S hylde", "kind": "simulator", "config": {"host": "192.168.18.40"}}).json()["id"]
+    st = c.post("/api/printernet/refresh").json()
+    assert st["supported"] and st["mode"] == "" and st["suggested"] == "router"
+    cable, wifi = st["links"]["cable"], st["links"]["wifi"]
+    assert cable["connected"] and cable["ip"] == "192.168.18.23" and cable["gateway"] == "192.168.18.1"
+    assert cable["internet"] is False and cable["default"] is True and cable["printers"] == ["P1S hylde"]
+    assert wifi["name"] == "Firma-WiFi" and wifi["internet"] is True and wifi["role"] == "network"
+    assert st["internet_via"] == ""     # the default route goes to a router without internet
+    assert st["router"]["checks"] == {"cable": True, "wifi": True, "wifi_internet": True, "cable_internet": False}
+
+    svc = c.app_.state.printernet
+    c.portal.call(svc.auto_check)       # seen once: wait for a second look
+    assert not c.machine()["router"]
+    c.portal.call(svc.auto_check)
+    assert c.machine()["router"]
+    st = c.get("/api/printernet").json()
+    assert st["mode"] == "router" and st["notice"] == "auto_router" and st["internet_via"] == "wifi"
+    assert st["links"]["cable"]["role"] == "printers" and st["links"]["cable"]["gateway"] == "192.168.18.1"
+    assert st["router"]["active"] and st["router"]["gateway"] == "192.168.18.1"
+    # PrintFarm searches the printers' router network, and keeps its address out of QR codes and printfarm.local
+    assert "192.168.18.0/24" in [str(n) for n in discovery.extra_networks()]
+    assert remote.HIDDEN_NETWORKS == {"192.168.18.0/24"}
+    assert c.get("/api/gettingstarted").json()["printer_network"]["on"] is True
+    assert c.app_.state.db.get_printer(pid)["config"]["host"] == "192.168.18.40"
+
+    # the Pi's Wi-Fi can't become the printers' Wi-Fi at the same time
+    r = c.post("/api/printernet/on", json={})
+    assert r.status_code == 409
+
+    # the owner stops it: the cable may carry internet again, and we never turn it on by ourselves again
+    st = c.post("/api/printernet/router", json={"on": False}).json()
+    assert st["mode"] == "" and not c.machine()["router"] and remote.HIDDEN_NETWORKS == set()
+    c.portal.call(svc.auto_check)
+    c.portal.call(svc.auto_check)
+    assert not c.machine()["router"]
+    st = c.post("/api/printernet/router", json={"on": True}).json()
+    assert st["mode"] == "router" and st["notice"] == ""
+
+
+def test_printers_router_needs_the_wifi_on_the_normal_network(client):
+    c = client
+    rasmus_setup(c)
+    c.setm(wifi_connected=False)
+    st = c.post("/api/printernet/refresh").json()
+    assert st["router"]["checks"]["wifi"] is False and st["suggested"] == "ap"
+    r = c.post("/api/printernet/router", json={"on": True}, headers={"X-Lang": "da"})
+    assert r.status_code == 409 and "normale netværk" in r.json()["detail"]
+    c.portal.call(c.app_.state.printernet.auto_check)
+    c.portal.call(c.app_.state.printernet.auto_check)
+    assert not c.machine()["router"]
+
+
+def test_a_cable_with_internet_is_left_alone(client):
+    c = client
+    st = c.get("/api/printernet").json()
+    assert st["suggested"] == "ap" and st["internet_via"] == "cable"
+    for _ in range(3):
+        c.portal.call(c.app_.state.printernet.auto_check)
+    assert not c.machine()["router"]

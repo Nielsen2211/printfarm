@@ -58,9 +58,9 @@ function joinDialog(net, { saved = false, hidden = false } = {}, done) {
 
 // ------------------------------------------------------------------ page
 function render(main, { compact = false, onJoined } = {}) {
-  let st = cached, nets = null, scanning = false, alive = true, timer = null, joining = "", via = false;
+  let st = cached, nets = null, scanning = false, alive = true, timer = null, joining = "", via = false, pn = null;
   const refresh = async () => {
-    st = await load();
+    [st, pn] = await Promise.all([load(), api("/api/printernet").catch(() => null)]);
     if (!alive) return;
     if (joining && !st?.joining) {      // finished: the server remembers how it went
       const last = st?.status?.last || {};
@@ -112,13 +112,20 @@ function render(main, { compact = false, onJoined } = {}) {
         <button class="btn primary" id="wf-country-ok">${t("Save")}</button></div></section>`;
     }
     const conn = w.mode === "client" && w.connected;
+    const links = pn?.supported ? pn.links || {} : {};
+    const net = (l) => !l ? "" : l.internet ? t("Internet") : t("No internet");
+    const routerMode = pn?.mode === "router";
+    const stuck = pn && !pn.mode && links.cable?.default && !links.cable?.internet && links.wifi?.internet;
     body += `<section class="card pad-lg wf-now"><div class="wf-line"><span class="wf-ic ${conn ? "ok" : ""}">${icon("wifi")}</span>
         <div><strong>${conn ? t("Connected to {ssid}", { ssid: esc(w.ssid || w.connection) }) : w.mode === "hotspot" ? t("Setup Wi-Fi is on: {ssid}", { ssid: esc(s.hotspot.ssid) })
           : w.mode === "printers" ? t("The Wi-Fi is the printers' own network") : t("Not connected to Wi-Fi")}</strong>
-        <span class="muted">${conn ? `${esc((w.addresses || [""])[0].split("/")[0])} · ${esc(w.band || "")}` : ""}</span></div>
+        <span class="muted">${conn ? [(w.addresses || [""])[0].split("/")[0], w.band, net(links.wifi)].filter(Boolean).map(esc).join(" · ") : ""}</span></div>
         ${conn ? barsHtml(w.signal) : ""}</div>
-      ${eth ? `<div class="wf-line"><span class="wf-ic ${eth.connected ? "ok" : ""}">${icon("plug")}</span><div><strong>${eth.connected ? t("Network cable: connected") : t("Network cable: not plugged in")}</strong>
-        <span class="muted">${eth.connected ? esc((eth.addresses || [""])[0].split("/")[0]) : ""}</span></div></div>` : ""}
+      ${eth ? `<div class="wf-line"><span class="wf-ic ${eth.connected ? "ok" : ""}">${icon("plug")}</span><div><strong>${!eth.connected ? t("Network cable: not plugged in")
+          : routerMode ? t("Network cable: the printers' router") : t("Network cable: connected")}</strong>
+        <span class="muted">${eth.connected ? [(eth.addresses || [""])[0].split("/")[0], routerMode ? t("only for the printers") : net(links.cable)].filter(Boolean).map(esc).join(" · ") : ""}</span></div></div>` : ""}
+      ${stuck ? `<div class="alert warn" style="margin-top:.8rem">${icon("alert")}<span style="flex:1">${t("The Pi sends its internet to the cable, which has none. If the cable goes to the printers' router, fix it under Printer network.")}</span>
+        <a class="btn sm" href="#/printer-network">${t("Printer network")}</a></div>` : ""}
     </section>`;
     const saved = new Set((s.saved || []).map((n) => n.ssid));
     body += `<section class="panel wf-list"><div class="wf-head"><h2>${t("Networks nearby")}</h2><span class="wf-actions">
@@ -142,7 +149,7 @@ function render(main, { compact = false, onJoined } = {}) {
           <span class="switch"><input type="checkbox" id="wf-auto" ${s.hotspot.auto ? "checked" : ""}><span></span></span></label>
         <p class="hint" style="margin:.6rem 0 0">${t("The same settings are in the menu you get when you log in to the Pi with ssh (or type printfarm-setup).")}</p></section>`;
     }
-    main.innerHTML = head + body;
+    main.innerHTML = head + `<div class="stack">${body}</div>`;
     $("#wf-scan", main)?.addEventListener("click", scan);
     $("#wf-hidden", main)?.addEventListener("click", () => joinDialog({ ssid: "", security: "psk" }, { hidden: true }, started));
     $$(".wf-net[data-i]", main).forEach((b) => b.onclick = () => { const n = nets[+b.dataset.i]; joinDialog(n, { saved: saved.has(n.ssid) }, started); });

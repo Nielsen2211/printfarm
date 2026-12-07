@@ -44,6 +44,47 @@ def extra_networks() -> list[ipaddress.IPv4Network]:
     return out
 
 
+SKIP_IFACES = ("lo", "docker", "br-", "veth", "virbr", "tailscale", "tun", "tap", "wg", "zt", "cni", "flannel", "lxc")
+
+
+def parse_ip_addr(data: list) -> list[tuple[str, ipaddress.IPv4Network]]:
+    """`ip -4 -j addr` -> [(own IP, network to search)] for real interfaces on private networks.
+
+    Big networks are cut down to the /24 around our own address, so a scan stays a few hundred addresses."""
+    out = []
+    for dev in data or []:
+        name = dev.get("ifname") or ""
+        if name.startswith(SKIP_IFACES) or "UP" not in (dev.get("flags") or []):
+            continue
+        for a in dev.get("addr_info") or []:
+            if a.get("family") != "inet":
+                continue
+            try:
+                ip = ipaddress.ip_address(a.get("local", ""))
+                plen = int(a.get("prefixlen") or 24)
+                net = ipaddress.ip_network(f"{ip}/{24 if plen < 22 else plen}", strict=False)
+            except ValueError:
+                continue
+            if ip.is_private and not ip.is_loopback and not ip.is_link_local and ip not in ipaddress.ip_network("100.64.0.0/10"):
+                out.append((str(ip), net))
+    return out
+
+
+def interface_networks() -> list[tuple[str, ipaddress.IPv4Network]]:
+    """Every network this computer is on (Linux), e.g. Wi-Fi to the office and a cable to the printers' own router."""
+    import json
+    import shutil
+    import subprocess
+    exe = shutil.which("ip")
+    if not exe:
+        return []
+    try:
+        out = subprocess.run([exe, "-4", "-j", "addr"], capture_output=True, text=True, timeout=3).stdout
+        return parse_ip_addr(json.loads(out or "[]"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
 def local_ipv4() -> str | None:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -225,17 +266,28 @@ async def identify(host: str) -> dict | None:
     return found
 
 
-async def scan_http(timeout: float = 0.8) -> list[dict]:
+def scan_networks() -> tuple[set[str], list[ipaddress.IPv4Network]]:
+    """Our own addresses, and the networks to search: the default route's, every other network we are on, extras."""
     ip = local_ipv4()
-    nets = []
+    own, nets = set(), []
     if ip and ipaddress.ip_address(ip).is_private:
+        own.add(ip)
         nets.append(ipaddress.ip_network(f"{ip}/24", strict=False))
+    for a, n in interface_networks():
+        own.add(a)
+        if not any(n.overlaps(x) for x in nets):
+            nets.append(n)
     for n in extra_networks():
         if not any(n.overlaps(x) for x in nets):
             nets.append(n)
+    return own, nets
+
+
+async def scan_http(timeout: float = 0.8) -> list[dict]:
+    own, nets = scan_networks()
     if not nets:
         return []
-    hosts = [str(h) for n in nets for h in n.hosts() if str(h) != ip]
+    hosts = [str(h) for n in nets for h in n.hosts() if str(h) not in own]
     sem = asyncio.Semaphore(128)
     limits = httpx.Limits(max_connections=256, max_keepalive_connections=0)
     async with httpx.AsyncClient(timeout=timeout, limits=limits, trust_env=False) as client:
@@ -247,9 +299,11 @@ async def scan_http(timeout: float = 0.8) -> list[dict]:
 
 
 async def discover(seconds: float = 4.0) -> list[dict]:
+    n_nets = max(1, len(scan_networks()[1]))
+
     async def capped():
-        try:
-            return await asyncio.wait_for(scan_http(), seconds + 1)
+        try:  # each extra network (e.g. the printers' router on the cable) gets a little more time
+            return await asyncio.wait_for(scan_http(), seconds + 1 + 2.5 * (n_nets - 1))
         except asyncio.TimeoutError:
             return []
     from .adapters.elegoo import find_elegoo
@@ -257,6 +311,7 @@ async def discover(seconds: float = 4.0) -> list[dict]:
     async def elegoo():
         try:
             extra = [str(n.broadcast_address) for n in extra_networks()]
+            extra += [str(n.broadcast_address) for _, n in interface_networks() if str(n.broadcast_address) not in extra]
             return await find_elegoo(min(seconds, 3.0), ["255.255.255.255", *extra] if extra else None)
         except OSError:
             return []

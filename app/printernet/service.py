@@ -1,4 +1,12 @@
-"""Printer network: the computer's Wi-Fi becomes a separate network for the printers, the cable stays on the normal one.
+"""Printer network: keep the printers on a network of their own, apart from the company/home network.
+
+Two setups ("modes"):
+
+* ``router``: the printers have their own router (often without internet) on the Pi's network cable, and the Pi's
+  Wi-Fi joins the normal network. Such a router still hands out a default route, which would send the Pi's internet
+  (updates, Tailscale, notifications) into a dead end. Turning this on tells NetworkManager never to use the cable for
+  internet or DNS. It is turned on by itself when the cable clearly has no internet and the Wi-Fi does.
+* ``ap``: the computer's Wi-Fi becomes the printers' network, the cable stays on the normal one (below).
 
 Colleagues open PrintFarm over the cable as before; the printers sit behind this computer and are not reachable from
 the company/home network (and cannot reach it). Internet for the printers is a switch (off by default).
@@ -37,9 +45,12 @@ DEFAULTS = {
     "channel": 0,          # 0 = automatic
     "internet": False,     # printers may reach the internet (never the company/home network)
     "macs": {},            # printer id -> hardware address, to follow a printer that moved to the printer network
+    "router_off_by_owner": False,  # the owner stopped the router setup: never turn it on by itself again
 }
 CONFIRM_S = 120
 LOOP_S = 20
+AUTO_S = 60                # how often we look for a printer router that took the Pi's internet
+AUTO_HITS = 2              # ... and how many looks in a row before we fix it by ourselves
 CAPACITY_PI = 8            # Raspberry Pi Wi-Fi (CYW43455 / 43438) firmware: about 8 devices at once in access-point mode
 WORDS = ["print", "layer", "nozzle", "spool", "bed", "fila", "orca", "benchy", "brim", "raft", "vase", "infill"]
 
@@ -64,6 +75,10 @@ TEXTS = {
     "reverted": "We turned the printer network off again, because your browser could not reach PrintFarm afterwards. Nothing else changed.",
     "unsupported_os": "The printer network works on a Raspberry Pi or a Linux computer with Wi-Fi and a network cable.",
     "docker": "The printer network is not available when PrintFarm runs in Docker. Use the Raspberry Pi image or the normal Linux install.",
+    "ap_on": "The Pi's Wi-Fi is the printers' network right now. Turn that off first.",
+    "router_on": "The printers use their own router on the network cable right now. Stop that first.",
+    "no_printer_router": "Plug the network cable into a LAN port on the printers' router (not its internet/WAN port) and wait until the Pi gets an address.",
+    "no_wifi_uplink": "Connect the Pi's Wi-Fi to your normal network first (Settings, Wi-Fi).",
     "failed": "Something went wrong: {detail}",
     "command_failed": "Something went wrong: {detail}",
 }
@@ -80,6 +95,25 @@ def _install_cmd() -> str:
 
 
 INSTALL_CMD = _install_cmd()
+
+
+def _subnet(addrs: list[str]) -> str:
+    """'192.168.18.23/24' -> '192.168.18.0/24' (the first IPv4 address)."""
+    for a in addrs or []:
+        try:
+            n = ipaddress.ip_network(a, strict=False)
+        except ValueError:
+            continue
+        if n.version == 4:
+            return str(n)
+    return ""
+
+
+def _in(ip: str, subnet: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip) in ipaddress.ip_network(subnet)
+    except ValueError:
+        return False
 
 
 class PrinterNetError(Exception):
@@ -134,6 +168,9 @@ class PrinterNet:
         self._revert: asyncio.Task | None = None
         self._loop: asyncio.Task | None = None
         self._last_scan = 0.0
+        self._auto: asyncio.Task | None = None
+        self._auto_hits = 0
+        self.notice = ""                     # "auto_router": we set up the printers' router by ourselves
         discovery_mod.EXTRA_NETWORKS["printernet"] = self.networks
 
     # ------------------------------------------------------------------ helpers
@@ -153,16 +190,24 @@ class PrinterNet:
         ap = (self.st or {}).get("ap") or {}
         return ap.get("subnet", "") if ap.get("active") else ""
 
+    def router_active(self) -> bool:
+        return bool(((self.st or {}).get("router") or {}).get("active"))
+
+    def router_subnet(self) -> str:
+        """The printers' router network on the cable, while the router setup is on."""
+        if not self.router_active():
+            return ""
+        return _subnet(((self.st or {}).get("ethernet") or {}).get("addresses") or [])
+
     def networks(self) -> list[str]:
         """Extra networks for printer discovery (the printer network, while it is on)."""
-        s = self.subnet()
-        return [s] if s else []
+        return [s for s in (self.subnet(), self.router_subnet()) if s]
 
     def _sync_hidden(self):
         """The printer network's address is not one colleagues can use: keep it out of QR codes and printfarm.local."""
         remote.HIDDEN_NETWORKS.clear()
-        if self.subnet():
-            remote.HIDDEN_NETWORKS.add(self.subnet())
+        for s in self.networks():
+            remote.HIDDEN_NETWORKS.add(s)
 
     async def status(self, force: bool = False) -> dict | None:
         if not force and self.st is not None and time.time() - self.st_at < 3:
@@ -211,6 +256,7 @@ class PrinterNet:
             clients.append({**c, "printer_id": pid, "printer_name": printers[pid]["name"] if pid else "",
                             "found": {"kind": f.get("kind"), "model": f.get("model", ""), "name": f.get("name", "")} if f else None})
         version_ok = not st or int(st.get("version") or 0) >= helper.VERSION
+        links = self.links(st, printers, found) if st else {}
         def text(code, **p):
             return tr(TEXTS.get(code, TEXTS["failed"]), **{"cmd": INSTALL_CMD, "detail": "", "url": lan_url, **p})
         return {
@@ -236,7 +282,142 @@ class PrinterNet:
             "capacity": cap,
             "clients": clients,
             "moved": self.moved[-10:],
+            "mode": "router" if self.router_active() else "ap" if ap.get("active") else "",
+            "suggested": self.suggest(st) if st else "",
+            "links": links,
+            "internet_via": next((k for k, l in links.items() if l and l["default"] and l["internet"]), ""),
+            "router": self._router_view(st, links) if st else {},
+            "notice": self.notice,
         }
+
+    # ------------------------------------------------------------------ the two connections, and the router setup
+    def links(self, st: dict, printers: dict, found: dict) -> dict:
+        """Live state of the cable and the Wi-Fi: which network, address, internet yes/no, printers on it."""
+        router, ap = self.router_active(), bool((st.get("ap") or {}).get("active"))
+        out = {}
+        for key, d in (("cable", st.get("ethernet")), ("wifi", st.get("wifi"))):
+            if not d:
+                out[key] = None
+                continue
+            addrs = d.get("addresses") or []
+            subnet = _subnet(addrs)
+            on = bool(d.get("connected") and addrs)
+            if key == "cable":
+                role = "printers" if router else "network" if on else ""
+                name = ""
+            else:
+                role = "printers" if ap else "network" if on else ""
+                name = d.get("ssid") or ("" if (d.get("connection") or "") == "preconfigured" else d.get("connection") or "")
+            mine = [p["name"] for p in printers.values() if subnet and _in(host_ip(p["config"].get("host", "")), subnet)]
+            added = {host_ip(p["config"].get("host", "")) for p in printers.values()}
+            new = [i for h, i in found.items() if subnet and h and _in(host_ip(h), subnet) and host_ip(h) not in added]
+            out[key] = {
+                "iface": d.get("iface", ""), "connected": on, "plugged": bool(d.get("carrier")) if key == "cable" else on,
+                "name": name, "ip": addrs[0].split("/")[0] if addrs else "", "subnet": subnet,
+                "gateway": d.get("gateway") or d.get("router_gateway") or "",
+                "internet": bool(d.get("internet")), "default": bool(d.get("iface")) and st.get("default_iface") == d.get("iface"),
+                "role": role, "printers": mine, "found": len(new),
+            }
+        return out
+
+    def suggest(self, st: dict) -> str:
+        """Which setup fits what is plugged in: printers' router on the cable, or the Pi's Wi-Fi for the printers."""
+        if self.router_active():
+            return "router"
+        if (st.get("ap") or {}).get("active"):
+            return "ap"
+        eth, wifi = st.get("ethernet") or {}, st.get("wifi") or {}
+        if eth.get("internet"):
+            return "ap"
+        return "router" if wifi.get("mode") == "client" and wifi.get("addresses") else "ap"
+
+    def _router_view(self, st: dict, links: dict) -> dict:
+        cable, wifi = links.get("cable") or {}, links.get("wifi") or {}
+        return {
+            "active": self.router_active(),
+            "checks": {"cable": bool(cable.get("connected")), "wifi": wifi.get("role") == "network",
+                       "wifi_internet": bool(wifi.get("internet")), "cable_internet": bool(cable.get("internet"))},
+            "wifi_name": wifi.get("name", ""),
+            "gateway": cable.get("gateway", ""),
+            "subnet": cable.get("subnet", ""),
+        }
+
+    async def router_on(self, auto: bool = False):
+        if self.busy:
+            return
+        bad = self.unsupported()
+        if bad:
+            raise PrinterNetError(bad)
+        self.busy, self.error = "router", None
+        self._push()
+        try:
+            try:
+                self.st = await helper.call("router-on", timeout=120)
+                self.st_at = time.time()
+            except HelperError as e:
+                await self.status(force=True)
+                raise PrinterNetError(e.code, detail=e.detail)
+            self.prefs.update({"router_off_by_owner": False})
+            self.notice = "auto_router" if auto else ""
+            self._sync_hidden()
+            if self.discovery:
+                asyncio.create_task(self._scan())   # look for printers on the router's network now
+        finally:
+            self.busy = ""
+            self._push()
+
+    async def router_off(self):
+        if self.busy:
+            return
+        self.busy, self.notice = "router", ""
+        self._push()
+        try:
+            try:
+                self.st = await helper.call("router-off", timeout=120)
+                self.st_at = time.time()
+            except HelperError as e:
+                await self.status(force=True)
+                raise PrinterNetError(e.code, detail=e.detail)
+            self.prefs.update({"router_off_by_owner": True})
+            self._sync_hidden()
+        finally:
+            self.busy = ""
+            self._push()
+
+    def needs_router_fix(self, st: dict | None) -> bool:
+        """The Pi sends its internet to a router on the cable that has none, while its Wi-Fi has internet."""
+        if not st or self.router_active() or (st.get("ap") or {}).get("active") \
+                or int(st.get("version") or 0) < helper.VERSION:
+            return False
+        eth, wifi = st.get("ethernet") or {}, st.get("wifi") or {}
+        return bool(eth.get("connected") and eth.get("addresses") and eth.get("gateway") and not eth.get("internet")
+                    and st.get("default_iface") == eth.get("iface")
+                    and wifi.get("mode") == "client" and wifi.get("internet"))
+
+    async def auto_check(self):
+        """Set up the printers' router by ourselves when it clearly took the Pi's internet (unless the owner said no)."""
+        st = await self.status(force=True)
+        if self.prefs.get("router_off_by_owner") or not self.needs_router_fix(st):
+            self._auto_hits = 0
+            return
+        self._auto_hits += 1
+        if self._auto_hits >= AUTO_HITS:
+            self._auto_hits = 0
+            log.warning("printer network: the cable's router has no internet; using the Wi-Fi for internet")
+            try:
+                await self.router_on(auto=True)
+            except PrinterNetError as e:
+                log.warning("printer network: could not set up the printers' router: %s %s", e.code, e.params)
+
+    async def _auto_loop(self):
+        while True:
+            try:
+                await self.auto_check()
+            except asyncio.CancelledError:
+                return
+            except Exception:  # noqa: BLE001 - keep watching
+                log.exception("printer network check failed")
+            await asyncio.sleep(AUTO_S)
 
     def _suggested(self) -> str:
         if not getattr(self, "_suggest", ""):
@@ -377,6 +558,7 @@ class PrinterNet:
     def dismiss(self):
         self.error = None
         self.moved = []
+        self.notice = ""
         self._push()
 
     # ------------------------------------------------------------------ while on
@@ -469,15 +651,17 @@ class PrinterNet:
         if self.unsupported() or not helper.command():
             return
         st = await self.status(force=True)
+        self._sync_hidden()
         if st and ((st.get("ap") or {}).get("active") or self.prefs.get("enabled")):
             self._start_loop()
+        self._auto = asyncio.create_task(self._auto_loop())
 
     async def close(self):
-        for t in (self._loop, self._revert):
+        for t in (self._loop, self._revert, self._auto):
             if t:
                 t.cancel()
 
     def hint(self) -> dict:
         """For the getting-started list: can this computer give the printers their own Wi-Fi?"""
         return {"available": bool(helper.command()) and not self.unsupported() and self.st_error == ""
-                and bool((self.st or {}).get("wifi")), "on": bool(self.subnet())}
+                and bool((self.st or {}).get("wifi")), "on": bool(self.subnet()) or self.router_active()}

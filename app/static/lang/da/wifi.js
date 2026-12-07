@@ -56,4 +56,9 @@ addTranslations("da", {
   "Connect to your Wi-Fi": "Forbind til dit wifi",
   "PrintFarm couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.":
     "PrintFarm kunne ikke finde et netværk, så den har åbnet sit eget opsætnings-wifi. Vælg det wifi, den skal bruge fremover.",
+  "Internet": "Internet",
+  "No internet": "Intet internet",
+  "Network cable: the printers' router": "Netværkskabel: printernes router",
+  "only for the printers": "kun til printerne",
+  "The Pi sends its internet to the cable, which has none. If the cable goes to the printers' router, fix it under Printer network.": "Pi'en sender sit internet til kablet, som ikke har noget. Hvis kablet går til printernes router, så ret det under Printernetværk.",
 });
