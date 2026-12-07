@@ -1,0 +1,83 @@
+"""Danish for the e-mail module's server texts. English -> Danish. See ARCHITECTURE.md, "Language"."""
+from ..i18n import add_translations
+
+add_translations("da", {
+    "A prototype is ready to try: {title}": "En prototype er klar til at prøve: {title}",
+    "A question about your request: {title}": "Et spørgsmål om din bestilling: {title}",
+    "Answer": "Svar",
+    "Couldn't reach Microsoft 365: {error}": "Kunne ikke nå Microsoft 365: {error}",
+    "Couldn't reach the mail server {host}:{port}.": "Kunne ikke nå mailserveren {host}:{port}.",
+    "Daily summary from {name}, {date}": "Dagens opsummering fra {name}, {date}",
+    "E-mail": "E-mail",
+    "Fill in {field}": "Udfyld {field}",
+    "Give the app the Mail.Send permission (Application) and press Grant admin consent.":
+        "Giv appen tilladelsen Mail.Send (Application) og tryk Grant admin consent.",
+    "Gmail needs an app password, not your normal password.": "Gmail skal have en app-adgangskode, ikke din normale adgangskode.",
+    "Hi {name}, a first version of {ref} is ready. Try it and tell us if it fits.":
+        "Hej {name}, en første udgave af {ref} er klar. Prøv den og sig til, om den passer.",
+    "Hi {name}, the print room declined your request {ref}.": "Hej {name}, printrummet har afvist din bestilling {ref}.",
+    "Hi {name}, the print room has a question about your request {ref}. Answer on the request page.":
+        "Hej {name}, printrummet har et spørgsmål om din bestilling {ref}. Svar på bestillingssiden.",
+    "Hi {name}, your request {ref} is printed and ready for pickup.": "Hej {name}, din bestilling {ref} er printet og klar til afhentning.",
+    "It works": "Det virker",
+    "Log in again": "Log ind igen",
+    "Message from the print room": "Besked fra printrummet",
+    "Microsoft 365 didn't send the mail.": "Microsoft 365 sendte ikke mailen.",
+    "Microsoft didn't accept the app login.": "Microsoft godtog ikke app-login.",
+    "Not found": "Findes ikke",
+    "Open PrintFarm": "Åbn PrintFarm",
+    "Open": "Åbn",
+    "Order: {what}. You have fewer spare spools than you wanted.": "Bestil: {what}. Du har færre ekstra ruller, end du ønskede.",
+    "Other": "Andet",
+    "PrintFarm can send e-mail. You'll get mails about your printers the way each person chose under Notifications.":
+        "PrintFarm kan sende e-mail. I får mails om printerne, sådan som hver person har valgt under Notifikationer.",
+    "Quantity": "Antal",
+    "Reason": "Begrundelse",
+    "Secure connection failed. Check the port and security setting (587 + STARTTLS or 465 + SSL).":
+        "Den sikre forbindelse fejlede. Tjek port og sikkerhed (587 + STARTTLS eller 465 + SSL).",
+    "See your request": "Se din bestilling",
+    "Sent by PrintFarm to {to}. Change what you get under Notifications.":
+        "Sendt af PrintFarm til {to}. Skift hvad du får under Notifikationer.",
+    "Sent by PrintFarm.": "Sendt af PrintFarm.",
+    "Set up the mail server first": "Sæt mailserveren op først",
+    "Test from PrintFarm": "Test fra PrintFarm",
+    "Test message": "Testbesked",
+    "The From address must be a real mailbox in your Microsoft 365.": "Afsenderadressen skal være en rigtig postkasse i jeres Microsoft 365.",
+    "The mail server didn't accept the login.": "Mailserveren godtog ikke login.",
+    "The mail server didn't answer. Check the address and port.": "Mailserveren svarede ikke. Tjek adresse og port.",
+    "The mail server doesn't support this security setting. Try another one.":
+        "Mailserveren understøtter ikke denne sikkerhed. Prøv en anden.",
+    "The mail server refused the address: {to}": "Mailserveren afviste adressen: {to}",
+    "The mail server said no.": "Mailserveren sagde nej.",
+    "The mail server won't send from {addr}. Use the address you log in with.":
+        "Mailserveren vil ikke sende fra {addr}. Brug den adresse, du logger ind med.",
+    "Time to order filament": "Tid til at bestille filament",
+    "Type an e-mail address": "Skriv en e-mailadresse",
+    "Type the mail server's address": "Skriv mailserverens adresse",
+    "Type the time as hh:mm": "Skriv tidspunktet som tt:mm",
+    "Unexpected error: {error}": "Uventet fejl: {error}",
+    "Unknown delivery choice": "Ukendt valg af levering",
+    "Unknown language": "Ukendt sprog",
+    "Unknown security setting": "Ukendt sikkerhedsindstilling",
+    "Unknown way to send mail": "Ukendt måde at sende mail på",
+    "Where to pick it up": "Hvor du henter den",
+    "You get this e-mail because you ordered a part from the print room. You can turn these mails off on the request page under Me.":
+        "Du får denne mail, fordi du har bestilt en del hos printrummet. Du kan slå mails fra på bestillingssiden under Mig.",
+    "Your Microsoft 365 may have SMTP login turned off. Use the Microsoft 365 (app) choice instead.":
+        "Jeres Microsoft 365 har måske slået SMTP-login fra. Brug i stedet valget Microsoft 365 (app).",
+    "Your part is ready: {title}": "Din del er klar: {title}",
+    "Your request was declined: {title}": "Din bestilling blev afvist: {title}",
+    "{addr} is not an e-mail address": "{addr} er ikke en e-mailadresse",
+    "{n} failed": "{n} fejlede",
+    "{n} messages in one mail": "{n} beskeder i én mail",
+    "{n} messages since the last summary.": "{n} beskeder siden sidste opsummering.",
+    "{n} printer problems": "{n} printerproblemer",
+    "{n} prints done": "{n} print færdige",
+    "{n} updates from {name}": "{n} opdateringer fra {name}",
+    "{n} × {what}": "{n} × {what}",
+    "Needs attention": "Kræver opmærksomhed",
+    "Prints": "Print",
+    "Filament and plates": "Filament og plader",
+    "Maintenance and updates": "Vedligehold og opdateringer",
+    "Requests": "Bestillinger",
+})
