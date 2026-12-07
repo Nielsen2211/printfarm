@@ -789,10 +789,12 @@ async function docSettingsForm() {
     if (!f) return;
     const fd = new FormData(); fd.append("file", f);
     const r = await act(() => api("/api/business/sales/logo", { method: "POST", body: fd }), t("Logo saved"));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (r) { S.settings = r; $("#logo-prev").innerHTML = `<img src="/api/business/sales/logo?t=${Date.now()}" alt="">`; }
   };
   $("#logo-del", form)?.addEventListener("click", async () => {
     const r = await act(() => api("/api/business/sales/logo", { method: "DELETE" }), t("Logo removed"));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (r) { S.settings = r; $("#logo-prev").innerHTML = `<span class="hint">${t("No logo")}</span>`; }
   });
 }

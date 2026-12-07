@@ -42,7 +42,7 @@ registerPage({
   id: "library", title: "Library", icon: "box", order: 22, module: "queue",
   match: /^library$/,
   render(main) {
-    main.innerHTML = pageHead(t("Library"), t("Your print files. Drag files in anywhere on the page."),
+    main.innerHTML = pageHead(t("Library"), t("Your print files."),
       `<label class="btn primary" for="lib-file">${icon("upload")}${t("Upload files")}</label>`) + `
       <input type="file" id="lib-file" multiple accept="${ACCEPT}" hidden>
       <div id="lib-up"></div>
@@ -77,8 +77,7 @@ registerPage({
 
 function drawEmpty() {
   $("#lib-root").innerHTML = `<label class="drop q-bigdrop" for="lib-file">${icon("upload", "lg")}<strong>${t("Drag your print files here")}</strong>
-    <span>${t("or click to choose. PrintFarm takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.")}</span>
-    <span class="hint">${t("3D models (.stl, .step, .obj) must be sliced first.")}</span></label>`;
+    <span class="hint">${t("or click to choose. Sliced .gcode, .bgcode or .3mf.")}</span></label>`;
 }
 
 // ---------------------------------------------------------------- frame: side panel + toolbar

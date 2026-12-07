@@ -17,10 +17,10 @@ function choices(days) {
 
 const ROWS = [
   { key: "history_days", icon: "history", title: "Print history",
-    text: "Each print with its time, result, filament use and notes. Statistics only cover what is kept. Maintenance hours are kept either way.",
+    text: "Each print with its result and filament use. Statistics only cover what is kept.",
     days: [0, 1825, 1095, 730, 365, 180, 90] },
   { key: "files_days", icon: "layers", title: "Print files", module: "queue",
-    text: "Files in the library that were not printed or added for this long. Files in the queue or used by a product are never deleted.",
+    text: "Library files not printed for this long. Files in the queue are never deleted.",
     days: [0, 730, 365, 180, 90, 60, 30] },
   { key: "queue_days", icon: "check", title: "Done jobs in the queue", module: "queue",
     text: "Finished and removed jobs in the queue's Done list.",
@@ -48,7 +48,7 @@ registerPage({
       if (!alive || !data) return;
       const u = data.usage, s = data.settings, w = wouldDelete(data.would_delete);
       const rows = ROWS.filter((r) => !r.module || moduleOn(r.module));
-      main.innerHTML = pageHead(t("Stored data"), t("Choose how long PrintFarm keeps your history and files. Everything stays on this computer."),
+      main.innerHTML = pageHead(t("Stored data"), t("How long history and files are kept. Everything stays on this computer."),
         `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`) +
         `<div class="stack" style="max-width:860px">
         <div class="stats">

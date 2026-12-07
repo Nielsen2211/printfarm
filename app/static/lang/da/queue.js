@@ -195,4 +195,8 @@ addTranslations("da", {
   "Search by name or note…": "Søg efter navn eller note…",
   "E.g. Hooks or Orders": "Fx Kroge eller Ordrer",
   "E.g. colour, customer or settings": "Fx farve, kunde eller indstillinger",
+  "{n} set times a day": "{n} faste tider om dagen",
+  "When to come by the printers.": "Hvornår du skal forbi printerne.",
+  "Prints start by themselves when a printer is ready.": "Print starter af sig selv, når en printer er klar.",
+  "Add files and they start when a printer is ready.": "Tilføj filer, så starter de, når en printer er klar.",
 });

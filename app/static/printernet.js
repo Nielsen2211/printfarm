@@ -283,7 +283,7 @@ registerPage({
     });
     const draw = () => {
       if (!alive || !st) return;
-      const head = pageHead(t("Printer network"), t("Keep the printers on a network of their own, apart from your normal network. Colleagues reach PrintFarm as before, and the printers are hidden behind it."));
+      const head = pageHead(t("Printer network"), t("The printers on a network of their own, hidden behind PrintFarm."));
       let body = "";
       if (st.notice === "auto_router") body += `<div class="alert ok">${icon("check")}<span style="flex:1">${t("The printers' router on the cable has no internet, so the Pi now uses the Wi-Fi for internet. Nothing else changed.")}</span>
         <button class="btn ghost sm" id="pn-dismiss3">${t("OK")}</button></div>`;
@@ -403,7 +403,7 @@ export async function mountPrinterNetCard(el) {
     <h2>${t("Printer network")} ${st.mode ? `<span class="tag accent">${t("On")}</span>` : ""}</h2>
     <p class="muted" style="margin:.3rem 0 0">${st.mode === "router" ? t("The printers have their own router on the cable. The Pi uses the Wi-Fi for internet.")
       : st.on ? t("The printers have their own Wi-Fi, {ssid}, hidden from the rest of the network.", { ssid: `<b>${esc(st.settings.ssid)}</b>` })
-      : t("Keep the printers on a network of their own: their own router on the Pi's cable, or the Pi's Wi-Fi.")}</p></div>
+      : t("The printers on a network of their own.")}</p></div>
     <a class="btn" href="#/printer-network">${icon("wifi")}${st.mode ? t("Open") : t("Set up")}</a></div></section>`;
 }
 

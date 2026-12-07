@@ -264,3 +264,9 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .q-autorow .txt strong { display: block; }
 .q-autorow .txt span { color: var(--ink-3); font-size: .85rem; }
 .q-dashstart .q-swatches { flex: none; }
+
+/* Plan: working hours as one quiet line under the timeline; the form opens in a dialog. */
+.q-day-link { display: inline-flex; align-items: center; gap: .35rem; border: 0; background: none; padding: .2rem .4rem; margin: -.2rem -.4rem; border-radius: 8px; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+.q-day-link:hover { background: var(--bg-2); color: var(--ink); }
+.q-day-link .i { width: 15px; height: 15px; }
+.pl-visits { margin-top: 1rem; }

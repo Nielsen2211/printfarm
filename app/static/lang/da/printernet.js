@@ -142,4 +142,6 @@ addTranslations("da", {
   "No internet, but used": "Intet internet, men bruges",
   "Internet is sent to a connection without internet": "Internettet sendes til en forbindelse uden internet",
   "The Pi sends its internet to the printers' router, which has none. That stops updates, notifications and remote access (Tailscale). Use this setup to fix it.": "Pi'en sender sit internet til printernes router, som ikke har noget. Det stopper opdateringer, notifikationer og fjernadgang (Tailscale). Brug denne opsætning for at rette det.",
+  "The printers on a network of their own.": "Printerne på deres eget netværk.",
+  "The printers on a network of their own, hidden behind PrintFarm.": "Printerne på deres eget netværk, skjult bag PrintFarm.",
 });
