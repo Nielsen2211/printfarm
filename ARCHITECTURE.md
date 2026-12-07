@@ -192,7 +192,7 @@ For companies that print for themselves: colleagues request parts, the print roo
   `POST/DELETE /api/inhouse/logo`, served to colleagues at `/api/inhouse/portal/logo`. `static/request-brand.js` turns
   the colour into readable accent variables (light and dark) and draws the live preview with the request page's own
   look; `static/inhouse-brand.js` is the editor.
-- **Sign-up and account approval** (migration 12: `inhouse_people.email`, `approval` pending|approved|rejected,
+- **Sign-up and account approval** (migration 13: `inhouse_people.email`, `approval` pending|approved|rejected,
   `signup_note`, `decided_at`). Setting `inhouse.signup`: `approve` (default: anyone signs up with a work e-mail and
   waits; `signup_domains` are approved at once), `code` (the sign-up code lets them in at once), `invite` (no sign-up).
   `""` = `code` when a code is set, else `approve`; `settings()` adds `signup_mode`. A pending or rejected person gets
