@@ -556,6 +556,36 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX IF NOT EXISTS inhouse_usage_at ON inhouse_usage(at);
     """,
+    """
+    -- 12: e-mail notifications (app/mailer): outbox for bundled mails and daily summaries, colleagues' mail choice
+    CREATE TABLE IF NOT EXISTS mail_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel_id INTEGER NOT NULL REFERENCES notify_channels(id) ON DELETE CASCADE,
+        event TEXT NOT NULL DEFAULT '',
+        printer_id INTEGER,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT,
+        urgent INTEGER NOT NULL DEFAULT 0,
+        digest INTEGER NOT NULL DEFAULT 0,       -- waits for the person's daily summary
+        created_at REAL NOT NULL,
+        send_after REAL NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0,
+        sent_at REAL                             -- NULL = waiting, -1 = gave up
+    );
+    CREATE INDEX IF NOT EXISTS mail_outbox_wait ON mail_outbox(sent_at, channel_id);
+    CREATE TABLE IF NOT EXISTS mail_colleague_prefs (
+        person_id INTEGER PRIMARY KEY REFERENCES inhouse_people(id) ON DELETE CASCADE,
+        mail_off INTEGER NOT NULL DEFAULT 0
+    );
+    """,    # 13: colleagues sign up on the request page themselves; the print room approves the account
+    """
+    ALTER TABLE inhouse_people ADD COLUMN email TEXT NOT NULL DEFAULT '';
+    ALTER TABLE inhouse_people ADD COLUMN approval TEXT NOT NULL DEFAULT 'approved';  -- pending | approved | rejected
+    ALTER TABLE inhouse_people ADD COLUMN signup_note TEXT NOT NULL DEFAULT '';       -- what they wrote when signing up
+    ALTER TABLE inhouse_people ADD COLUMN decided_at REAL;
+    CREATE INDEX IF NOT EXISTS inhouse_people_approval ON inhouse_people(approval);
+    """,
 ]
 
 

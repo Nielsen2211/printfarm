@@ -54,7 +54,11 @@ DEFAULTS = {
     "approval": "parts",        # always | parts (spare parts from the list go straight through) | never
     "auto_max_qty": 20,         # most pieces a spare part may be ordered without approval
     "pickup": "",               # where finished parts are picked up, e.g. "The shelf by the print room"
-    "signup_code": "",          # colleagues may create their own account with this code ("" = invite only)
+    "signup_code": "",          # with signup "code": colleagues create their own account with this code
+    # Who may create an account on the request page: invite (only people the print room adds), approve (anyone
+    # asks, the print room approves), code (anyone with the sign-up code, at once). "" = code if a code is set, else approve.
+    "signup": "",
+    "signup_domains": "",       # with "approve": work e-mails on these domains are approved at once, e.g. "firma.dk"
     "next_number": 1,
     "notify_requesters": True,  # send a phone message to colleagues who added an ntfy topic
     "ask_cost_code": True,      # show the cost centre / project fields on the request form
@@ -71,6 +75,10 @@ DEFAULTS = {
 }
 
 ACCENT_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$")
+DOMAIN_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
+SIGNUP_MODES = ("invite", "approve", "code")
+MAX_PENDING = 50   # accounts waiting for approval at one time: keeps a flood of sign-ups from filling the list
 LOGO_MAX = 3 * 1024 * 1024
 LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": ".png", b"\xff\xd8\xff": ".jpg"}
 
@@ -161,9 +169,6 @@ class InhouseService:
     def changed(self, rid: int | None = None):
         self.manager.broadcast({"type": "inhouse.update", "id": rid})
 
-    def settings(self) -> dict:
-        return self.prefs.all()
-
     def update_settings(self, values: dict) -> dict:
         if "approval" in values and values["approval"] not in ("always", "parts", "never"):
             raise InhouseError(tr("Unknown approval rule"))
@@ -171,6 +176,13 @@ class InhouseService:
             values["signup_code"] = (values["signup_code"] or "").strip()
             if values["signup_code"] and len(values["signup_code"]) < 4:
                 raise InhouseError(tr("The sign-up code must be at least 4 characters"))
+        if "signup" in values and values["signup"] not in SIGNUP_MODES:
+            raise InhouseError(tr("Unknown sign-up rule"))
+        if "signup_domains" in values:
+            values["signup_domains"] = ", ".join(self._domains(values["signup_domains"], strict=True))
+        code_after = values["signup_code"] if "signup_code" in values else self.prefs.get("signup_code")
+        if (values.get("signup") or self.prefs.get("signup")) == "code" and not code_after:
+            raise InhouseError(tr("Choose a sign-up code first"))
         if "portal_accent" in values:
             values["portal_accent"] = (values["portal_accent"] or "").strip().lower()
             if values["portal_accent"] and not ACCENT_RE.match(values["portal_accent"]):
@@ -185,6 +197,35 @@ class InhouseService:
             # Every open browser hides or shows the request page's links at once.
             self.manager.broadcast({"type": "settings", "settings": self.state.settings.all()})
         return self.settings()
+
+    def settings(self) -> dict:
+        """The stored values plus the sign-up rule in effect."""
+        return {**self.prefs.all(), "signup_mode": self.signup_mode()}
+
+    def signup_mode(self) -> str:
+        m = self.prefs.get("signup")
+        if m in SIGNUP_MODES:
+            return m
+        return "code" if self.prefs.get("signup_code") else "approve"
+
+    @staticmethod
+    def _domains(text: str, strict: bool = False) -> list[str]:
+        out = []
+        for d in re.split(r"[\s,;]+", (text or "").lower()):
+            d = d.strip().lstrip("@").strip(".")
+            if not d:
+                continue
+            if not DOMAIN_RE.match(d):
+                if strict:
+                    raise InhouseError(tr("{domain} is not an e-mail domain. Write it like firma.dk", domain=d))
+                continue
+            if d not in out:
+                out.append(d)
+        return out
+
+    def domain_ok(self, email: str) -> bool:
+        dom = email.rpartition("@")[2]
+        return any(dom == d or dom.endswith("." + d) for d in self._domains(self.prefs.get("signup_domains")))
 
     # ------------------------------------------------------------------ the request page's look
     @property
@@ -243,7 +284,7 @@ class InhouseService:
     def departments(self, archived: bool = False) -> list[dict]:
         start, _, _ = month_range()
         rows = self.db.query(
-            "SELECT d.*, (SELECT COUNT(*) FROM inhouse_people p WHERE p.department_id = d.id AND p.active = 1) AS people,"
+            "SELECT d.*, (SELECT COUNT(*) FROM inhouse_people p WHERE p.department_id = d.id AND p.active = 1 AND p.approval = 'approved') AS people,"
             " (SELECT COUNT(*) FROM inhouse_requests r WHERE r.department_id = d.id AND r.status IN"
             f" ({','.join('?' * len(OPEN))})) AS open_requests,"
             " (SELECT COALESCE(SUM(grams),0) FROM inhouse_usage u WHERE u.department_id = d.id AND u.at >= ?) AS month_g,"
@@ -303,7 +344,8 @@ class InhouseService:
 
     # ------------------------------------------------------------------ people
     def _person_view(self, r: dict) -> dict:
-        return {"id": r["id"], "name": r["name"], "login": r["login"], "department_id": r["department_id"],
+        return {"id": r["id"], "name": r["name"], "login": r["login"], "email": r["email"], "department_id": r["department_id"],
+                "approval": r["approval"], "signup_note": r["signup_note"], "decided_at": r["decided_at"],
                 "department": r.get("department") or "", "role": r["role"], "active": bool(r["active"]),
                 "has_password": bool(r["password_hash"]), "ntfy_topic": r["ntfy_topic"],
                 "invite_open": bool(r["invite_hash"]) and (r["invite_expires"] or 0) > time.time(),
@@ -314,13 +356,20 @@ class InhouseService:
         rows = self.db.query(
             "SELECT p.*, d.name AS department, (SELECT COUNT(*) FROM inhouse_requests r WHERE r.person_id = p.id) AS requests"
             " FROM inhouse_people p LEFT JOIN inhouse_departments d ON d.id = p.department_id"
-            " ORDER BY p.active DESC, p.name COLLATE NOCASE")
+            " ORDER BY p.approval = 'pending' DESC, p.active DESC, p.name COLLATE NOCASE")
         return [self._person_view(r) for r in rows]
 
     def person(self, pid: int) -> dict | None:
         r = self.db.one("SELECT p.*, d.name AS department FROM inhouse_people p"
                         " LEFT JOIN inhouse_departments d ON d.id = p.department_id WHERE p.id = ?", (pid,))
         return self._person_view(r) if r else None
+
+    @staticmethod
+    def _check_email(email: str) -> str:
+        email = clean_login(email)
+        if email and not EMAIL_RE.match(email):
+            raise InhouseError(tr("Write an e-mail address like ole@firma.dk"))
+        return email
 
     def _check_person(self, name: str, login: str, department_id, role: str, pid: int | None = None) -> tuple[str, str]:
         name, login = (name or "").strip(), clean_login(login)
@@ -337,12 +386,15 @@ class InhouseService:
         return name, login
 
     def add_person(self, name: str, login: str, department_id: int | None = None, role: str = "requester",
-                   password: str = "", ntfy_topic: str = "") -> dict:
+                   password: str = "", ntfy_topic: str = "", email: str = "", approval: str = "approved",
+                   signup_note: str = "") -> dict:
         name, login = self._check_person(name, login, department_id, role)
+        email = self._check_email(email) or (login if EMAIL_RE.match(login) else "")
         pw = self._password_hash(password) if password else ""
-        pid = self.db.execute("INSERT INTO inhouse_people (name, login, department_id, role, password_hash, ntfy_topic, created_at)"
-                              " VALUES (?,?,?,?,?,?,?)", (name, login, department_id or None, role, pw,
-                                                          (ntfy_topic or "").strip(), time.time()))
+        pid = self.db.execute("INSERT INTO inhouse_people (name, login, email, department_id, role, password_hash, ntfy_topic,"
+                              " approval, signup_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              (name, login, email, department_id or None, role, pw, (ntfy_topic or "").strip(),
+                               approval, (signup_note or "").strip()[:500], time.time()))
         out = self.person(pid)
         if not pw:
             out["invite"] = self.new_invite(pid)
@@ -350,12 +402,15 @@ class InhouseService:
         return out
 
     def update_person(self, pid: int, name: str, login: str, department_id: int | None, role: str,
-                      active: bool = True, ntfy_topic: str = "", password: str = "") -> dict:
-        if not self.person(pid):
+                      active: bool = True, ntfy_topic: str = "", password: str = "", email: str | None = None) -> dict:
+        old = self.person(pid)
+        if not old:
             raise InhouseError(tr("Person not found"), 404)
         name, login = self._check_person(name, login, department_id, role, pid)
-        self.db.execute("UPDATE inhouse_people SET name=?, login=?, department_id=?, role=?, active=?, ntfy_topic=? WHERE id=?",
-                        (name, login, department_id or None, role, int(active), (ntfy_topic or "").strip(), pid))
+        email = old["email"] if email is None else self._check_email(email)
+        self.db.execute("UPDATE inhouse_people SET name=?, login=?, email=?, department_id=?, role=?, active=?, ntfy_topic=?"
+                        " WHERE id=?", (name, login, email, department_id or None, role, int(active),
+                                        (ntfy_topic or "").strip(), pid))
         if password:
             self.db.execute("UPDATE inhouse_people SET password_hash = ? WHERE id = ?", (self._password_hash(password), pid))
         if not active or password:
@@ -382,13 +437,15 @@ class InhouseService:
         return hash_password(password)
 
     def invite_info(self, token: str) -> dict:
-        r = self.db.one("SELECT * FROM inhouse_people WHERE invite_hash = ? AND active = 1", (_hash(token or ""),))
+        r = self.db.one("SELECT * FROM inhouse_people WHERE invite_hash = ? AND active = 1 AND approval = 'approved'",
+                        (_hash(token or ""),))
         if not r or (r["invite_expires"] or 0) < time.time():
             raise InhouseError(tr("This link has expired or was already used. Ask the print room for a new one."), 404)
         return {"name": r["name"], "login": r["login"]}
 
     def accept_invite(self, token: str, password: str) -> str:
-        r = self.db.one("SELECT * FROM inhouse_people WHERE invite_hash = ? AND active = 1", (_hash(token or ""),))
+        r = self.db.one("SELECT * FROM inhouse_people WHERE invite_hash = ? AND active = 1 AND approval = 'approved'",
+                        (_hash(token or ""),))
         if not r or (r["invite_expires"] or 0) < time.time():
             raise InhouseError(tr("This link has expired or was already used. Ask the print room for a new one."), 404)
         self.db.execute("UPDATE inhouse_people SET password_hash = ?, invite_hash = '', invite_expires = NULL WHERE id = ?",
@@ -396,18 +453,95 @@ class InhouseService:
         self.db.execute("DELETE FROM inhouse_sessions WHERE person_id = ?", (r["id"],))
         return self.create_session(r["id"])
 
-    def signup(self, code: str, name: str, login: str, password: str, department_id: int | None) -> str:
-        want = self.prefs.get("signup_code")
-        if not want or not secrets.compare_digest((code or "").strip().lower(), want.lower()):
-            raise InhouseError(tr("That code is not right. Ask the print room for the sign-up code."), 403)
-        p = self.add_person(name, login, department_id, "requester", password)
-        return self.create_session(p["id"])
+    def signup(self, code: str, name: str, email: str, password: str, department_id: int | None, note: str = "") -> dict:
+        """A colleague creates their own account. Returns {"token"} when they may start at once, or {"pending": True}
+        when the print room has to approve the account first (they get no session until then)."""
+        mode = self.signup_mode()
+        if mode == "invite":
+            raise InhouseError(tr("You can't sign up here. Ask the print room for a link."), 403)
+        if mode == "code":
+            want = self.prefs.get("signup_code") or ""
+            if not want or not secrets.compare_digest((code or "").strip().lower().encode(), want.lower().encode()):
+                raise InhouseError(tr("That code is not right. Ask the print room for the sign-up code."), 403)
+        email = clean_login(email)
+        if not EMAIL_RE.match(email):
+            raise InhouseError(tr("Write your work e-mail, like ole@firma.dk"))
+        old = self.db.one("SELECT approval FROM inhouse_people WHERE login = ? OR (email != '' AND email = ?)", (email, email))
+        if old and old["approval"] == "pending":
+            raise InhouseError(tr("This e-mail is already waiting for the print room to approve it."), 409)
+        if old and old["approval"] == "rejected":
+            raise InhouseError(tr("The print room did not approve an account for this e-mail. Ask them if you think it's a mistake."), 409)
+        if old:
+            raise InhouseError(tr("There is already an account with this e-mail. Log in, or ask the print room for a new password link."), 409)
+        at_once = mode == "code" or self.domain_ok(email)
+        if department_id and not self.db.one("SELECT id FROM inhouse_departments WHERE id = ? AND archived = 0", (department_id,)):
+            department_id = None
+        if not at_once:
+            n = self.db.one("SELECT COUNT(*) AS n FROM inhouse_people WHERE approval = 'pending'")["n"]
+            if n >= MAX_PENDING:
+                raise InhouseError(tr("Many accounts are waiting for approval right now. Try again later."), 429)
+        if not password:
+            raise InhouseError(tr("The password must be at least {n} characters.", n=MIN_PASSWORD))
+        p = self.add_person(name, email, department_id, "requester", password, email=email,
+                            approval="approved" if at_once else "pending", signup_note=note)
+        if at_once:
+            return {"token": self.create_session(p["id"])}
+        self._notify_signup(p["id"])
+        return {"pending": True, "name": p["name"], "email": email}
+
+    # ------------------------------------------------------------------ accounts waiting for approval
+    def pending_count(self) -> int:
+        return self.db.one("SELECT COUNT(*) AS n FROM inhouse_people WHERE approval = 'pending'")["n"]
+
+    def approve_person(self, pid: int, department_id: int | None = None, role: str | None = None,
+                       base_url: str = "") -> dict:
+        p = self.person(pid)
+        if not p:
+            raise InhouseError(tr("Person not found"), 404)
+        dept = p["department_id"] if department_id is None else (department_id or None)
+        if dept and not self.db.one("SELECT id FROM inhouse_departments WHERE id = ?", (dept,)):
+            raise InhouseError(tr("Department not found"), 404)
+        role = role or p["role"]
+        if role not in ROLES:
+            raise InhouseError(tr("Unknown role"))
+        self.db.execute("UPDATE inhouse_people SET approval = 'approved', active = 1, department_id = ?, role = ?, decided_at = ?"
+                        " WHERE id = ?", (dept, role, time.time(), pid))
+        if p["approval"] != "approved":
+            url = self._portal_url(base_url)
+            self._mail(p, tr("Your account is ready"),
+                       tr("Hi {name},\n\nThe print room approved your account. You can now log in and order 3D printed parts"
+                          " with {login}.", name=p["name"].split(" ")[0], login=p["login"]) + (f"\n\n{url}" if url else ""))
+        self.changed()
+        return self.person(pid)
+
+    def reject_person(self, pid: int, text: str = "") -> dict:
+        p = self.person(pid)
+        if not p:
+            raise InhouseError(tr("Person not found"), 404)
+        self.db.execute("UPDATE inhouse_people SET approval = 'rejected', decided_at = ? WHERE id = ?", (time.time(), pid))
+        self.db.execute("DELETE FROM inhouse_sessions WHERE person_id = ?", (pid,))
+        if p["approval"] == "pending":
+            why = (text or "").strip()
+            self._mail(p, tr("About your account on the request page"),
+                       tr("Hi {name},\n\nThe print room did not approve your account.", name=p["name"].split(" ")[0])
+                       + (f"\n\n{why}" if why else "") + "\n\n" + tr("Ask the print room if you think it's a mistake."))
+        self.changed()
+        return self.person(pid)
+
+    def _portal_url(self, base_url: str = "") -> str:
+        r = self.db.one("SELECT value FROM settings WHERE key = 'notify.app_url'")
+        base = (json.loads(r["value"]) if r else "") or base_url
+        return base.rstrip("/") + "/request" if base else ""
 
     # ------------------------------------------------------------------ sessions
     def login(self, login: str, password: str) -> str:
         r = self.db.one("SELECT * FROM inhouse_people WHERE login = ? AND active = 1", (clean_login(login),))
         if not r or not r["password_hash"] or not check_password(password or "", r["password_hash"]):
             raise InhouseError(tr("Wrong login or password."), 401)
+        if r["approval"] == "pending":
+            raise InhouseError(tr("Your account is waiting for the print room to approve it. Try again later."), 403)
+        if r["approval"] == "rejected":
+            raise InhouseError(tr("The print room did not approve your account. Ask them if you think it's a mistake."), 403)
         return self.create_session(r["id"])
 
     def create_session(self, pid: int) -> str:
@@ -427,8 +561,8 @@ class InhouseService:
         if not s or s["expires_at"] < now:
             return None
         p = self.db.one("SELECT p.*, d.name AS department FROM inhouse_people p"
-                        " LEFT JOIN inhouse_departments d ON d.id = p.department_id WHERE p.id = ? AND p.active = 1",
-                        (s["person_id"],))
+                        " LEFT JOIN inhouse_departments d ON d.id = p.department_id"
+                        " WHERE p.id = ? AND p.active = 1 AND p.approval = 'approved'", (s["person_id"],))
         if not p:
             return None
         if now - s["last_seen"] > 300:
@@ -656,6 +790,7 @@ class InhouseService:
         today = date.today().isoformat()
         late = self.db.one("SELECT COUNT(*) AS n FROM inhouse_requests WHERE needed_by < ? AND status IN"
                            f" ({','.join('?' * len(OPEN))}) AND status != 'ready'", (today, *OPEN))["n"]
+        out["accounts"] = self.pending_count()
         design = self.db.one("SELECT COUNT(*) AS n FROM inhouse_requests WHERE kind = 'design' AND status IN"
                              f" ({','.join('?' * len(OPEN))})", OPEN)["n"]
         return {**out, "urgent": urgent, "late": late, "to_decide": out["new"] + out["approved"] + out["printed"], "design": design,
@@ -1404,6 +1539,42 @@ class InhouseService:
         event = "inhouse_reply" if (reply or cancelled) else ("inhouse_urgent" if r["priority"] == "urgent" else "inhouse_request")
         notify.on_event(event, 0, {"request_id": rid, "cancelled": cancelled})
 
+    def _notify_signup(self, pid: int):
+        notify = getattr(self.state, "notify", None)
+        if notify:
+            notify.on_event("inhouse_signup", 0, {"person_id": pid})
+
+    def render_signup(self, _pid, data):
+        p = self.person(data.get("person_id") or 0)
+        if not p or p["approval"] != "pending":
+            return None
+        who = " · ".join(x for x in (p["email"], p["department"]) if x)
+        body = tr("{name} ({who}) wants to order on the request page. Approve or decline under Requests → Departments & people.",
+                  name=p["name"], who=who)
+        if p["signup_note"]:
+            body += f"\n\"{p['signup_note'][:200]}\""
+        return tr("New account to approve: {name}", name=p["name"]), body
+
+    def _mail(self, person: dict, subject: str, body: str):
+        """E-mail a colleague, best effort, when PrintFarm can send mail (app.state.mail)."""
+        mail = getattr(self.state, "mail", None)
+        to = person.get("email") or (person["login"] if "@" in person["login"] else "")
+        if not mail or not to or not getattr(mail, "configured", True):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        async def go():
+            try:
+                await mail.send(to, subject, body)
+            except Exception as e:  # noqa: BLE001 - a missed mail must never break an approval
+                log.info("could not e-mail a colleague: %s", e)
+        task = loop.create_task(go())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     def render_notification(self, event: str):
         def render(_pid, data):
             try:
@@ -1422,6 +1593,9 @@ class InhouseService:
         return render
 
     def _tell_requester(self, rid: int, status: str, text: str = ""):
+        mail = getattr(self.state, "mail", None)
+        if mail:
+            mail.tell_colleague(rid, status, text)
         if not self.prefs.get("notify_requesters") or not self.portal_on:
             return
         r = self.db.one("SELECT r.*, p.ntfy_topic FROM inhouse_requests r LEFT JOIN inhouse_people p ON p.id = r.person_id"

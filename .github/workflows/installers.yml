@@ -193,15 +193,12 @@ jobs:
   raspberrypi:
     needs: release
     if: ${{ !failure() && !cancelled() }}
-    runs-on: ubuntu-latest
+    # A real ARM machine, like the Pi itself: no slow emulation, so the image is ready much sooner.
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Run ARM programs (qemu, registered for the chroot)
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq parted e2fsprogs xz-utils
       - name: Build the image

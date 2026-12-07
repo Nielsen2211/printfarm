@@ -89,7 +89,7 @@ tests/               pytest; API tests drive simulated printers end to end
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist.
+- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist.
 - `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
   whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
   Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).
@@ -193,6 +193,37 @@ For companies that print for themselves: colleagues request parts, the print roo
   `POST/DELETE /api/inhouse/logo`, served to colleagues at `/api/inhouse/portal/logo`. `static/request-brand.js` turns
   the colour into readable accent variables (light and dark) and draws the live preview with the request page's own
   look; `static/inhouse-brand.js` is the editor.
+- **Sign-up and account approval** (migration 13: `inhouse_people.email`, `approval` pending|approved|rejected,
+  `signup_note`, `decided_at`). Setting `inhouse.signup`: `approve` (default: anyone signs up with a work e-mail and
+  waits; `signup_domains` are approved at once), `code` (the sign-up code lets them in at once), `invite` (no sign-up).
+  `""` = `code` when a code is set, else `approve`; `settings()` adds `signup_mode`. A pending or rejected person gets
+  no session (login answers 403 with a reason); `POST /api/inhouse/people/{id}/approve|reject`; `counts.accounts` is
+  the badge on Departments & people. Notify event `inhouse_signup`; colleagues are e-mailed on approve/reject through
+  `app.state.mail.send(to, subject, body)` when it exists (best effort).
+
+## E-mail notifications (`app/mailer/`, `static/mail.js`)
+
+- **One sending address** for the whole PrintFarm, settings `mail.*` (in `PROTECTED`, so never in `/api/settings`;
+  `password`/`client_secret` sealed with the vault). `transport.py`: `smtp` (Gmail app password, company server/relay,
+  Microsoft 365 SMTP AUTH while a tenant still allows it) or `graph` (Microsoft 365 app registration with Mail.Send,
+  client credentials, `POST /users/{from}/sendMail`). Microsoft turns SMTP AUTH off by default at the end of
+  December 2026, so Graph is the recommended Microsoft 365 choice. `PUT /api/mail/settings`, `POST /api/mail/test`.
+- **Print-room people** are notify channels of kind `email` (`config.to`, `delivery` instant | important | digest,
+  `digest_at`, `lang`). `NotifyService.add_handler(kind, handler)` lets the mailer take that kind: instead of sending,
+  `enqueue()` puts the message in `mail_outbox` (migration 12) and a 20 s loop `flush()`es one mail per person with
+  everything waiting. Bundling: non-urgent waits `BATCH_S` (2 min); urgent goes at once and takes the rest along.
+  Throttle: the same non-job message (event + printer + title) at most every 6 h. `daily_cap` mails per person per day,
+  the rest moves to that person's summary. Quiet hours hold mail until they end (phones still drop it). Each mail is
+  one `notify_log` row (`event` mail | mail_batch | mail_digest).
+- **Colleagues** (in-house request page) get mail only about their own request, for the statuses in
+  `mail.colleague_events` (ready, question, rejected, prototype), via `InhouseService._tell_requester` ->
+  `mail.tell_colleague()`. Address: `inhouse_people.email` if that column exists and is set, else the login when it is
+  an address. Opt-out per person in `mail_colleague_prefs`, from the request page's Me tab (`/api/inhouse/portal/mail`).
+- **Look** (`templates.py`): table layout with inline styles + a plain-text part; logo (`cid:logo`), name and accent
+  colour from the request page's look (`inhouse.portal_*`), else the farm name.
+- Other modules: `await app.state.mail.send(to, subject, body) -> bool` (never raises) and `app.state.mail.configured`.
+- The mailer also says when a filament needs ordering: event `filament_reorder` (once per material+colour that drops
+  below its target in Filament → stock), for every channel kind.
 
 ## Print queue and file library
 

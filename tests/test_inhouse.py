@@ -231,12 +231,12 @@ def test_invite_signup_and_qr_scan(client):
     assert me["name"] == "Nye"
     assert client.post("/api/inhouse/portal/invite", json={"token": p["invite"], "password": "x" * 8}).status_code == 404
 
-    # Self sign-up only with the code.
+    # With the code rule: self sign-up only with the code, and in at once.
     client.cookies.clear()
-    body = {"code": "forkert", "name": "Sus", "login": "sus", "password": "sussus12", "department_id": d["id"]}
+    client.put("/api/inhouse/settings", json={"signup_code": "fabrik42", "signup": "code"})
+    body = {"code": "forkert", "name": "Sus", "login": "sus@firma.dk", "password": "sussus12", "department_id": d["id"]}
     assert client.post("/api/inhouse/portal/signup", json=body).status_code == 403
-    client.put("/api/inhouse/settings", json={"signup_code": "fabrik42"})
-    assert client.get("/api/inhouse/portal/info").json()["signup"]
+    assert client.get("/api/inhouse/portal/info").json()["signup_mode"] == "code"
     assert client.post("/api/inhouse/portal/signup", json={**body, "code": "Fabrik42"}).status_code == 201
     req = ask(client)
     token = client.get(f"/api/inhouse/requests/{req['id']}").json()["token"]
@@ -310,3 +310,77 @@ def test_print_my_file_and_fun_extras(client):
     u = client.get("/api/inhouse/usage").json()
     assert u["total"]["personal_g"] == 40 and u["codes"] == []
     assert "Julehygge" in client.get("/api/inhouse/usage.csv").text
+
+
+def test_sign_up_waits_for_the_print_room(client):
+    d = dept(client)
+    sent = []
+
+    class Mail:
+        configured = True
+
+        async def send(self, to, subject, body):
+            sent.append((to, subject, body))
+            return True
+    client.app.state.mail = Mail()
+    info = client.get("/api/inhouse/portal/info").json()
+    assert info["signup"] and info["signup_mode"] == "approve"   # new installs: anyone asks, the print room approves
+    body = {"name": "Sus Hansen", "login": "Sus@Firma.dk", "password": "sussus12", "department_id": d["id"],
+            "note": "Holdere til lageret"}
+    assert client.post("/api/inhouse/portal/signup", json={**body, "login": "sus"}).status_code == 400  # needs an e-mail
+    r = client.post("/api/inhouse/portal/signup", json=body)
+    assert r.status_code == 202 and r.json()["pending"]
+    assert "pf_request" not in r.cookies
+    again = client.post("/api/inhouse/portal/signup", json=body)
+    assert again.status_code == 409
+    # Can't log in yet, with a clear message.
+    r = client.post("/api/inhouse/portal/login", json={"login": "sus@firma.dk", "password": "sussus12"})
+    assert r.status_code == 403 and "waiting" in r.json()["detail"]
+    # The print room sees it waiting, with a count for the badge.
+    assert client.get("/api/inhouse/overview").json()["counts"]["accounts"] == 1
+    p = next(x for x in client.get("/api/inhouse/people").json() if x["login"] == "sus@firma.dk")
+    assert p["approval"] == "pending" and p["email"] == "sus@firma.dk" and p["signup_note"] == "Holdere til lageret"
+    assert client.get("/api/inhouse/departments").json()[0]["people"] == 0   # pending people don't count yet
+    r = client.post(f"/api/inhouse/people/{p['id']}/approve", json={"role": "approver"})
+    assert r.status_code == 200 and r.json()["approval"] == "approved" and r.json()["role"] == "approver"
+    assert r.json()["department_id"] == d["id"]
+    assert client.get("/api/inhouse/overview").json()["counts"]["accounts"] == 0
+    assert sent and sent[0][0] == "sus@firma.dk" and "/request" in sent[0][2]
+    me = login(client, "sus@firma.dk", "sussus12")
+    assert me["name"] == "Sus Hansen"
+
+
+def test_sign_up_rejected_and_domains(client):
+    client.put("/api/inhouse/settings", json={"signup_domains": "@firma.dk, Fabrik.com"})
+    st = client.get("/api/inhouse/settings").json()
+    assert st["signup_domains"] == "firma.dk, fabrik.com"
+    assert client.put("/api/inhouse/settings", json={"signup_domains": "not a domain"}).status_code == 400
+    # A work e-mail on an allowed domain is in at once (subdomains too).
+    r = client.post("/api/inhouse/portal/signup", json={"name": "Bo", "login": "bo@lager.firma.dk", "password": "bobobo12"})
+    assert r.status_code == 201 and r.json()["name"] == "Bo"
+    client.cookies.clear()
+    r = client.post("/api/inhouse/portal/signup", json={"name": "Ukendt", "login": "x@gmail.com", "password": "xxxxxx12"})
+    assert r.status_code == 202
+    pid = next(x["id"] for x in client.get("/api/inhouse/people").json() if x["login"] == "x@gmail.com")
+    assert client.post(f"/api/inhouse/people/{pid}/reject", json={"text": "Kun ansatte"}).json()["approval"] == "rejected"
+    r = client.post("/api/inhouse/portal/login", json={"login": "x@gmail.com", "password": "xxxxxx12"})
+    assert r.status_code == 403 and "did not approve" in r.json()["detail"]
+    assert client.post("/api/inhouse/portal/signup", json={"name": "U", "login": "x@gmail.com", "password": "xxxxxx12"}).status_code == 409
+    # Invite only: sign-up is closed.
+    client.put("/api/inhouse/settings", json={"signup": "invite"})
+    assert not client.get("/api/inhouse/portal/info").json()["signup"]
+    assert client.post("/api/inhouse/portal/signup", json={"name": "N", "login": "n@firma.dk", "password": "nnnnnn12"}).status_code == 403
+    # The code rule needs a code.
+    assert client.put("/api/inhouse/settings", json={"signup": "code"}).status_code == 400
+
+
+def test_new_account_notifies_the_print_room(client):
+    seen = []
+    notify = client.app.state.notify
+    orig = notify.notify
+    notify.notify = lambda event, title, body, pid=None: seen.append((event, title, body))
+    try:
+        client.post("/api/inhouse/portal/signup", json={"name": "Kim", "login": "kim@ude.dk", "password": "kimkim12"})
+    finally:
+        notify.notify = orig
+    assert seen and seen[0][0] == "inhouse_signup" and "Kim" in seen[0][1] and "kim@ude.dk" in seen[0][2]

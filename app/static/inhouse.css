@@ -265,3 +265,10 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .crop-box i[data-h="sw"] { left: -9px; bottom: -9px; cursor: nesw-resize; }
 .crop-box i[data-h="se"] { right: -9px; bottom: -9px; cursor: nwse-resize; }
 .crop-quick { margin-bottom: 1rem; }
+/* Accounts waiting for approval */
+.ih-count { min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 999px; background: var(--failed); color: #fff;
+  font-size: .72rem; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.ih-pending td.nowrap { white-space: nowrap; }
+.ih-pending select { max-width: 14rem; }
+.ih-note { font-size: .85rem; max-width: 26rem; margin-top: .15rem; }
+.ih-declined summary { cursor: pointer; font-weight: 600; padding-top: .8rem; padding-bottom: .8rem; }
