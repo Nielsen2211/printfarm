@@ -21,8 +21,9 @@ import {
 EVENT_LABEL.inhouse_request = [t("New request"), t("When a colleague sends a request on the request page.")];
 EVENT_LABEL.inhouse_urgent = [t("Urgent request"), t("When a request is marked urgent: a machine or line is standing still.")];
 EVENT_LABEL.inhouse_reply = [t("Answer from a colleague"), t("When someone answers a question, tries a prototype or cancels.")];
+EVENT_LABEL.inhouse_signup = [t("New account to approve"), t("When a colleague creates an account on the request page and waits for you.")];
 
-const S = { el: null, path: "", filter: "open", q: "", dept: "", hold: false, files: null, settings: null };
+const S = { el: null, path: "", filter: "open", q: "", dept: "", hold: false, files: null, settings: null, accounts: 0 };
 const TABS = [
   ["", "Requests", "inbox"],
   ["parts", "Spare parts", "box"],
@@ -73,8 +74,14 @@ function drawTabs() {
   if (!nav) return;
   const sub = S.path.split("/")[0];
   const cur = sub === "r" || sub === "new" ? "" : sub;
-  nav.innerHTML = TABS.map(([p, label, ic]) => `<button type="button" data-p="${p}" aria-pressed="${cur === p}">${icon(ic)}<span>${t(label)}</span></button>`).join("");
+  nav.innerHTML = TABS.map(([p, label, ic]) => `<button type="button" data-p="${p}" aria-pressed="${cur === p}">${icon(ic)}<span>${t(label)}</span>${
+    p === "people" && S.accounts ? `<span class="ih-count" title="${esc(t("Accounts waiting for approval"))}">${S.accounts}</span>` : ""}</button>`).join("");
   $$("button", nav).forEach((b) => b.onclick = () => { location.hash = `#/inhouse${b.dataset.p ? "/" + b.dataset.p : ""}`; });
+}
+/** Keep the tab's count of accounts waiting for approval up to date (cheap: one number). */
+async function loadAccounts() {
+  const n = await api("/api/inhouse/overview").then((o) => o.counts.accounts || 0).catch(() => S.accounts);
+  if (n !== S.accounts) { S.accounts = n; drawTabs(); }
 }
 
 async function draw(path = "", quiet = false) {
@@ -82,6 +89,7 @@ async function draw(path = "", quiet = false) {
   const el = S.el;
   if (!el) return;
   drawTabs();
+  loadAccounts();
   if (!quiet) el.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
   const [page, id] = path.split("/");
   try {
@@ -150,6 +158,8 @@ async function renderList(el) {
       ${open ? `<li>${t("Share the request page: print the poster with a QR code, or send the link.")}</li>` : `<li>${t("Add requests with <b>New request</b> when someone calls or comes by.")}</li>`}</ol>
       <div class="btn-row"><a class="btn sm primary" href="#/inhouse/people">${icon("users")}${t("Add departments")}</a>
       ${open ? `<a class="btn sm" href="#/inhouse/share">${icon("qr")}${t("Share the request page")}</a>` : ""}</div></div></div>` : ""}
+    ${c.accounts ? `<div class="alert info">${icon("users")}<div><strong>${c.accounts === 1 ? t("1 colleague waits for an account") : t("{n} colleagues wait for an account", { n: c.accounts })}</strong>
+      <span>${t("They signed up on the request page. Approve them before they can order.")}</span></div><a class="btn sm" href="#/inhouse/people">${t("Review")}</a></div>` : ""}
     ${shop.length ? `<div class="alert warn">${icon("cart")}<div><strong>${t("To buy for design requests")}</strong>
       <span>${shop.slice(0, 6).map((b) => `${esc(b.ref)} ${b.qty !== 1 ? num(b.qty) + " × " : ""}${esc(b.text)}`).join(" · ")}${shop.length > 6 ? " …" : ""}</span></div></div>` : ""}
     <div class="ih-filters">
@@ -592,12 +602,16 @@ async function partModal(p, depts) {
 const roleLabel = (r) => r === "approver" ? t("Can approve") : t("Can order");
 
 async function renderPeople(el) {
-  const [depts, people] = await Promise.all([api("/api/inhouse/departments?archived=true"), api("/api/inhouse/people")]);
+  const [depts, everyone, st] = await Promise.all([api("/api/inhouse/departments?archived=true"), api("/api/inhouse/people"), api("/api/inhouse/settings")]);
   const live = depts.filter((d) => !d.archived);
+  const people = everyone.filter((p) => p.approval === "approved");
+  const pending = everyone.filter((p) => p.approval === "pending");
+  const declined = everyone.filter((p) => p.approval === "rejected");
   const bar = (d) => d.budget_used == null ? `<span class="faint">${t("No budget")}</span>`
     : `<div class="bar ih-bar ${d.over_budget ? "over" : d.budget_used > .8 ? "warn" : ""}"><i style="width:${Math.min(100, d.budget_used * 100)}%"></i></div>
        <span class="faint">${[d.budget_g ? `${fmtG(d.month_g)} / ${fmtG(d.budget_g)}` : "", d.budget_h ? `${hours(d.month_s)} / ${num(d.budget_h)} h` : ""].filter(Boolean).join(" · ")}</span>`;
   el.innerHTML = pageHead(t("Departments & people"), t("Who may order, and which department their usage counts on.")) + `
+    ${pending.length ? pendingHtml(pending, live) : ""}
     <section class="panel"><div class="section-head ih-pad"><h2>${icon("building")} ${t("Departments")}</h2><span class="meta">${live.length}</span><span class="spacer"></span>
       <button class="btn sm primary" id="ih-adddept">${icon("plus")}${t("Add department")}</button></div>
       ${live.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Department")}</th><th>${t("Cost centre")}</th><th>${t("People")}</th><th>${t("Open")}</th><th>${t("This month")}</th><th></th></tr></thead>
@@ -613,20 +627,74 @@ async function renderPeople(el) {
           <td>${p.has_password ? (p.last_seen ? fmtDate(p.last_seen) : t("Never")) : `<span class="tag">${t("Invited")}</span>`}</td>
           <td class="r">${portalOn() ? `<button class="btn sm ghost" data-invite="${p.id}">${icon("qr")}${p.has_password ? t("New password link") : t("Invite link")}</button>` : ""}
             <button class="btn sm ghost" data-person="${p.id}">${icon("edit")}${t("Edit")}</button></td></tr>`).join("")}</tbody></table></div>`
-        : `<div class="ih-pad"><p class="muted">${t("Add colleagues one by one and send them a link, or let them sign up themselves with a code (see Request page).")}</p></div>`}
+        : `<div class="ih-pad"><p class="muted">${t("Add colleagues one by one and send them a link, or let them create an account themselves (see Request page).")}</p></div>`}
+      ${portalOn() ? `<div class="ih-pad"><p class="hint">${icon("info")} ${signupHint(st)} <a href="#/inhouse/share">${t("Change")}</a></p></div>` : ""}
       ${portalOn() ? "" : `<div class="ih-pad"><p class="hint">${icon("info")} ${t("The request page is off, so nobody can log in. People are kept for when you turn it on, and you can still pick them on requests you add.")}</p></div>`}
     </section>
+    ${declined.length ? `<details class="panel ih-declined" style="margin-top:1.2rem"><summary class="ih-pad">${t("Declined accounts")} <span class="meta">${declined.length}</span></summary>
+      <div class="table-wrap"><table><tbody>${declined.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.email || p.login)}</td>
+        <td class="faint">${p.decided_at ? fmtDate(p.decided_at) : ""}</td>
+        <td class="r"><button class="btn sm ghost" data-acc-ok="${p.id}">${icon("check")}${t("Approve after all")}</button>
+        <button class="btn sm ghost" data-acc-del="${p.id}">${icon("trash")}${t("Remove")}</button></td></tr>`).join("")}</tbody></table></div>
+      <p class="hint ih-pad">${t("Declined people can't log in or sign up again with the same e-mail. Remove them to let them try again.")}</p></details>` : ""}
     ${depts.length > live.length ? `<p class="faint" style="margin-top:1rem">${t("Archived")}: ${depts.filter((d) => d.archived).map((d) => `<button class="btn ghost sm" data-dept="${d.id}">${esc(d.name)}</button>`).join("")}</p>` : ""}`;
   $("#ih-adddept", el).onclick = () => deptModal(null);
   if ($("[data-firstdept]", el)) $("[data-firstdept]", el).onclick = () => deptModal(null);
   $$("[data-dept]", el).forEach((b) => b.onclick = () => deptModal(depts.find((d) => d.id === +b.dataset.dept)));
   $("#ih-addperson", el).onclick = () => personModal(null, live);
   $$("[data-person]", el).forEach((b) => b.onclick = () => personModal(people.find((p) => p.id === +b.dataset.person), live));
+  $$("[data-acc-ok]", el).forEach((b) => b.onclick = async () => {
+    const id = +b.dataset.accOk;
+    const row = b.closest("[data-acc]");
+    const body = row ? { department_id: +$("[data-acc-dept]", row).value || 0, role: $("[data-acc-role]", row).value } : {};
+    if (await act(() => api(`/api/inhouse/people/${id}/approve`, { method: "POST", body }), t("Approved. They can log in now."))) refresh();
+  });
+  $$("[data-acc-no]", el).forEach((b) => b.onclick = () => declineModal(everyone.find((p) => p.id === +b.dataset.accNo)));
+  $$("[data-acc-del]", el).forEach((b) => b.onclick = async () => {
+    if (await act(() => api(`/api/inhouse/people/${b.dataset.accDel}`, { method: "DELETE" }), t("Removed"))) refresh();
+  });
   $$("[data-invite]", el).forEach((b) => b.onclick = async () => {
     const p = people.find((x) => x.id === +b.dataset.invite);
     const r = await act(() => api(`/api/inhouse/people/${p.id}/invite`, { method: "POST" }));
     if (r?.invite) inviteModal(p, r.invite);
   });
+}
+
+const SIGNUP_HINT = {
+  invite: "Only people you add here can log in.",
+  approve: "Colleagues can create an account on the request page. You approve each one here.",
+  code: "Colleagues with the sign-up code can create an account on the request page.",
+};
+function signupHint(st) {
+  const doms = st.signup_mode === "approve" && st.signup_domains
+    ? " " + t("E-mails on {domains} are approved at once.", { domains: esc(st.signup_domains) }) : "";
+  return t(SIGNUP_HINT[st.signup_mode] || SIGNUP_HINT.invite) + doms;
+}
+
+function pendingHtml(pending, depts) {
+  return `<section class="panel ih-pending" style="margin-bottom:1.2rem"><div class="section-head ih-pad"><h2>${icon("users")} ${t("Waiting for approval")}</h2>
+      <span class="meta">${pending.length}</span></div>
+    <p class="muted ih-pad" style="margin-top:0">${t("These colleagues created an account on the request page. They can't log in until you approve them.")}</p>
+    <div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th>${t("E-mail")}</th><th>${t("Department")}</th><th>${t("Role")}</th><th>${t("Signed up")}</th><th></th></tr></thead>
+    <tbody>${pending.map((p) => `<tr data-acc="${p.id}"><td><strong>${esc(p.name)}</strong>${p.signup_note ? `<div class="faint ih-note">“${esc(p.signup_note)}”</div>` : ""}</td>
+      <td>${esc(p.email || p.login)}</td>
+      <td><select data-acc-dept aria-label="${esc(t("Department"))}">${deptOptions(depts, p.department_id)}</select></td>
+      <td><select data-acc-role aria-label="${esc(t("Role"))}"><option value="requester">${t("Can order")}</option><option value="approver">${t("Can order and approve for the department")}</option></select></td>
+      <td class="faint">${fmtDate(p.created_at)}</td>
+      <td class="r nowrap"><button class="btn sm success" data-acc-ok="${p.id}">${icon("check")}${t("Approve")}</button>
+        <button class="btn sm ghost" data-acc-no="${p.id}">${icon("x")}${t("Decline")}</button></td></tr>`).join("")}</tbody></table></div></section>`;
+}
+
+function declineModal(p) {
+  const box = openModal(`<h2>${t("Decline {name}?", { name: esc(p.name) })}</h2>
+    <p class="muted">${t("They can't log in. If PrintFarm can send e-mail, they get a short message.")}</p>
+    <form class="form" id="ih-dec">${field("dec-why", t("Reason") + optional(), `<textarea id="dec-why" rows="3" maxlength="1000" placeholder="${esc(t("E.g. Only for employees at the factory."))}"></textarea>`)}
+      <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn danger" type="submit">${t("Decline")}</button></div></form>`);
+  $("[data-x]", box).onclick = closeModal;
+  $("#ih-dec", box).onsubmit = async (e) => {
+    e.preventDefault();
+    if (await act(() => api(`/api/inhouse/people/${p.id}/reject`, { method: "POST", body: { text: $("#dec-why", box).value.trim() } }), t("Declined"))) { closeModal(); refresh(); }
+  };
 }
 
 function deptModal(d) {
@@ -661,6 +729,7 @@ function personModal(p, depts) {
     <form class="form" id="ih-pe">
       <div class="two">${field("pe-name", t("Name"), `<input id="pe-name" maxlength="80" required value="${esc(p?.name || "")}">`)}
         ${field("pe-login", t("Login"), `<input id="pe-login" maxlength="80" required value="${esc(p?.login || "")}" placeholder="${esc(t("E-mail or initials"))}" autocapitalize="off">`)}</div>
+      ${field("pe-email", t("E-mail") + optional(), `<input id="pe-email" type="email" maxlength="120" value="${esc(p?.email || "")}" placeholder="ole@firma.dk" autocapitalize="off">`, t("Only needed when the login isn't an e-mail."))}
       <div class="two">${field("pe-dept", t("Department"), `<select id="pe-dept">${deptOptions(depts, p?.department_id ?? null)}</select>`)}
         ${field("pe-role", t("Role"), `<select id="pe-role"><option value="requester">${t("Can order")}</option>
           <option value="approver" ${p?.role === "approver" ? "selected" : ""}>${t("Can order and approve for the department")}</option></select>`)}</div>
@@ -678,7 +747,7 @@ function personModal(p, depts) {
   $("#ih-pe", box).onsubmit = async (e) => {
     e.preventDefault();
     const v = (id) => $(`#${id}`, box)?.value.trim() || "";
-    const body = { name: v("pe-name"), login: v("pe-login"), department_id: +v("pe-dept") || null, role: v("pe-role"),
+    const body = { name: v("pe-name"), login: v("pe-login"), email: v("pe-email"), department_id: +v("pe-dept") || null, role: v("pe-role"),
       password: $("#pe-pw", box).value, active: p ? $("#pe-active", box).checked : true };
     const r = await act(() => api(p ? `/api/inhouse/people/${p.id}` : "/api/inhouse/people", { method: p ? "PUT" : "POST", body }), t("Saved"));
     if (!r) return;
@@ -857,12 +926,22 @@ async function renderShare(el) {
         ${field("ih-max", t("Most pieces without approval"), `<input id="ih-max" type="number" min="0" max="10000" value="${st.auto_max_qty}">`, t("Larger orders of a spare part wait for approval."))}
         <p class="hint">${t("Design requests always go through you.")}</p></section>
     </div>
+    <section class="card pad-lg form" style="margin-top:1.2rem" id="ih-signup"><h2>${icon("users")} ${t("Who can get an account")}</h2>
+      <div class="choices ih-choices3">${[
+        ["approve", "Anyone asks, you approve", "Colleagues create an account themselves. You get a message and approve or decline it."],
+        ["code", "Anyone with the code", "Colleagues with the sign-up code get in at once. Put it on the poster or the intranet."],
+        ["invite", "Only people you add", "No sign-up. You add colleagues under Departments & people and send them a link."],
+      ].map(([k, a, b]) => `<button type="button" class="choice" data-su="${k}" aria-pressed="${st.signup_mode === k}"><span class="check">${icon("check")}</span><strong>${t(a)}</strong><p>${t(b)}</p></button>`).join("")}</div>
+      ${st.signup_mode === "approve" ? field("ih-doms", t("Approve these work e-mails at once") + optional(), `<input id="ih-doms" maxlength="300" value="${esc(st.signup_domains)}" placeholder="firma.dk" autocapitalize="off" autocomplete="off">`,
+        t("E-mail domains, separated by commas. Everyone else waits for you.")) : ""}
+      ${st.signup_mode === "code" ? field("ih-code", t("Sign-up code"), `<input id="ih-code" maxlength="60" value="${esc(st.signup_code)}" autocomplete="off">`, t("At least 4 characters.")) : ""}
+    </section>
     <section class="card pad-lg" style="margin-top:1.2rem"><h2>${icon("sparkles")} ${t("How it looks")}</h2>
       <p class="muted" style="margin:.3rem 0 1rem">${t("Your logo, name and colour on the request page. The preview shows what colleagues see on their phone.")}</p>
       <div id="ih-brand"></div></section>` : ""}
     <section class="card pad-lg form" style="margin-top:1.2rem"><h2>${icon("settings")} ${t("Settings")}</h2>
       ${on ? `<div class="two">${field("ih-pickup", t("Where are finished parts picked up?"), `<input id="ih-pickup" maxlength="200" value="${esc(st.pickup)}" placeholder="${esc(t("E.g. the shelf by the print room door"))}">`, t("Shown when a part is ready."))}
-        ${field("ih-code", t("Sign-up code") + optional(), `<input id="ih-code" maxlength="60" value="${esc(st.signup_code)}" placeholder="${esc(t("Empty = invite only"))}" autocomplete="off">`, t("With a code, colleagues can make their own account on the request page. Put the code on the poster or the intranet."))}</div>` : ""}
+        <div></div></div>` : ""}
       <div class="two">${field("ih-xlabel", t("Name of the non-work category"), `<input id="ih-xlabel" maxlength="40" value="${esc(st.personal_label)}" placeholder="${esc(t("Non-production"))}">`, t("For things that aren't for work, like Christmas decorations. Low priority, counted apart from work."))}
         <div class="field"><label>${esc(extrasLabel(st))}</label>
           <label class="ih-inline"><input type="checkbox" id="ih-xon" ${st.personal_allowed ? "checked" : ""}> ${t("Colleagues may ask for it")}</label>
@@ -892,7 +971,17 @@ async function renderShare(el) {
   $$("[data-ap]", el).forEach((b) => b.onclick = async () => { $$("[data-ap]", el).forEach((x) => x.setAttribute("aria-pressed", x === b)); await save({ approval: b.dataset.ap }); });
   $("#ih-max", el).onchange = (e) => save({ auto_max_qty: +e.target.value || 0 });
   $("#ih-pickup", el).onchange = (e) => save({ pickup: e.target.value.trim() });
-  $("#ih-code", el).onchange = (e) => save({ signup_code: e.target.value.trim() });
+  $$("[data-su]", el).forEach((b) => b.onclick = async () => {
+    const mode = b.dataset.su;
+    let body = { signup: mode };
+    if (mode === "code" && !st.signup_code) {
+      // The code rule needs a code: suggest one they can change.
+      body = { ...body, signup_code: Math.random().toString(36).slice(2, 8) };
+    }
+    if (await save(body)) renderShare(el);
+  });
+  if ($("#ih-doms", el)) $("#ih-doms", el).onchange = async (e) => { const r = await save({ signup_domains: e.target.value }); if (r) e.target.value = r.signup_domains; };
+  if ($("#ih-code", el)) $("#ih-code", el).onchange = (e) => save({ signup_code: e.target.value.trim() });
   $("#ih-next", el).onchange = (e) => save({ next_number: +e.target.value || 1 });
   $("#ih-askcc", el).onchange = (e) => save({ ask_cost_code: e.target.checked });
   $("#ih-notif", el).onchange = (e) => save({ notify_requesters: e.target.checked });
@@ -924,7 +1013,8 @@ async function renderPrint(main, kind, id) {
       <div class="ih-poster-qr">${qrSvg(url, { label: t("QR code") })}</div>
       <div class="ih-poster-url">${esc(url)}</div>
       <ol class="ih-poster-steps"><li><b>${t("Scan")}</b>${t("with your phone camera")}</li><li><b>${t("Describe")}</b>${t("what you need, add a photo")}</li><li><b>${t("Pick up")}</b>${esc(st.pickup || t("when you get the message"))}</li></ol>
-      ${st.signup_code ? `<div class="ih-poster-code">${t("First time? Sign up with the code")} <b>${esc(st.signup_code)}</b></div>` : ""}
+      ${st.signup_mode === "code" && st.signup_code ? `<div class="ih-poster-code">${t("First time? Sign up with the code")} <b>${esc(st.signup_code)}</b></div>`
+        : st.signup_mode === "approve" ? `<div class="ih-poster-code">${t("First time? Create an account on the page.")}</div>` : ""}
       <p class="ih-poster-design">${t("Got a problem but no part? Send a design request, and we'll come and have a look.")}</p></div>`;
     page = "@page { size: A4; margin: 12mm; }";
   }
@@ -950,11 +1040,13 @@ registerDashboardSection({
       ovCache = ov;
       const wait = list.filter((r) => ["new", "approved", "printed"].includes(r.status));
       const ready = list.filter((r) => r.status === "ready");
-      if (!wait.length && !ready.length) { el.innerHTML = ""; return; }
+      const accounts = ov.counts.accounts || 0;
+      if (!wait.length && !ready.length && !accounts) { el.innerHTML = ""; return; }
       const MAX = 4;
       el.innerHTML = `<div class="section-head"><h2>${icon("inbox")} ${t("Requests")}</h2><span class="meta">${wait.length}</span><span class="spacer"></span>
         <a class="btn sm ghost" href="#/inhouse">${t("Open requests")}${icon("chevron")}</a></div>
-        <div class="panel todo">${wait.slice(0, MAX).map((r) => `<div class="todo-item st-${r.priority === "urgent" ? "failed" : STATUS[r.status][0]}"><span class="ti">${icon(r.kind === "design" ? "ruler" : "inbox")}</span>
+        <div class="panel todo">${accounts ? `<div class="todo-item st-paused"><span class="ti">${icon("users")}</span><div class="txt"><strong>${accounts === 1 ? t("1 colleague waits for an account") : t("{n} colleagues wait for an account", { n: accounts })}</strong>
+          <span>${t("They signed up on the request page.")}</span></div><a class="btn sm" href="#/inhouse/people">${t("Review")}</a></div>` : ""}${wait.slice(0, MAX).map((r) => `<div class="todo-item st-${r.priority === "urgent" ? "failed" : STATUS[r.status][0]}"><span class="ti">${icon(r.kind === "design" ? "ruler" : "inbox")}</span>
           <div class="txt"><strong>${esc(r.ref)} ${esc(r.title)}${r.priority === "urgent" ? ` · ${t("Urgent")}` : ""}</strong><span>${esc([r.requester, r.department, t(STATUS[r.status][1])].filter(Boolean).join(" · "))}</span></div>
           ${r.status === "new" && r.file && r.kind !== "design" ? `<button class="btn sm success" data-ok="${r.id}">${icon("check")}${t("Approve")}</button>`
             : r.status === "printed" ? `<a class="btn sm success" href="#/inhouse/r/${r.id}">${icon("check")}${t("Check")}</a>` : `<a class="btn sm" href="#/inhouse/r/${r.id}">${t("Open")}</a>`}</div>`).join("")}

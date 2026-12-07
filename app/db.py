@@ -578,6 +578,13 @@ MIGRATIONS: list[str] = [
         person_id INTEGER PRIMARY KEY REFERENCES inhouse_people(id) ON DELETE CASCADE,
         mail_off INTEGER NOT NULL DEFAULT 0
     );
+    """,    # 13: colleagues sign up on the request page themselves; the print room approves the account
+    """
+    ALTER TABLE inhouse_people ADD COLUMN email TEXT NOT NULL DEFAULT '';
+    ALTER TABLE inhouse_people ADD COLUMN approval TEXT NOT NULL DEFAULT 'approved';  -- pending | approved | rejected
+    ALTER TABLE inhouse_people ADD COLUMN signup_note TEXT NOT NULL DEFAULT '';       -- what they wrote when signing up
+    ALTER TABLE inhouse_people ADD COLUMN decided_at REAL;
+    CREATE INDEX IF NOT EXISTS inhouse_people_approval ON inhouse_people(approval);
     """,
 ]
 

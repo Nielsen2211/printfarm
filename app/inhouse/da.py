@@ -106,4 +106,30 @@ add_translations("da", {
     "Pick a colour like #1f6feb": "Vælg en farve som #1f6feb",
     "The logo is too big. Use a picture under 3 MB.": "Logoet er for stort. Brug et billede under 3 MB.",
     "Use a PNG or JPG picture for the logo.": "Brug et PNG- eller JPG-billede til logoet.",
+    # Sign-up and account approval
+    "Unknown sign-up rule": "Ukendt regel for tilmelding",
+    "{domain} is not an e-mail domain. Write it like firma.dk": "{domain} er ikke et e-maildomæne. Skriv det som firma.dk",
+    "Choose a sign-up code first": "Vælg først en tilmeldingskode",
+    "Write an e-mail address like ole@firma.dk": "Skriv en e-mailadresse som ole@firma.dk",
+    "You can't sign up here. Ask the print room for a link.": "Du kan ikke oprette dig her. Bed printrummet om et link.",
+    "Write your work e-mail, like ole@firma.dk": "Skriv din arbejdsmail, fx ole@firma.dk",
+    "This e-mail is already waiting for the print room to approve it.": "Denne e-mail venter allerede på, at printrummet godkender den.",
+    "The print room did not approve an account for this e-mail. Ask them if you think it's a mistake.":
+        "Printrummet har ikke godkendt en konto til denne e-mail. Spørg dem, hvis du mener, det er en fejl.",
+    "There is already an account with this e-mail. Log in, or ask the print room for a new password link.":
+        "Der er allerede en konto med denne e-mail. Log ind, eller bed printrummet om et nyt link til adgangskode.",
+    "Many accounts are waiting for approval right now. Try again later.": "Mange konti venter på godkendelse lige nu. Prøv igen senere.",
+    "Your account is waiting for the print room to approve it. Try again later.":
+        "Din konto venter på, at printrummet godkender den. Prøv igen senere.",
+    "The print room did not approve your account. Ask them if you think it's a mistake.":
+        "Printrummet har ikke godkendt din konto. Spørg dem, hvis du mener, det er en fejl.",
+    "Your account is ready": "Din konto er klar",
+    "Hi {name},\n\nThe print room approved your account. You can now log in and order 3D printed parts with {login}.":
+        "Hej {name},\n\nPrintrummet har godkendt din konto. Du kan nu logge ind og bestille 3D-printede dele med {login}.",
+    "About your account on the request page": "Om din konto på bestillingssiden",
+    "Hi {name},\n\nThe print room did not approve your account.": "Hej {name},\n\nPrintrummet har ikke godkendt din konto.",
+    "Ask the print room if you think it's a mistake.": "Spørg printrummet, hvis du mener, det er en fejl.",
+    "{name} ({who}) wants to order on the request page. Approve or decline under Requests → Departments & people.":
+        "{name} ({who}) vil gerne bestille på bestillingssiden. Godkend eller afvis under Bestillinger → Afdelinger og personer.",
+    "New account to approve: {name}": "Ny konto til godkendelse: {name}",
 })

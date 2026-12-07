@@ -56,6 +56,8 @@ class SettingsIn(BaseModel):
     auto_max_qty: int | None = Field(None, ge=0, le=10000)
     pickup: str | None = Field(None, max_length=200)
     signup_code: str | None = Field(None, max_length=60)
+    signup: str | None = None
+    signup_domains: str | None = Field(None, max_length=300)
     notify_requesters: bool | None = None
     ask_cost_code: bool | None = None
     auto_release: bool | None = None
@@ -80,6 +82,7 @@ class DepartmentIn(BaseModel):
 class PersonIn(BaseModel):
     name: str = Field(max_length=80)
     login: str = Field(max_length=80)
+    email: str | None = Field(None, max_length=120)
     department_id: int | None = None
     role: str = "requester"
     active: bool = True
@@ -177,11 +180,21 @@ class InviteIn(BaseModel):
 
 
 class SignupIn(BaseModel):
-    code: str = Field(max_length=60)
+    code: str = Field("", max_length=60)
     name: str = Field(max_length=80)
-    login: str = Field(max_length=80)
+    login: str = Field(max_length=80)                  # their work e-mail
     password: str = Field(max_length=200)
     department_id: int | None = None
+    note: str = Field("", max_length=500)              # "what do you need it for?" (shown to the print room)
+
+
+class ApprovePersonIn(BaseModel):
+    department_id: int | None = None                   # 0 = no department; None = keep what they chose
+    role: str | None = None
+
+
+class RejectPersonIn(BaseModel):
+    text: str = Field("", max_length=1000)
 
 
 class MeIn(BaseModel):
@@ -241,6 +254,8 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
                               render=svc.render_notification("inhouse_urgent"))
         notify.register_event("inhouse_reply", urgent=False, default=True, tags=["speech_balloon"],
                               render=svc.render_notification("inhouse_reply"))
+        notify.register_event("inhouse_signup", urgent=False, default=True, tags=["bust_in_silhouette"],
+                              render=svc.render_signup)
 
     r = APIRouter(prefix="/api/inhouse")
     room = lambda: "Print room"  # noqa: E731 - who did it; the browser translates it
@@ -312,13 +327,24 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     @r.post("/people", status_code=201)
     @_errors
     def add_person(body: PersonIn):
-        return svc.add_person(body.name, body.login, body.department_id, body.role, body.password)
+        return svc.add_person(body.name, body.login, body.department_id, body.role, body.password, email=body.email or "")
 
     @r.put("/people/{pid}")
     @_errors
     def update_person(pid: int, body: PersonIn):
         return svc.update_person(pid, body.name, body.login, body.department_id, body.role, body.active,
-                                 body.ntfy_topic, body.password)
+                                 body.ntfy_topic, body.password, body.email)
+
+    # async: so the "your account is ready" e-mail can be sent on the running loop
+    @r.post("/people/{pid}/approve")
+    @_errors
+    async def approve_person(pid: int, body: ApprovePersonIn, request: Request):
+        return svc.approve_person(pid, body.department_id, body.role, str(request.base_url))
+
+    @r.post("/people/{pid}/reject")
+    @_errors
+    async def reject_person(pid: int, body: RejectPersonIn):
+        return svc.reject_person(pid, body.text)
 
     @r.post("/people/{pid}/invite")
     @_errors
@@ -537,7 +563,8 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
         if auth and auth.enabled and auth.session(request.cookies.get(OWNER_COOKIE)):
             owner = True
         st = svc.settings()
-        return {"enabled": True, "name": b["name"], "brand": b, "signup": bool(st["signup_code"]),
+        mode = svc.signup_mode()
+        return {"enabled": True, "name": b["name"], "brand": b, "signup": mode != "invite", "signup_mode": mode,
                 "pickup": st["pickup"], "ask_cost_code": st["ask_cost_code"],
                 "departments": [{"id": d["id"], "name": d["name"]} for d in svc.departments()],
                 "me": me_view(person) if person else None, "print_room": owner,
@@ -591,13 +618,16 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
         if wait:
             raise HTTPException(429, tr("Too many wrong tries. Try again in {s} seconds.", s=wait))
         try:
-            token = svc.signup(body.code, body.name, body.login, body.password, body.department_id)
+            out = svc.signup(body.code, body.name, body.login, body.password, body.department_id, body.note)
         except InhouseError as e:
             if e.code == 403:
                 svc.limiter.failed(key)
             raise
-        start(request, response, token)
-        return me_view(svc.session_person(token))
+        if out.get("pending"):
+            response.status_code = 202   # made, but the print room approves it before they can log in
+            return out
+        start(request, response, out["token"])
+        return me_view(svc.session_person(out["token"]))
 
     @p.put("/me")
     @_errors
