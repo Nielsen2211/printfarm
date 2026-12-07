@@ -258,8 +258,8 @@ def test_matcher(client):
 # ---- notifications -------------------------------------------------------
 def test_notification_channels(client):
     info = client.get("/api/notify/info").json()
-    assert "ntfy" in info["kinds"] and any(e["key"] == "print_done" for e in info["events"])
-    assert client.post("/api/notify/channels", json={"kind": "ntfy", "config": {}}).status_code == 400
+    assert "push" in info["kinds"] and "ntfy" not in info["kinds"] and any(e["key"] == "print_done" for e in info["events"])
+    assert client.post("/api/notify/channels", json={"kind": "push", "config": {}}).status_code == 400
     r = client.post("/api/notify/channels", json={"kind": "telegram", "name": "Min telefon",
                                                   "config": {"bot_token": "123:abc", "chat_id": "42"}})
     ch = r.json()
@@ -286,7 +286,7 @@ def test_notification_on_print_done_and_quiet(client):
         sent.append(msg)
     client.app.state.notify.sender = fake
     client.put("/api/notify/settings", json={"app_url": "http://farm.local:8000"})
-    client.post("/api/notify/channels", json={"kind": "ntfy", "config": {"topic": "min-farm"}})
+    client.post("/api/notify/channels", json={"kind": "discord", "config": {"webhook_url": "https://discord.test/hook"}})
     pid = add_sim(client)
     run_print(client, pid)
     end = time.time() + 2
@@ -323,14 +323,12 @@ def test_senders_build_requests():
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
             msg = {"title": "R1: færdig ✓", "body": "Krog er færdigt.", "priority": "high", "url": "http://x/"}
-            await channels.send("ntfy", {"topic": "t", "server": "ntfy.example.org"}, msg, c)
             await channels.send("telegram", {"bot_token": "B", "chat_id": "1"}, msg, c)
             await channels.send("pushover", {"app_token": "a", "user_key": "u"}, msg, c)
             await channels.send("discord", {"webhook_url": "https://discord.test/hook"}, msg, c)
     asyncio.run(go())
-    assert str(seen[0].url) == "https://ntfy.example.org" and b'"priority":5' in seen[0].content.replace(b" ", b"")
-    assert "botB/sendMessage" in str(seen[1].url)
-    assert seen[2].url.host == "api.pushover.net" and seen[3].url.host == "discord.test"
+    assert "botB/sendMessage" in str(seen[0].url)
+    assert seen[1].url.host == "api.pushover.net" and seen[2].url.host == "discord.test"
 
 
 def test_filament_module_off_stops_tracking(client):

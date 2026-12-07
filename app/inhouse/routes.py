@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from ..auth.routes import _headers, client_ip, is_secure
 from ..auth.service import COOKIE as OWNER_COOKIE
 from ..i18n import tr
+from ..notify import webpush
 from ..settings import Module, register_module
 from .service import (COOKIE, FILE_EXT, IMAGE_EXT, LOGO_MAX, MAX_FILES, SESSION_DAYS, InhouseError, InhouseService,
                       safe_name)
@@ -85,7 +86,7 @@ class PersonIn(BaseModel):
     department_id: int | None = None
     role: str = "requester"
     active: bool = True
-    ntfy_topic: str = Field("", max_length=200)
+    ntfy_topic: str | None = Field(None, max_length=200)  # old; phones are set up by the colleague (MeIn.push)
     password: str = Field("", max_length=200)
 
 
@@ -197,7 +198,8 @@ class RejectPersonIn(BaseModel):
 
 
 class MeIn(BaseModel):
-    ntfy_topic: str | None = Field(None, max_length=200)
+    push: dict | None = None  # PushSubscription.toJSON() of the colleague's phone
+    push_off: bool = False
     department_id: int | None = None
     current: str = Field("", max_length=200)
     new: str = Field("", max_length=200)
@@ -325,8 +327,7 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     @r.post("/people", status_code=201)
     @_errors
     def add_person(body: PersonIn):
-        return svc.add_person(body.name, body.login, body.department_id, body.role, body.password, body.ntfy_topic,
-                              email=body.email or "")
+        return svc.add_person(body.name, body.login, body.department_id, body.role, body.password, email=body.email or "")
 
     @r.put("/people/{pid}")
     @_errors
@@ -547,7 +548,7 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
                 "department_id": person["department_id"], "department": (dept or {}).get("name", ""),
                 "department_usage": {k: dept[k] for k in ("budget_g", "budget_h", "month_g", "month_s", "budget_used", "over_budget")}
                 if dept and person["role"] == "approver" else None,
-                "ntfy_topic": person["ntfy_topic"]}
+                "push_key": webpush.public_key(db), "push_endpoint": (svc.push_of(person) or {}).get("endpoint")}
 
     @p.get("/info")
     def info(request: Request):
@@ -634,7 +635,9 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
         person = me(request)
         if body.new:
             svc.set_own_password(person, body.current, body.new)
-        svc.set_own_settings(person, body.ntfy_topic, body.department_id)
+        if body.push or body.push_off:
+            svc.set_own_push(person, None if body.push_off else body.push)
+        svc.set_own_settings(person, None, body.department_id)
         return me_view(svc.session_person(request.cookies.get(COOKIE)))
 
     def visible(person: dict, rid: int) -> dict:

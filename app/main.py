@@ -135,6 +135,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         await manager.start()
+        app.state.notify.loop = asyncio.get_running_loop()  # so thread-pool API handlers can send messages too
         mdns = asyncio.create_task(app.state.localname.start())  # printfarm.local; in the background, never blocks
         bg = None
         if not os.environ.get("PRINTFARM_NO_DISCOVERY"):

@@ -6,11 +6,11 @@ Approved requests go to the print queue tagged ``inhouse:<id>``; the queue's eve
 """
 from __future__ import annotations
 
-import asyncio
 import calendar
 import csv
 import hashlib
 import io
+import asyncio
 import json
 import logging
 import re
@@ -28,6 +28,7 @@ from ..prefs import Prefs
 from . import da  # noqa: F401  (Danish texts)
 
 log = logging.getLogger(__name__)
+PUSH_PREFIX = "push:"  # a colleague's phone (Web Push), stored in inhouse_people.ntfy_topic; see set_own_push
 
 STATUSES = ("new", "question", "visit", "designing", "prototype", "approved", "queued", "printing", "printed", "ready",
             "collected", "rejected", "cancelled")
@@ -60,7 +61,7 @@ DEFAULTS = {
     "signup": "",
     "signup_domains": "",       # with "approve": work e-mails on these domains are approved at once, e.g. "firma.dk"
     "next_number": 1,
-    "notify_requesters": True,  # send a phone message to colleagues who added an ntfy topic
+    "notify_requesters": True,  # send a phone message to colleagues who turned messages on (request page → Me)
     "ask_cost_code": True,      # show the cost centre / project fields on the request form
     "auto_release": False,      # printed -> ready for pickup by itself (off: the print room checks and releases it)
     "personal_allowed": True,   # "Non-production": colleagues may ask for something just for fun (Christmas decorations ...)
@@ -347,7 +348,7 @@ class InhouseService:
         return {"id": r["id"], "name": r["name"], "login": r["login"], "email": r["email"], "department_id": r["department_id"],
                 "approval": r["approval"], "signup_note": r["signup_note"], "decided_at": r["decided_at"],
                 "department": r.get("department") or "", "role": r["role"], "active": bool(r["active"]),
-                "has_password": bool(r["password_hash"]), "ntfy_topic": r["ntfy_topic"],
+                "has_password": bool(r["password_hash"]), "phone_messages": (r["ntfy_topic"] or "").startswith(PUSH_PREFIX),
                 "invite_open": bool(r["invite_hash"]) and (r["invite_expires"] or 0) > time.time(),
                 "created_at": r["created_at"], "last_seen": r["last_seen"],
                 "requests": r.get("requests", 0)}
@@ -402,15 +403,16 @@ class InhouseService:
         return out
 
     def update_person(self, pid: int, name: str, login: str, department_id: int | None, role: str,
-                      active: bool = True, ntfy_topic: str = "", password: str = "", email: str | None = None) -> dict:
+                      active: bool = True, ntfy_topic: str | None = None, password: str = "", email: str | None = None) -> dict:
         old = self.person(pid)
         if not old:
             raise InhouseError(tr("Person not found"), 404)
         name, login = self._check_person(name, login, department_id, role, pid)
         email = old["email"] if email is None else self._check_email(email)
-        self.db.execute("UPDATE inhouse_people SET name=?, login=?, email=?, department_id=?, role=?, active=?, ntfy_topic=?"
-                        " WHERE id=?", (name, login, email, department_id or None, role, int(active),
-                                        (ntfy_topic or "").strip(), pid))
+        self.db.execute("UPDATE inhouse_people SET name=?, login=?, email=?, department_id=?, role=?, active=?,"
+                        " ntfy_topic=COALESCE(?, ntfy_topic) WHERE id=?",
+                        (name, login, email, department_id or None, role, int(active),
+                         None if ntfy_topic is None else ntfy_topic.strip(), pid))
         if password:
             self.db.execute("UPDATE inhouse_people SET password_hash = ? WHERE id = ?", (self._password_hash(password), pid))
         if not active or password:
@@ -579,6 +581,23 @@ class InhouseService:
         if not check_password(current or "", person["password_hash"]):
             raise InhouseError(tr("The current password is wrong."), 403)
         self.db.execute("UPDATE inhouse_people SET password_hash = ? WHERE id = ?", (self._password_hash(new), person["id"]))
+
+    def set_own_push(self, person: dict, sub: dict | None) -> None:
+        """Messages on the colleague's own phone (Web Push), or None to stop them. Kept in the old ntfy_topic
+        column as "push:" + JSON, so no migration is needed; an old ntfy topic there is simply never used."""
+        value = ""
+        if sub:
+            from ..notify import webpush
+            try:
+                value = PUSH_PREFIX + json.dumps(webpush.clean_subscription(sub))
+            except ValueError as e:
+                raise InhouseError(tr("This browser can't receive messages from PrintFarm.")) from e
+        self.db.execute("UPDATE inhouse_people SET ntfy_topic = ? WHERE id = ?", (value, person["id"]))
+
+    @staticmethod
+    def push_of(person: dict) -> dict | None:
+        v = (person or {}).get("ntfy_topic") or ""
+        return json.loads(v[len(PUSH_PREFIX):]) if v.startswith(PUSH_PREFIX) else None
 
     def set_own_settings(self, person: dict, ntfy_topic: str | None = None, department_id: int | None = None) -> None:
         if ntfy_topic is not None:
@@ -1600,7 +1619,9 @@ class InhouseService:
             return
         r = self.db.one("SELECT r.*, p.ntfy_topic FROM inhouse_requests r LEFT JOIN inhouse_people p ON p.id = r.person_id"
                         " WHERE r.id = ?", (rid,))
-        if not r or not r["ntfy_topic"]:
+        sub = self.push_of(r)
+        notify = getattr(self.state, "notify", None)
+        if not sub or not notify:
             return
         what = {
             "queued": tr("is approved and in the print queue"),
@@ -1619,25 +1640,16 @@ class InhouseService:
         title = tr("{ref} {title} {what}", ref=f"#{r['number']}", title=r["title"], what=what)
         body = text or (self.prefs.get("pickup") if status == "ready" else "") or tr("Open the request page to see more.")
         base = (self.db.one("SELECT value FROM settings WHERE key = 'notify.app_url'") or {}).get("value")
-        url = json.loads(base).rstrip("/") + f"/request#/r/{rid}" if base else None
+        url = (json.loads(base).rstrip("/") if base else "") + f"/request#/r/{rid}"
         msg = {"title": title, "body": body, "priority": "high" if status in ("ready", "question", "prototype", "visit") else "default",
                "url": url, "tags": ["package"] if status == "ready" else []}
-        topic = r["ntfy_topic"]
-        cfg = {"topic": topic}
-        if topic.startswith("http"):
-            server, _, top = topic.rstrip("/").rpartition("/")
-            cfg = {"server": server, "topic": top}
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        task = loop.create_task(self._send(cfg, msg))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        notify.spawn(self._send(notify, r["person_id"], sub, msg))
 
-    async def _send(self, cfg: dict, msg: dict):
-        from ..notify import channels
+    async def _send(self, notify, person_id: int, sub: dict, msg: dict):
+        from ..notify import webpush
         try:
-            await channels.send("ntfy", cfg, msg)
+            await notify.push(sub, msg)
+        except webpush.Gone:  # they turned messages off on the phone: stop trying
+            self.db.execute("UPDATE inhouse_people SET ntfy_topic = '' WHERE id = ?", (person_id,))
         except Exception as e:  # noqa: BLE001 - a missed phone message must never break a request
             log.info("could not notify a requester: %s", e)
