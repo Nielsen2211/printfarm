@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import channels
+from . import channels, webpush
 from .service import EVENTS, NotifyService
 
 
@@ -40,7 +40,12 @@ def create_router(app, db, manager) -> APIRouter:
     @r.get("/info")
     def info():
         return {"kinds": channels.KINDS, "events": [{"key": k, "urgent": u, "default": d} for k, (u, d) in EVENTS.items()],
-                "settings": svc.prefs.all()}
+                "settings": svc.prefs.all(), "push_key": webpush.public_key(db)}
+
+    @r.get("/push/key")
+    def push_key():
+        """The public key a browser needs to subscribe to messages from this PrintFarm (Web Push)."""
+        return {"key": webpush.public_key(db)}
 
     @r.get("/channels")
     def list_channels():

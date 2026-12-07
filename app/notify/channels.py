@@ -1,7 +1,8 @@
 """Where notifications go. Each sender posts one message to a phone-notification service.
 
-ntfy (free app, can be self-hosted), Telegram, Pushover, Discord and a generic webhook
-(for Home Assistant, Node-RED ...). All plain HTTPS POSTs with httpx.
+Telegram, Pushover, Discord and a generic webhook (for Home Assistant, Node-RED ...), all plain HTTPS POSTs
+with httpx. "push" (the PrintFarm app itself, Web Push) is sent by NotifyService with app/notify/webpush.py,
+and "email" by app/mailer.
 """
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ TIMEOUT = 10.0
 
 # kind -> config keys; secret keys are masked in API responses
 KINDS: dict[str, dict] = {
-    "ntfy": {"required": ["topic"], "optional": ["server", "token"], "secret": ["token"]},
+    # Web Push to the PrintFarm app on a phone or computer (sent by NotifyService, see webpush.py)
+    "push": {"required": ["endpoint", "p256dh", "auth"], "optional": ["device"], "secret": ["auth"]},
     "telegram": {"required": ["bot_token", "chat_id"], "optional": [], "secret": ["bot_token"]},
     "pushover": {"required": ["app_token", "user_key"], "optional": [], "secret": ["app_token", "user_key"]},
     "discord": {"required": ["webhook_url"], "optional": [], "secret": ["webhook_url"]},
@@ -39,19 +41,7 @@ async def send(kind: str, config: dict, msg: dict, client: httpx.AsyncClient | N
     try:
         title, body, url = msg["title"], msg["body"], msg.get("url")
         high = msg.get("priority") == "high"
-        if kind == "ntfy":
-            server = (config.get("server") or "https://ntfy.sh").rstrip("/")
-            if not server.startswith("http"):
-                server = "https://" + server
-            # JSON publishing keeps Danish letters intact in the title (headers are latin-1 only)
-            payload = {"topic": config["topic"], "title": title, "message": body,
-                       "priority": 5 if high else (2 if msg.get("priority") == "low" else 3),
-                       "tags": msg.get("tags") or []}
-            if url:
-                payload["click"] = url
-            headers = {"Authorization": f"Bearer {config['token']}"} if config.get("token") else {}
-            _check(await client.post(server, json=payload, headers=headers))
-        elif kind == "telegram":
+        if kind == "telegram":
             text = f"*{_tg_escape(title)}*\n{_tg_escape(body)}"
             if url:
                 text += f"\n{_tg_escape(url)}"

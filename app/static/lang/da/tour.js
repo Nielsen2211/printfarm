@@ -33,7 +33,7 @@ addTranslations("da", {
   "History and statistics": "Historik og statistik",
   "Every print is saved. Statistics show your success rate, print hours, what failed and why, and what each print costs.": "Alle print bliver gemt. Statistikken viser, hvor mange der lykkes, printtimer, hvad der fejlede og hvorfor, og hvad hvert print koster.",
   "Every print is saved, so you can see what went well and what failed.": "Alle print bliver gemt, så du kan se, hvad der gik godt, og hvad der fejlede.",
-  "Get a message on your phone when a print is done or fails, with quiet hours at night. Works with ntfy, Telegram, Discord and more.": "Få en besked på mobilen, når et print er færdigt eller fejler, med ro om natten. Virker med ntfy, Telegram, Discord og flere.",
+  "Get a message on your phone when a print is done or fails, with quiet hours at night. Straight in the PrintFarm app, or by e-mail, Telegram, Discord and more.": "Få en besked på mobilen, når et print er færdigt eller fejler, med ro om natten. Direkte i PrintFarm-appen, eller via e-mail, Telegram, Discord og flere.",
   "Switch features on or off, change between hobby and business, add a password and use PrintFarm away from home. Backups and updates are here too.": "Slå funktioner til og fra, skift mellem hobby og forretning, sæt en adgangskode på og brug PrintFarm hjemmefra. Backup og opdateringer finder du her.",
   "Need help later?": "Brug for hjælp senere?",
   "Press <b>?</b> to take this tour again whenever you like.": "Tryk på <b>?</b> for at tage rundvisningen igen, når du vil.",

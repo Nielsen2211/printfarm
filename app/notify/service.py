@@ -8,11 +8,13 @@ import logging
 import time
 from datetime import datetime, timedelta
 
+import httpx
+
 from ..db import Database
 from ..prefs import Prefs
 from ..vault import is_encrypted
 from ..i18n import current_language, tr
-from . import channels
+from . import channels, webpush
 
 log = logging.getLogger(__name__)
 
@@ -83,9 +85,13 @@ class NotifyService:
         self.prefs = Prefs(db, "notify", DEFAULTS)
         self._recent: dict[tuple, float] = {}
         self._tasks: set[asyncio.Task] = set()
+        self.loop: asyncio.AbstractEventLoop | None = None  # set at start-up (main.lifespan)
         self.sender = channels.send  # replaced in tests
+        self.push_post = webpush.send  # replaced in tests
         self._renderers: dict = {}
         self.handlers: dict = {}  # kind -> object with validate(cfg), enqueue(ch, msg, quiet_until), send_now(cfg, msg)
+        # ntfy is no longer offered (2026-12): old ntfy recipients are switched off so nothing is sent there
+        self.db.execute("UPDATE notify_channels SET enabled = 0 WHERE kind = 'ntfy' AND enabled = 1")
         for r in self.db.query("SELECT id, kind, config FROM notify_channels"):  # encrypt tokens stored in plain text
             stored = json.loads(r["config"])
             if any(v and not is_encrypted(v) for k, v in stored.items() if k in channels.KINDS.get(r["kind"], {}).get("secret", [])):
@@ -160,6 +166,11 @@ class NotifyService:
                 v = old.get(k, "")
             if v:
                 cfg[k] = v
+        if kind == "push":
+            try:
+                cfg.update(webpush.clean_subscription(cfg))
+            except ValueError as e:
+                raise ValueError(tr("This browser can't receive messages from PrintFarm.")) from e
         missing = [k for k in spec["required"] if not cfg.get(k)]
         if missing:
             raise ValueError(tr("Fill in all fields"))
@@ -170,6 +181,11 @@ class NotifyService:
 
     def add_channel(self, kind: str, name: str, config: dict, events: list[str] | None = None, enabled: bool = True) -> int:
         cfg, evs = self._clean(kind, config, events)
+        if kind == "push":  # the same phone pressing "Turn on" again updates its recipient instead of adding one more
+            for r in self.db.query("SELECT * FROM notify_channels WHERE kind = 'push'"):
+                if json.loads(r["config"]).get("endpoint") == cfg["endpoint"]:
+                    self.db.execute("UPDATE notify_channels SET config = ?, enabled = 1 WHERE id = ?", (self._sealed(kind, cfg), r["id"]))
+                    return r["id"]
         return self.db.execute(
             "INSERT INTO notify_channels (kind, name, config, events, enabled, created_at) VALUES (?,?,?,?,?,?)",
             (kind, name.strip() or kind, self._sealed(kind, cfg), json.dumps(evs), int(enabled), time.time()))
@@ -193,12 +209,17 @@ class NotifyService:
     async def deliver(self, ch: dict, msg: dict) -> tuple[bool, str | None]:
         err = None
         try:
-            if ch["kind"] in self.handlers:
+            if ch["kind"] == "push":
+                await self.push(ch["config"], msg)
+            elif ch["kind"] in self.handlers:
                 await self.handlers[ch["kind"]].send_now(ch["config"], msg)
             else:
                 await self.sender(ch["kind"], ch["config"], msg)
         except channels.SendError as e:
             err = str(e)
+        except webpush.Gone:
+            err = tr("Messages were turned off on this device. Turn them on again under Notifications on the device.")
+            self.db.execute("UPDATE notify_channels SET enabled = 0 WHERE id = ?", (ch["id"],))
         except Exception as e:  # noqa: BLE001
             log.exception("notification failed")
             err = tr("Unexpected error: {error}", error=e.__class__.__name__)
@@ -206,6 +227,30 @@ class NotifyService:
                         (time.time(), ch["id"], msg["event"], msg["title"], msg["body"], int(err is None), err))
         self.db.execute("DELETE FROM notify_log WHERE id <= (SELECT MAX(id) - 500 FROM notify_log)")
         return err is None, err
+
+    def spawn(self, coro) -> None:
+        """Run a send in the background, also when called from a plain (thread-pool) API handler."""
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        except RuntimeError:
+            if self.loop and self.loop.is_running():
+                asyncio.run_coroutine_threadsafe(coro, self.loop)
+            else:
+                coro.close()
+
+    async def push(self, sub: dict, msg: dict):
+        """Web Push to one browser. Raises webpush.Gone when the subscription is dead, SendError on other failures."""
+        try:
+            async with httpx.AsyncClient(timeout=channels.TIMEOUT) as client:
+                r = await self.push_post(self.db, sub, msg, client)
+        except httpx.HTTPError as e:
+            raise channels.SendError(tr("Couldn't reach the service: {error}", error=e.__class__.__name__)) from e
+        except ValueError as e:
+            raise channels.SendError(tr("This browser can't receive messages from PrintFarm.")) from e
+        if r.status_code >= 400:
+            raise channels.SendError(tr("The service answered {code}: {text}", code=r.status_code, text=r.text[:200]))
 
     async def test(self, cid: int) -> tuple[bool, str | None]:
         ch = self.get_channel(cid, raw=True)

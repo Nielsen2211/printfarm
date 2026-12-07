@@ -5,6 +5,7 @@ import { registerSetupStep } from "../setup.js";
 import { t, LOCALE } from "../i18n.js";
 import { $, esc, api, act, confirmModal, icon, pageHead } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
+import { pushState, pushHelp, subscribePush, deviceName, currentEndpoint } from "../push.js";
 import { mailState, loadMail, mountMailCard, openMailServer, emailExtra, bindEmailExtra, readEmailExtra, PROBLEM_EVENTS } from "../mail.js";
 
 export const EVENT_LABEL = {
@@ -20,18 +21,9 @@ export const EVENT_LABEL = {
 };
 
 const SERVICES = {
-  ntfy: {
-    name: "ntfy", badge: t("Recommended"), blurb: t("Free app for iPhone and Android. No account, ready in 1 minute."),
-    fields: [
-      { key: "topic", label: t("Topic (your secret channel name)"), hint: t("Anyone who knows the name can read the messages, so use a hard one. We made one for you.") },
-      { key: "server", label: t("Server"), optional: true, placeholder: "https://ntfy.sh", hint: t("Leave empty for the free ntfy.sh. If you have your own ntfy server, type its address here.") },
-      { key: "token", label: t("Access token"), optional: true, secret: true, hint: t("Only if your ntfy server requires login.") },
-    ],
-    steps: (c) => [
-      t("Get the <b>ntfy</b> app from the App Store or Google Play."),
-      t("Tap + in the app and subscribe to the topic <code class=\"copy\">{topic}</code>", { topic: esc(c.topic || "") }),
-      t("Press <b>Save and send test</b> below. A message should arrive on your phone right away."),
-    ],
+  push: {
+    name: t("PrintFarm app"), badge: t("Recommended"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
+    fields: [],
   },
   telegram: {
     name: "Telegram", blurb: t("Get the messages in a Telegram chat. Needs a small bot that you make in 2 minutes."),
@@ -62,13 +54,14 @@ const SERVICES = {
   },
 };
 
-let info = null, chans = [], log = [];
+let info = null, chans = [], log = [], here = null;
 
-const SERVICE_ICON = { ntfy: "bell", telegram: "upload", pushover: "alert", discord: "hand", email: "mail", webhook: "settings" };
+const SERVICE_ICON = { push: "bell", telegram: "upload", pushover: "alert", discord: "hand", email: "mail", webhook: "settings" };
 
 // E-mail needs the sending address set up first.
 function newChannel(kind) {
-  if (kind === "email" && !mailState?.configured) openMailServer(() => { load(); channelForm("email"); });
+  if (kind === "push") turnOnHere();
+  else if (kind === "email" && !mailState?.configured) openMailServer(() => { load(); channelForm("email"); });
   else channelForm(kind);
 }
 
@@ -83,9 +76,10 @@ registerPage({
 });
 
 async function load() {
-  const [i, c, l] = await Promise.all([act(() => api("/api/notify/info")), act(() => api("/api/notify/channels")), act(() => api("/api/notify/log?limit=20")), loadMail()]);
+  const [i, c, l, ep] = await Promise.all([act(() => api("/api/notify/info")), act(() => api("/api/notify/channels")), act(() => api("/api/notify/log?limit=20")),
+    currentEndpoint().catch(() => null), loadMail()]);
   if (!i || !c) return;
-  info = i; chans = c; log = l || [];
+  info = i; chans = c; log = l || []; here = ep;
   if ($("#nbody")) draw();
 }
 
@@ -99,12 +93,17 @@ function draw() {
   body.innerHTML = `
     ${chans.length ? `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Your recipients")}</h2><span class="spacer"></span>
       <button class="btn sm" id="add">${icon("plus")}${t("Add")}</button></div>
-      ${chans.map((c) => `<div class="frow"><div class="main"><div class="title">${esc(c.name)} <span class="badge">${esc(SERVICES[c.kind]?.name || c.kind)}</span>
+      ${chans.map((c) => !SERVICES[c.kind] ? `<div class="frow"><div class="main"><div class="title">${esc(c.name)} <span class="badge">${esc(c.kind)}</span>
+        <span class="badge st-paused">${t("turned off")}</span></div><div class="meta">${t("{kind} is no longer used. Delete it and choose another way above.", { kind: esc(c.kind) })}</div></div>
+        <button class="btn sm danger-ghost" data-drop="${c.id}">${t("Delete")}</button></div>`
+      : `<div class="frow"><div class="main"><div class="title">${esc(c.name)} <span class="badge">${esc(SERVICES[c.kind].name)}</span>
+        ${c.kind === "push" && here && c.config.endpoint === here ? `<span class="badge st-success">${t("this device")}</span>` : ""}
         ${c.enabled ? "" : `<span class="badge st-paused">${t("turned off")}</span>`}</div>
         <div class="meta">${c.kind === "email" ? `${esc(c.config.to)} · ${deliveryLabel(c.config)} · ` : ""}${eventsLabel(c)}</div></div>
-        <button class="btn sm" data-test="${c.id}">${t("Send test")}</button><button class="btn sm" data-edit="${c.id}">${t("Edit")}</button></div>`).join("")}</section>`
+        <button class="btn sm" data-test="${c.id}">${t("Send test")}</button><button class="btn sm" data-edit="${c.id}">${t("Edit")}</button></div>`).join("")}
+      ${pushHere()}</section>`
     : `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Where do you want the messages?")}</h2></div>
-      <p class="hint" style="margin-top:0">${t("Choose a service. If in doubt, take ntfy: it's free and needs no account.")}</p>${serviceCards()}</section>`}
+      <p class="hint" style="margin-top:0">${t("If in doubt, take the PrintFarm app: open this page on your phone and turn messages on. No extra app and no account.")}</p>${serviceCards()}</section>`}
     <div id="mailcard"></div>
     <div class="cols">
       <form class="card form" id="ns"><div class="card-head"><h2>${t("Quiet hours")}</h2></div>
@@ -129,6 +128,11 @@ function draw() {
     const m = openModal(`<h2>${t("Add recipient")}</h2>${serviceCards()}<div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("Cancel")}</button></div>`, { wide: true });
     m.querySelector("[data-close]").onclick = closeModal;
     m.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => newChannel(b.dataset.new));
+  });
+  body.querySelector("#push-here")?.addEventListener("click", turnOnHere);
+  body.querySelectorAll("[data-drop]").forEach((b) => b.onclick = async () => {
+    await act(() => api(`/api/notify/channels/${b.dataset.drop}`, { method: "DELETE" }), t("Deleted"));
+    load();
   });
   body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const c = chans.find((x) => x.id === +b.dataset.edit); channelForm(c.kind, c); });
   body.querySelectorAll("[data-test]").forEach((b) => b.onclick = async () => {
@@ -159,15 +163,9 @@ function deliveryLabel(cfg) {
   return t("right away");
 }
 
-function randomTopic() {
-  const a = "abcdefghijkmnpqrstuvwxyz23456789";
-  return "printfarm-" + Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => a[x % a.length]).join("");
-}
-
 function channelForm(kind, ch = null) {
   const s = SERVICES[kind];
   const cfg = { ...(ch?.config || {}) };
-  if (kind === "ntfy" && !cfg.topic) cfg.topic = randomTopic();
   const events = new Set(ch ? ch.events : info.events.filter((e) => e.default).map((e) => e.key));
   const m = openModal(`<h2>${ch ? t("Edit {name}", { name: ch.name }) : esc(s.name)}</h2>
     ${s.steps ? `<ol class="steps" id="steps">${s.steps(cfg).map((x) => `<li>${x}</li>`).join("")}</ol>` : `<p class="hint">${s.blurb}</p>`}
@@ -176,12 +174,10 @@ function channelForm(kind, ch = null) {
         const body = `<div class="field"><label for="f-${f.key}">${f.label}${f.optional ? ` <span class="hint">(${t("optional")})</span>` : ""}</label>
           <input id="f-${f.key}" data-key="${f.key}" ${f.optional ? "" : "required"} autocomplete="off" type="${f.secret ? "password" : "text"}" value="${esc(cfg[f.key] || "")}" placeholder="${esc(f.placeholder || "")}">
           ${f.hint ? `<span class="hint">${f.hint}</span>` : ""}</div>`;
-        return f.optional && kind === "ntfy" ? "" : body;
+        return body;
       }).join("")}
       ${kind === "email" ? emailExtra(cfg) : ""}
-      ${kind === "ntfy" ? `<details class="more"><summary>${t("Own ntfy server")}</summary><div class="form" style="margin-top:.5rem">${s.fields.filter((f) => f.optional).map((f) => `<div class="field"><label for="f-${f.key}">${f.label}</label>
-        <input id="f-${f.key}" data-key="${f.key}" autocomplete="off" type="${f.secret ? "password" : "text"}" value="${esc(cfg[f.key] || "")}" placeholder="${esc(f.placeholder || "")}"><span class="hint">${f.hint}</span></div>`).join("")}</div></details>` : ""}
-      <div class="field"><label for="cname">${t("Name")}</label><input id="cname" maxlength="60" value="${esc(ch?.name || (kind === "ntfy" ? t("My phone") : s.name))}"></div>
+      <div class="field"><label for="cname">${t("Name")}</label><input id="cname" maxlength="60" value="${esc(ch?.name || s.name)}"></div>
       <div class="field"><label>${t("Send a message when…")}${kind === "email" ? ` <span class="hint"><a href="javascript:void 0" data-pick="all">${t("Everything")}</a> · <a href="javascript:void 0" data-pick="problems">${t("Only problems")}</a></span>` : ""}</label>
         <div class="panel toggle-list">${info.events.map((e) => `<label class="toggle-row"><div><strong>${EVENT_LABEL[e.key]?.[0] || e.key}</strong><p>${EVENT_LABEL[e.key]?.[1] || ""}</p></div>
           <span class="switch"><input type="checkbox" data-ev="${e.key}" ${events.has(e.key) ? "checked" : ""}><span></span></span></label>`).join("")}</div></div>
@@ -196,8 +192,6 @@ function channelForm(kind, ch = null) {
       i.checked = a.dataset.pick === "all" || PROBLEM_EVENTS.includes(i.dataset.ev);
     }));
   }
-  const topic = m.querySelector("#f-topic");
-  if (topic) topic.oninput = () => { m.querySelector("#steps").innerHTML = s.steps({ topic: topic.value }).map((x) => `<li>${x}</li>`).join(""); };
   if (ch) m.querySelector("#del").onclick = async () => {
     closeModal();
     if (await confirmModal(t("Delete {name}?", { name: ch.name }), t("You won't get more messages here."), t("Delete"), true)) {
@@ -208,6 +202,7 @@ function channelForm(kind, ch = null) {
   m.querySelector("#cf").onsubmit = async (e) => {
     e.preventDefault();
     const config = {};
+    if (kind === "push") Object.assign(config, ch.config);  // the phone's own address, sent back unchanged (secret part masked)
     m.querySelectorAll("[data-key]").forEach((i) => { if (i.value.trim()) config[i.dataset.key] = i.value.trim(); });
     if (kind === "email") Object.assign(config, readEmailExtra(m));
     const body = { kind, name: m.querySelector("#cname").value.trim(), config,
@@ -222,40 +217,64 @@ function channelForm(kind, ch = null) {
   };
 }
 
+// ---------------------------------------------------------------- the PrintFarm app on this device (Web Push)
+// A line under the recipients: turn messages on for the device you are looking at, or what to do first.
+function pushHere() {
+  if (here && chans.some((c) => c.kind === "push" && c.config.endpoint === here)) return "";
+  const st = pushState();
+  return `<div class="frow"><div class="main"><div class="title">${t("Messages on this device")}</div>
+    <div class="meta">${st === "ok" ? t("Get the messages here in the PrintFarm app, also when the page is closed.") : pushHelp(st)}</div></div>
+    ${st === "ok" ? `<button class="btn sm primary" id="push-here">${icon("bell")}${t("Turn on")}</button>` : ""}</div>`;
+}
+
+// Subscribe this browser, save it as a recipient and send a test. Runs from a tap (the browser asks for permission).
+async function turnOnHere() {
+  const st = pushState();
+  if (st !== "ok") {
+    const m = openModal(`<h2>${esc(SERVICES.push.name)}</h2><p>${pushHelp(st)}</p>
+      <p class="hint">${t("Tip: in the app, the menu has Notifications. Turn messages on there, on the phone itself.")}</p>
+      <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("OK")}</button></div>`);
+    m.querySelector("[data-close]").onclick = closeModal;
+    return;
+  }
+  closeModal();
+  const id = await enablePush(deviceName());
+  if (!id) return;
+  await act(() => api(`/api/notify/channels/${id}/test`, { method: "POST" }), t("Messages are on. A test message is on its way."));
+  load();
+}
+
+async function enablePush(name, key = info?.push_key) {
+  return act(async () => {
+    key = key || (await api("/api/notify/push/key")).key;
+    const sub = await subscribePush(key);
+    const ch = await api("/api/notify/channels", { method: "POST", body: { kind: "push", name, config: { ...sub, device: name } } });
+    if (!(await api("/api/notify/settings")).app_url) await api("/api/notify/settings", { method: "PUT", body: { app_url: location.origin } }).catch(() => {});
+    return ch.id;
+  });
+}
+
 // ---------------------------------------------------------------- setup wizard step
 registerSetupStep({
   id: "notify", order: 60,
   title: "Do you want messages on your phone?",
-  lead: "When a print is done or fails, you get a message. It takes a minute with the free ntfy app.",
+  lead: "When a print is done or fails, you get a message from PrintFarm. No extra app and no account.",
   render(el, d) {
-    d.ntfyTopic = d.ntfyTopic || randomTopic();
-    const steps = SERVICES.ntfy.steps({ topic: d.ntfyTopic });
-    el.innerHTML = `<div class="choices" style="margin-bottom:1.2rem">
-        <button class="choice" data-n="1" aria-pressed="${d.ntfy === true}"><span class="check">${icon("check")}</span><span class="choice-icon">${icon("bell")}</span>
-          <strong>${t("Yes, send messages to my phone")}</strong><p>${t("Free, no account.")}</p></button>
-        <button class="choice" data-n="0" aria-pressed="${d.ntfy === false}"><span class="check">${icon("check")}</span><span class="choice-icon">${icon("x")}</span>
-          <strong>${t("Not now")}</strong><p>${t("You can turn it on under Notifications.")}</p></button></div>
-      <div class="card pad-lg" id="wz-ntfy" ${d.ntfy ? "" : "hidden"}><ol class="steps">${steps.slice(0, 2).map((x) => `<li>${x}</li>`).join("")}
-        <li>${t("Press the button here. A message should arrive right away.")}</li></ol>
-        <button class="btn primary" id="wz-test">${icon("bell")}${t("Send test message")}</button> <span class="hint" id="wz-res"></span></div>`;
-    el.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => {
-      d.ntfy = b.dataset.n === "1";
-      el.querySelectorAll("[data-n]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      el.querySelector("#wz-ntfy").hidden = !d.ntfy;
-    });
-    const ensure = async () => {
-      if (d.ntfyChannel) return d.ntfyChannel;
-      const ch = await api("/api/notify/channels", { method: "POST", body: { kind: "ntfy", name: t("My phone"), config: { topic: d.ntfyTopic } } });
-      d.ntfyChannel = ch.id;
-      await api("/api/notify/settings", { method: "PUT", body: { app_url: location.origin } }).catch(() => {});
-      return ch.id;
-    };
-    el.querySelector("#wz-test").onclick = async () => {
-      const id = await act(ensure);
+    const st = pushState();
+    const phone = /iPhone|Android/.test(navigator.userAgent);
+    el.innerHTML = `<div class="card pad-lg">
+      ${st === "ok" ? `<p style="margin-top:0">${phone ? t("Press the button and allow messages. A test message arrives right away.")
+          : t("Press the button to get the messages on this computer. For your phone: open PrintFarm on the phone later and turn messages on under Notifications.")}</p>
+        <button class="btn primary" id="wz-push">${icon("bell")}${phone ? t("Turn on messages on this phone") : t("Turn on messages here")}</button> <span class="hint" id="wz-res"></span>`
+      : `<p style="margin-top:0">${pushHelp(st)}</p><p class="hint">${t("You can do it any time under Notifications, on the phone itself.")}</p>`}
+      </div>`;
+    el.querySelector("#wz-push")?.addEventListener("click", async () => {
+      const id = d.pushChannel || await enablePush(deviceName());
       if (!id) return;
+      d.pushChannel = id;
       const ok = await act(() => api(`/api/notify/channels/${id}/test`, { method: "POST" }), t("Test message sent"));
-      el.querySelector("#wz-res").textContent = ok ? t("Sent. Did it arrive on your phone?") : "";
-    };
-    return { canSkip: true, save: async () => { if (d.ntfy) await ensure(); } };
+      el.querySelector("#wz-res").textContent = ok ? t("Sent. Did it arrive?") : "";
+    });
+    return { canSkip: true, save: async () => {} };
   },
 });
