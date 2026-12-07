@@ -34,14 +34,14 @@ const KINDS = {
 
 const STEPS = {
   microsoft365: () => [
-    t("Open <b>entra.microsoft.com</b> → App registrations → <b>New registration</b>. Name it PrintFarm and press Register."),
+    t("Open <b>entra.microsoft.com</b> → App registrations → <b>New registration</b>. Name it Spoolmill and press Register."),
     t("API permissions → Add a permission → Microsoft Graph → <b>Application permissions</b> → <b>Mail.Send</b>. Then press <b>Grant admin consent</b>."),
     t("Certificates & secrets → <b>New client secret</b>. Copy the <b>Value</b> (it is only shown once)."),
     t("From the Overview page, copy the <b>Application (client) ID</b> and <b>Directory (tenant) ID</b> into the fields below."),
   ],
   gmail: () => [
     t("Turn on 2-step verification on the Google account that should send the mails."),
-    t("Open <b>myaccount.google.com/apppasswords</b>, make an app password called PrintFarm and copy the 16 letters."),
+    t("Open <b>myaccount.google.com/apppasswords</b>, make an app password called Spoolmill and copy the 16 letters."),
   ],
 };
 
@@ -60,7 +60,7 @@ const FIELDS = {
     { key: "host", label: () => t("Server"), placeholder: "smtp.company.com" },
     { key: "port", label: () => t("Port"), type: "number", short: true },
     { key: "security", label: () => t("Security"), select: [["starttls", "STARTTLS"], ["ssl", "SSL/TLS"], ["none", () => t("None (only inside your network)")]], short: true },
-    { key: "username", label: () => t("Login"), optional: true, hint: () => t("Leave empty if the server lets PrintFarm send without login.") },
+    { key: "username", label: () => t("Login"), optional: true, hint: () => t("Leave empty if the server lets Spoolmill send without login.") },
     { key: "password", label: () => t("Password"), secret: true, optional: true },
     { key: "from_addr", label: () => t("Send from"), placeholder: "print@company.com" },
   ],
@@ -87,7 +87,7 @@ export async function openMailServer(onDone) {
   const draft = { ...st };
   const draw = () => {
     const m = openModal(`<h2>${t("Send e-mail")}</h2>
-      ${preset ? "" : `<p class="hint" style="margin-top:0">${t("Which mail do you use? PrintFarm sends from one address, e.g. print@company.com.")}</p>`}
+      ${preset ? "" : `<p class="hint" style="margin-top:0">${t("Which mail do you use? Spoolmill sends from one address, e.g. print@company.com.")}</p>`}
       ${preset ? `<form class="form" id="ms-form"></form>` : `<div class="choices" id="ms-kinds">${Object.entries(KINDS).map(([k, s]) => `<button class="choice" data-p="${k}">
         <span class="choice-icon">${icon(s.icon)}</span><strong>${s.name()} ${s.badge ? `<span class="badge">${s.badge()}</span>` : ""}</strong><p>${s.blurb()}</p></button>`).join("")}</div>
         <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button></div>`}`, { wide: true });
@@ -214,7 +214,7 @@ export function emailExtra(cfg) {
       <div><strong>${l()}</strong><p>${h()}</p></div><input type="radio" name="em-del" value="${k}" ${k === d ? "checked" : ""}></label>`).join("")}</div></div>
     <div class="two"><div class="field" id="em-at-f" ${d === "instant" ? "hidden" : ""}><label for="em-at">${t("Summary at")}</label><input id="em-at" type="time" value="${esc(cfg.digest_at || "16:00")}"></div>
       <div class="field"><label for="em-lang">${t("Language of the mails")}</label><select id="em-lang">
-        <option value="" ${!cfg.lang ? "selected" : ""}>${t("Same as PrintFarm")}</option><option value="en" ${cfg.lang === "en" ? "selected" : ""}>English</option>
+        <option value="" ${!cfg.lang ? "selected" : ""}>${t("Same as Spoolmill")}</option><option value="en" ${cfg.lang === "en" ? "selected" : ""}>English</option>
         <option value="da" ${cfg.lang === "da" ? "selected" : ""}>Dansk</option></select></div></div>`;
 }
 

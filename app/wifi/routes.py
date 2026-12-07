@@ -2,8 +2,8 @@
 
 Everything that changes the machine runs in the root helper packaging/setup/printfarm-wifi (installed by install.sh
 as /usr/local/sbin/printfarm-wifi with a sudoers rule, like the printer network helper). Joining a network runs in
-the background: the browser often reaches PrintFarm over the very Wi-Fi that changes, so it asks again afterwards.
-Tests point PRINTFARM_WIFI_HELPER at a fake program.
+the background: the browser often reaches Spoolmill over the very Wi-Fi that changes, so it asks again afterwards.
+Tests point SPOOLMILL_WIFI_HELPER at a fake program.
 """
 from __future__ import annotations
 
@@ -28,12 +28,12 @@ INSTALLED = Path("/usr/local/sbin/printfarm-wifi")
 PACKAGED = Path("/usr/lib/printfarm/printfarm-wifi")
 
 TEXTS = {
-    "no_helper": "Wi-Fi settings need a small helper that is installed with PrintFarm on Linux. Run this once on the computer: {cmd}",
+    "no_helper": "Wi-Fi settings need a small helper that is installed with Spoolmill on Linux. Run this once on the computer: {cmd}",
     "no_sudo": "The Wi-Fi helper is not allowed to run. Run this once on the computer: {cmd}",
     "no_networkmanager": "This computer does not use NetworkManager, which the Wi-Fi settings need (Raspberry Pi OS Bookworm or newer has it).",
     "no_wifi": "This computer has no Wi-Fi.",
     "unsupported_os": "Wi-Fi settings work on a Raspberry Pi or a Linux computer with Wi-Fi.",
-    "docker": "Wi-Fi settings are not available when PrintFarm runs in Docker.",
+    "docker": "Wi-Fi settings are not available when Spoolmill runs in Docker.",
     "bad_ssid": "Type the network name (up to 32 characters).",
     "bad_password": "The Wi-Fi password has 8 to 63 characters.",
     "bad_country": "Pick the country you are in.",
@@ -72,7 +72,7 @@ class AutoIn(BaseModel):
 
 
 def command() -> list[str] | None:
-    fake = os.environ.get("PRINTFARM_WIFI_HELPER")
+    fake = os.environ.get("SPOOLMILL_WIFI_HELPER")
     if fake:
         return [sys.executable, fake] if fake.endswith(".py") else [fake]
     path = next((p for p in (INSTALLED, PACKAGED) if p.exists()), None)
@@ -85,14 +85,14 @@ def command() -> list[str] | None:
 
 def create_router(app) -> APIRouter:
     r = APIRouter(prefix="/api/wifi")
-    install_kind = os.environ.get("PRINTFARM_INSTALL", "")
+    install_kind = os.environ.get("SPOOLMILL_INSTALL", "")
     job: dict = {}          # the network being joined right now: {"ssid", "started"}
     tasks: set = set()
 
     def reason() -> str:
         if install_kind == "docker":
             return "docker"
-        if platform.system() != "Linux" and not os.environ.get("PRINTFARM_WIFI_HELPER"):
+        if platform.system() != "Linux" and not os.environ.get("SPOOLMILL_WIFI_HELPER"):
             return "unsupported_os"
         return "" if command() else "no_helper"
 

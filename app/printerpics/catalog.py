@@ -7,7 +7,7 @@ Pure data + matching, no network. Each model lists *sources* tried in order by `
 - ``("search", base, query)``: a Shopify store's ``/search/suggest.json`` (handles change, searches keep working).
 - ``("page", url)``: any web page; its ``og:image`` / ``twitter:image`` is used.
 
-The photos are never shipped with PrintFarm: each install downloads them from the maker for its own printers.
+The photos are never shipped with Spoolmill: each install downloads them from the maker for its own printers.
 """
 from __future__ import annotations
 

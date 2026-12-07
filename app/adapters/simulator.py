@@ -118,7 +118,7 @@ class SimulatorAdapter(PrinterAdapter):
             raise AdapterError(tr("The printer is busy"))
         self.gcode_sent.append(script)
 
-    # ---- firmware: a pretend printer PrintFarm can update (config firmware_version / firmware_latest)
+    # ---- firmware: a pretend printer Spoolmill can update (config firmware_version / firmware_latest)
     firmware_method = "printfarm"
     firmware_checks_online = True
 

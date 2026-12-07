@@ -15,13 +15,13 @@ export const EVENT_LABEL = {
   filament_low: [t("Filament almost empty"), t("A spool in a printer has less than your limit left.")],
   drying_done: [t("Drying done"), t("A spool is done in the dryer.")],
   print_stopped: [t("Print stopped"), t("When a print is stopped without failing.")],
-  printer_offline: [t("Printer offline"), t("When PrintFarm loses the connection to a printer.")],
+  printer_offline: [t("Printer offline"), t("When Spoolmill loses the connection to a printer.")],
   filament_reorder: [t("Time to order filament"), t("When you have fewer spare spools of a filament than you wanted (Filament → stock).")],
 };
 
 const SERVICES = {
   push: {
-    name: t("PrintFarm app"), badge: t("Recommended"), tag: t("No extra app"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
+    name: t("Spoolmill app"), badge: t("Recommended"), tag: t("No extra app"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
     fields: [],
   },
   telegram: {
@@ -49,7 +49,7 @@ const SERVICES = {
   },
   webhook: {
     name: t("Webhook"), tag: t("Home Assistant and more"), blurb: t("For Home Assistant, Node-RED and the like. We send JSON with title, text and event."),
-    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/printfarm" }],
+    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/spoolmill" }],
   },
 };
 
@@ -110,7 +110,7 @@ function draw() {
         <div class="two" id="q-times" ${st.quiet_enabled ? "" : "hidden"}><div class="field"><label for="qs">${t("From")}</label><input id="qs" type="time" value="${esc(st.quiet_start)}"></div>
           <div class="field"><label for="qend">${t("To")}</label><input id="qend" type="time" value="${esc(st.quiet_end)}"></div></div>
         <details class="more" ${st.app_url ? "open" : ""}><summary>${t("Open the printer from a message")}</summary>
-          <div class="field"><label for="url">${t("PrintFarm's address")}</label>
+          <div class="field"><label for="url">${t("Spoolmill's address")}</label>
           <div class="row"><input id="url" value="${esc(st.app_url)}" placeholder="${esc(location.origin)}"><button type="button" class="btn sm" id="use-here">${t("Use this address")}</button></div></div></details>
         <div class="btn-row"><span class="spacer"></span><button class="btn primary">${t("Save")}</button></div></form>
       ${log.length ? `<section class="card"><div class="card-head"><h2>${t("Recent messages")}</h2></div>
@@ -215,13 +215,13 @@ function channelForm(kind, ch = null) {
   };
 }
 
-// ---------------------------------------------------------------- the PrintFarm app on this device (Web Push)
+// ---------------------------------------------------------------- the Spoolmill app on this device (Web Push)
 // A line under the recipients: turn messages on for the device you are looking at, or what to do first.
 function pushHere() {
   if (here && chans.some((c) => c.kind === "push" && c.config.endpoint === here)) return "";
   const st = pushState();
   return `<div class="frow"><div class="main"><div class="title">${t("Messages on this device")}</div>
-    <div class="meta">${st === "ok" ? t("Get the messages here in the PrintFarm app, also when the page is closed.") : pushHelp(st)}</div></div>
+    <div class="meta">${st === "ok" ? t("Get the messages here in the Spoolmill app, also when the page is closed.") : pushHelp(st)}</div></div>
     ${st === "ok" ? `<button class="btn sm primary" id="push-here">${icon("bell")}${t("Turn on")}</button>` : ""}</div>`;
 }
 

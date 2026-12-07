@@ -4,8 +4,8 @@ Supported, per printer:
 
 * **Swap code in the print file** (``method = "in_file"``): SwapMod, Chitu PlateCycler, 3D-Printomat, AutoFarm3D and
   push-off end G-code. The changer's G-code is in the slicer's end G-code, so when the printer reports "finished"
-  the old plate is already out and a fresh one is on. PrintFarm marks the plate as cleared after ``wait_s``.
-* **PrintFarm sends a command** (``method = "command"``): a Klipper macro (e.g. ``SWAP_PLATE``) or G-code that runs
+  the old plate is already out and a fresh one is on. Spoolmill marks the plate as cleared after ``wait_s``.
+* **Spoolmill sends a command** (``method = "command"``): a Klipper macro (e.g. ``SWAP_PLATE``) or G-code that runs
   the changer, sent after a successful print. Moonraker answers when the macro is done; then we wait ``wait_s``.
 
 Safety rules:
@@ -82,7 +82,7 @@ class PlateSwapService:
                 log.exception("plate swap recovery failed")
 
     async def recover(self) -> list[int]:
-        """Pick up swaps that were missed, e.g. PrintFarm restarted during the night. Only for changers whose swap
+        """Pick up swaps that were missed, e.g. Spoolmill restarted during the night. Only for changers whose swap
         code is in the print file: there the swap already happened, we only have to free the printer."""
         if not self.on:
             return []
@@ -145,7 +145,7 @@ class PlateSwapService:
             rt = self.manager.printers.get(pid)
             caps = rt.adapter.capabilities if rt else set()
             if rt and "gcode" not in caps:
-                raise ValueError(tr("This printer can not receive G-code from PrintFarm. Put the swap code in the slicer's end G-code instead."))
+                raise ValueError(tr("This printer can not receive G-code from Spoolmill. Put the swap code in the slicer's end G-code instead."))
         capacity = dev["capacity"] if capacity is None else max(0, min(int(capacity), 500))
         wait_s = dev["wait_s"] if wait_s is None else max(0, min(int(wait_s), 3600))
         old = self.get(pid)

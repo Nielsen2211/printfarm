@@ -24,7 +24,7 @@ async function boot() {
   S.me = S.info.me;
   if (!S.info.enabled) return fatal(t("Requests are switched off. Ask the print room to turn them on."));
   S.brand = S.info.brand || { name: S.info.name };
-  document.title = `${t("Requests")} · ${S.brand.name || "PrintFarm"}`;
+  document.title = `${t("Requests")} · ${S.brand.name || "Spoolmill"}`;
   applyBrand(S.brand);
   window.addEventListener("hashchange", route);
   window.addEventListener("pf:login-required", () => { S.me = null; route(); });
@@ -155,10 +155,10 @@ function waiting(r) {
 
 // ---------------------------------------------------------------- home: start a request + my requests
 const KINDS = [
-  ["part", "box", "Order a spare part", "Parts the print room has made before. Quickest."],
-  ["print", "printer", "Print something new", "Describe it, add a photo or a drawing."],
-  ["file", "upload", "Print my file or link", "Your own 3D file, or a link from MakerWorld, Printables or Thingiverse."],
-  ["design", "ruler", "Design request", "You have a problem but no part. We come and look, and design a solution."],
+  ["part", "box", "Order a spare part", "Made before. Quickest."],
+  ["print", "printer", "Print something new", "Describe it, add a photo."],
+  ["file", "upload", "Print my file or link", "Your own 3D file or a link."],
+  ["design", "ruler", "Design request", "A problem but no part? We design it."],
 ];
 
 async function home() {
@@ -211,15 +211,16 @@ const field = (id, label, input, hint = "") => `<div class="field"><label for="$
 const optional = () => ` <span class="faint">(${t("optional")})</span>`;
 
 function priorityPicker(sel = "normal") {
-  return `<div class="rq-prio" role="radiogroup">${["normal", "high", "urgent", "low"].map((k) => `<label class="rq-prio-opt ih-prio-${k}">
-    <input type="radio" name="prio" value="${k}" ${k === sel ? "checked" : ""}><span><b>${t(PRIORITY[k][1])}</b><small>${t(PRIORITY[k][2])}</small></span></label>`).join("")}</div>`;
+  return `<div class="rq-prio" role="radiogroup">${["low", "normal", "high", "urgent"].map((k) => `<label class="rq-prio-opt ih-prio-${k}">
+    <input type="radio" name="prio" value="${k}" ${k === sel ? "checked" : ""}><b>${t(PRIORITY[k][1])}</b></label>`).join("")}</div>
+    <div class="hint" id="f-prio-hint">${t(PRIORITY[sel][2])}</div>`;
 }
 
 function newRequest(kind, partId) {
   const k = ["print", "file", "design"].includes(kind) ? kind : "print";
-  const head = { print: ["printer", "Print something new", "Tell us what you need. A photo of the old part or a quick sketch helps a lot."],
-    file: ["upload", "Print my file or link", "Add your 3D file (STL, 3MF, STEP) or paste a link to the model. We slice it and print it."],
-    design: ["ruler", "Design request", "Describe the problem. We can come and measure, or you bring the part to us. Then we design and test a solution with you."] }[k];
+  const head = { print: ["printer", "Print something new", "A photo or a quick sketch helps a lot."],
+    file: ["upload", "Print my file or link", "STL, 3MF, STEP or a link. We slice and print it."],
+    design: ["ruler", "Design request", "Describe the problem. We come and look, and design a solution."] }[k];
   const depts = S.info.departments;
   const extras = S.info.personal_allowed && k !== "design";
   main.innerHTML = `<a class="btn ghost sm" href="#/">${icon("back")}${t("Back")}</a>
@@ -235,15 +236,17 @@ function newRequest(kind, partId) {
         <label class="drop rq-drop" id="f-drop">${icon("upload")}<span>${k === "file" ? t("Tap to add STL, 3MF or STEP") : t("Tap to take a photo or add files")}</span>
           <input type="file" id="f-files" multiple hidden accept="${k === "file" ? ".stl,.3mf,.step,.stp,.obj,.gcode,.bgcode,.zip" : "image/*,.pdf,.stl,.3mf,.step,.stp,.obj,.dxf,.svg,.zip"}"></label>
         <ul class="rq-files" id="f-list"></ul></div>
-      <div class="two">${field("f-qty", t("How many?"), `<input id="f-qty" type="number" min="1" max="10000" value="1" inputmode="numeric">`)}
-        ${field("f-need", t("Needed by") + optional(), `<input id="f-need" type="date" min="${today()}">`)}</div>
-      ${k !== "design" ? field("f-colour", t("Colour or material") + optional(), `<input id="f-colour" maxlength="60" placeholder="${esc(t("E.g. black PETG"))}">`) : ""}
-      ${extras ? `<label class="rq-extra"><input type="checkbox" id="f-extra"><span><b>${esc(extrasLabel(S.info))}</b><small>${t("Not for work, e.g. Christmas decorations. Printed when there's time, at most {n} pcs.", { n: S.info.personal_max_qty })}</small></span></label>` : ""}
-      <div id="f-work">
-        <div class="field"><label>${t("How urgent is it?")}</label>${priorityPicker()}</div>
+      ${field("f-qty", t("How many?"), `<input id="f-qty" type="number" min="1" max="10000" value="1" inputmode="numeric" class="rq-qty">`)}
+      <div id="f-work"><div class="field"><label>${t("How urgent is it?")}</label>${priorityPicker()}</div></div>
+      <details class="rq-more"><summary>${t("More details")} <span class="faint">(${t("optional")})</span></summary><div class="form">
+        <div class="two">${field("f-need", t("Needed by"), `<input id="f-need" type="date" min="${today()}">`)}
+          ${k !== "design" ? field("f-colour", t("Colour or material"), `<input id="f-colour" maxlength="60" placeholder="${esc(t("E.g. black PETG"))}">`) : "<div></div>"}</div>
+        <div id="f-work2">
         ${depts.length ? field("f-dept", t("Department"), `<select id="f-dept">${depts.map((d) => `<option value="${d.id}" ${d.id === S.me.department_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`) : ""}
-        ${S.info.ask_cost_code ? `<div class="two">${field("f-cc", t("Cost code") + optional(), `<input id="f-cc" maxlength="60">`)}${field("f-proj", t("Project") + optional(), `<input id="f-proj" maxlength="80">`)}</div>` : ""}
-      </div>
+        ${S.info.ask_cost_code ? `<div class="two">${field("f-cc", t("Cost code"), `<input id="f-cc" maxlength="60">`)}${field("f-proj", t("Project"), `<input id="f-proj" maxlength="80">`)}</div>` : ""}
+        </div>
+        ${extras ? `<label class="rq-extra"><input type="checkbox" id="f-extra"><span><b>${esc(extrasLabel(S.info))}</b><small>${t("Not for work. Printed when there's time, at most {n} pcs.", { n: S.info.personal_max_qty })}</small></span></label>` : ""}
+      </div></details>
       <div class="login-err" id="rq-err"></div>
       <button class="btn primary lg rq-send" type="submit">${icon("upload")}${t("Send request")}</button>
     </form>`;
@@ -255,7 +258,10 @@ function newRequest(kind, partId) {
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); files.push(...e.dataTransfer.files); drawFiles(); };
-  if ($("#f-extra")) $("#f-extra").onchange = (e) => { $("#f-work").hidden = e.target.checked; };
+  if ($("#f-extra")) $("#f-extra").onchange = (e) => { $("#f-work").hidden = $("#f-work2").hidden = e.target.checked; };
+  $$("input[name=prio]").forEach((x) => x.onchange = () => { $("#f-prio-hint").textContent = t(PRIORITY[x.value][2]); });
+  // A colleague without a department picks one right away; everyone else finds it under "More details".
+  if (depts.length && !S.me.department_id) $(".rq-more").open = true;
   $("#rq-nf").onsubmit = async (e) => {
     e.preventDefault();
     const v = (id) => $(`#${id}`)?.value.trim() || "";
@@ -444,16 +450,16 @@ function mePage() {
   main.innerHTML = `<div class="rq-hello"><h1>${esc(S.me.name)}</h1><p class="muted">${esc(S.me.login)}${S.me.department ? ` · ${esc(S.me.department)}` : ""}</p></div>
     <div id="m-mail"></div>
     <section class="card pad-lg form" id="m-push"><h2>${icon("bell")} ${t("Message on your phone")}</h2>
-      <p class="muted">${t("Get a message on this phone when your part is ready or the print room asks you something. No extra app needed.")}</p>
+      <p class="muted">${t("When your part is ready or the print room asks something.")}</p>
       <div id="m-push-body"></div></section>
-    ${depts.length ? `<section class="card pad-lg form"><h2>${t("Department")}</h2>
-      <select id="m-dept"><option value="">${t("No department")}</option>${depts.map((d) => `<option value="${d.id}" ${d.id === S.me.department_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></section>` : ""}
-    <section class="card pad-lg form"><h2>${icon("lock")} ${t("Change password")}</h2>
-      <form id="m-pw">${field("m-cur", t("Current password"), `<input id="m-cur" type="password" autocomplete="current-password" required>`)}
-        ${field("m-new", t("New password"), `<input id="m-new" type="password" autocomplete="new-password" minlength="6" required>`)}
-        <button class="btn" type="submit">${t("Change password")}</button></form></section>
-    <section class="card pad-lg"><h2>${icon("globe")} ${t("Language")}</h2><div class="segmented">${Object.entries(LANGUAGES).map(([c, n]) => `<button type="button" data-lang="${c}" aria-pressed="${c === lang}">${n}</button>`).join("")}</div>
-      <p class="hint">${t("Tip: add this page to your phone's home screen, then it opens like an app.")}</p></section>
+    <section class="card pad-lg form">
+      ${depts.length ? field("m-dept", t("Department"), `<select id="m-dept"><option value="">${t("No department")}</option>${depts.map((d) => `<option value="${d.id}" ${d.id === S.me.department_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`) : ""}
+      <div class="field"><label>${t("Language")}</label><div class="segmented">${Object.entries(LANGUAGES).map(([c, n]) => `<button type="button" data-lang="${c}" aria-pressed="${c === lang}">${n}</button>`).join("")}</div></div>
+      <details class="rq-more"><summary>${t("Change password")}</summary>
+        <form id="m-pw" class="form">${field("m-cur", t("Current password"), `<input id="m-cur" type="password" autocomplete="current-password" required>`)}
+          ${field("m-new", t("New password"), `<input id="m-new" type="password" autocomplete="new-password" minlength="6" required>`)}
+          <button class="btn" type="submit">${t("Change password")}</button></form></details></section>
+    <p class="hint">${t("Tip: add this page to your phone's home screen, then it opens like an app.")}</p>
     <button class="btn danger-ghost" id="m-out">${icon("logout")}${t("Log out")}</button>`;
   const put = (body, msg) => act(async () => { S.me = await api(`${P}/me`, { method: "PUT", body }); }, msg);
   drawPush(put);

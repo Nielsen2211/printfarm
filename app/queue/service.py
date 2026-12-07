@@ -114,7 +114,7 @@ class QueueService:
                 self._finish_run(run, job["outcome"] or "failed")
             else:
                 self.db.execute("UPDATE queue_runs SET ended_at = ?, outcome = 'error', error = ? WHERE id = ?",
-                                (time.time(), tr("Interrupted when PrintFarm restarted"), run["id"]))
+                                (time.time(), tr("Interrupted when Spoolmill restarted"), run["id"]))
 
     async def _loop(self):
         while True:

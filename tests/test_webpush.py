@@ -1,4 +1,4 @@
-"""Web Push: messages straight to the PrintFarm app on a phone, without an extra app."""
+"""Web Push: messages straight to the Spoolmill app on a phone, without an extra app."""
 import json
 
 import httpx
@@ -94,7 +94,7 @@ def test_subscribe_send_and_read(client):
     assert str(req.url) == ENDPOINT and req.headers["content-encoding"] == "aes128gcm" and req.headers["ttl"]
     check_vapid(req.headers["authorization"], key)
     msg = phone.decrypt(req.content)
-    assert msg["title"] == "PrintFarm" and msg["body"]
+    assert msg["title"] == "Spoolmill" and msg["body"]
 
 
 def test_refuses_addresses_that_are_not_push_services(client):

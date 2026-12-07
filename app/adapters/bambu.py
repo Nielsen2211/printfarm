@@ -215,7 +215,7 @@ class BambuAdapter(PrinterAdapter):
         if not (self.host and self.serial and self.code):
             self.emit(PrinterState(status=Status.OFFLINE, error=tr("Missing IP, serial number or access code")))
             return
-        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"printfarm-{uuid.uuid4().hex[:8]}",
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"spoolmill-{uuid.uuid4().hex[:8]}",
                         protocol=mqtt.MQTTv311)
         c.username_pw_set("bblp", self.code)
         c.tls_set_context(_insecure_context())

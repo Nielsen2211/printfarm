@@ -30,7 +30,7 @@ addTranslations("da", {
   "No camera": "Intet kamera",
   "No camera found.": "Intet kamera fundet.",
   "No cameras found": "Ingen kameraer fundet",
-  "No connection to PrintFarm.": "Ingen forbindelse til PrintFarm.",
+  "No connection to Spoolmill.": "Ingen forbindelse til Spoolmill.",
   "No printers yet": "Ingen printere endnu",
   "Own address": "Egen adresse",
   "Pictures": "Billeder",
@@ -57,4 +57,5 @@ addTranslations("da", {
   "Test": "Test",
   "live": "live",
   "See live pictures from the printers' cameras, also on your phone.": "Se live billeder fra printernes kameraer, også på telefonen.",
+  "Open the printer": "Åbn printeren",
 });

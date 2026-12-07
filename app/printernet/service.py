@@ -8,16 +8,16 @@ Two setups ("modes"):
   internet or DNS. It is turned on by itself when the cable clearly has no internet and the Wi-Fi does.
 * ``ap``: the computer's Wi-Fi becomes the printers' network, the cable stays on the normal one (below).
 
-Colleagues open PrintFarm over the cable as before; the printers sit behind this computer and are not reachable from
+Colleagues open Spoolmill over the cable as before; the printers sit behind this computer and are not reachable from
 the company/home network (and cannot reach it). Internet for the printers is a switch (off by default).
 
 Safety:
-* Only with a working cable connection, and never when this browser reaches PrintFarm over the Wi-Fi that would go.
-* After turning it on, the browser must reach PrintFarm again within CONFIRM_S, or it is turned off by itself.
+* Only with a working cable connection, and never when this browser reaches Spoolmill over the Wi-Fi that would go.
+* After turning it on, the browser must reach Spoolmill again within CONFIRM_S, or it is turned off by itself.
 * "Turn off" puts the Wi-Fi back as it was (NetworkManager reconnects the old Wi-Fi by itself).
 
 Printers that move over keep working: before switching we note each printer's hardware (MAC) address, and when that
-address shows up on the printer network with a new IP, the printer's address in PrintFarm is changed by itself.
+address shows up on the printer network with a new IP, the printer's address in Spoolmill is changed by itself.
 """
 from __future__ import annotations
 
@@ -57,12 +57,12 @@ WORDS = ["print", "layer", "nozzle", "spool", "bed", "fila", "orca", "benchy", "
 
 # Error codes from the helper -> English text for the owner (tr() in routes)
 TEXTS = {
-    "no_helper": "The printer network needs a small helper that is installed with PrintFarm on Linux. Run this once on the computer: {cmd}",
+    "no_helper": "The printer network needs a small helper that is installed with Spoolmill on Linux. Run this once on the computer: {cmd}",
     "no_sudo": "The printer network helper is not allowed to run. Run this once on the computer: {cmd}",
     "no_networkmanager": "This computer does not use NetworkManager, which the printer network needs (Raspberry Pi OS Bookworm or newer has it).",
     "no_nft": "The firewall program nftables is missing. Install it with: sudo apt install nftables",
     "no_wifi": "This computer has no Wi-Fi.",
-    "no_ethernet": "Plug in a network cable first. Your colleagues and PrintFarm's updates use the cable once the Wi-Fi is for the printers.",
+    "no_ethernet": "Plug in a network cable first. Your colleagues and Spoolmill's updates use the cable once the Wi-Fi is for the printers.",
     "no_subnet": "Could not find a free address range for the printer network.",
     "bad_ssid": "The network name can have letters, digits, spaces, dots, dashes and underscores (max 32).",
     "bad_password": "The password needs 8 to 63 characters (no backslash, no space at the start or end).",
@@ -71,11 +71,11 @@ TEXTS = {
     "ap_failed": "The Wi-Fi could not start the printer network. The Wi-Fi is back to how it was. Details: {detail}",
     "not_on": "The printer network is off.",
     "timeout": "The computer took too long to answer. Try again.",
-    "via_wifi": "You are connected to PrintFarm over this computer's Wi-Fi. Open PrintFarm over the cable instead (e.g. {url}), or you would lose the connection.",
+    "via_wifi": "You are connected to Spoolmill over this computer's Wi-Fi. Open Spoolmill over the cable instead (e.g. {url}), or you would lose the connection.",
     "wifi_uplink": "This computer reaches the internet over Wi-Fi right now. Plug in a network cable that has internet first.",
-    "reverted": "We turned the printer network off again, because your browser could not reach PrintFarm afterwards. Nothing else changed.",
+    "reverted": "We turned the printer network off again, because your browser could not reach Spoolmill afterwards. Nothing else changed.",
     "unsupported_os": "The printer network works on a Raspberry Pi or a Linux computer with Wi-Fi and a network cable.",
-    "docker": "The printer network is not available when PrintFarm runs in Docker. Use the Raspberry Pi image or the normal Linux install.",
+    "docker": "The printer network is not available when Spoolmill runs in Docker. Use the Raspberry Pi image or the normal Linux install.",
     "ap_on": "The Pi's Wi-Fi is the printers' network right now. Turn that off first.",
     "router_on": "The printers use their own router on the network cable right now. Stop that first.",
     "no_printer_router": "Plug the network cable into a LAN port on the printers' router (not its internet/WAN port) and wait until the Pi gets an address.",
@@ -193,7 +193,7 @@ class PrinterNet:
         return [s for s in (self.subnet(), self.router_subnet()) if s]
 
     def _sync_hidden(self):
-        """The printer network's address is not one colleagues can use: keep it out of QR codes and printfarm.local."""
+        """The printer network's address is not one colleagues can use: keep it out of QR codes and spoolmill.local."""
         remote.HIDDEN_NETWORKS.clear()
         for s in self.networks():
             remote.HIDDEN_NETWORKS.add(s)
@@ -414,7 +414,7 @@ class PrinterNet:
         return self._suggest
 
     def default_ssid(self) -> str:
-        return "PrintFarm-Printers"
+        return "Spoolmill-Printers"
 
     def _ap_address(self) -> str:
         s = self.subnet()
@@ -635,7 +635,7 @@ class PrinterNet:
                 await self.manager.reload(pid)
                 self._push()
 
-    # ------------------------------------------------------------------ start / stop of PrintFarm
+    # ------------------------------------------------------------------ start / stop of Spoolmill
     async def boot(self):
         if self.unsupported() or not helper.command():
             return

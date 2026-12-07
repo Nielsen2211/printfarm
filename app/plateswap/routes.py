@@ -37,7 +37,7 @@ def create_router(app, db, manager) -> APIRouter:
     if notify is not None:
         def name(pid):
             p = db.get_printer(pid)
-            return p["name"] if p else "PrintFarm"
+            return p["name"] if p else "Spoolmill"
         notify.register_event("plates_empty", urgent=False, default=True, tags=["inbox_tray"], render=lambda pid, d: (
             tr("{name}: out of empty plates", name=name(pid)),
             tr("The plate changer has used all its plates. Empty the finished plates, load clean ones and press Refilled.")))

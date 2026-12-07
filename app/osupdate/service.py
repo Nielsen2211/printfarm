@@ -1,4 +1,4 @@
-"""System updates for the computer PrintFarm runs on: look for them once a day, install them with one click.
+"""System updates for the computer Spoolmill runs on: look for them once a day, install them with one click.
 
 Never while a printer is printing (on a Raspberry Pi that also runs Klipper, an update could restart it mid-print),
 and the restart afterwards is the owner's choice, also never while printing.
@@ -33,13 +33,13 @@ EMPTY = {"last": None, "last_check_at": 0, "last_error": ""}
 
 # Helper error codes -> what the owner reads (English source, Danish in da.py)
 TEXTS = {
-    "no_helper": "System updates need a small helper. Run this once on the PrintFarm computer (it asks for your password):",
-    "no_sudo": "PrintFarm is not allowed to run the update helper. Run this once on the PrintFarm computer:",
-    "no_manager": "This computer's system cannot be updated from PrintFarm (no apt or dnf).",
+    "no_helper": "System updates need a small helper. Run this once on the Spoolmill computer (it asks for your password):",
+    "no_sudo": "Spoolmill is not allowed to run the update helper. Run this once on the Spoolmill computer:",
+    "no_manager": "This computer's system cannot be updated from Spoolmill (no apt or dnf).",
     "busy": "A system update is already running.",
     "refresh_failed": "The list of updates could not be downloaded. Check the internet connection and try again.",
     "check_failed": "Looking for system updates failed.",
-    "install_failed": "Installing the system updates failed. PrintFarm tried to repair it; see the log.",
+    "install_failed": "Installing the system updates failed. Spoolmill tried to repair it; see the log.",
     "firmware_failed": "The bootloader firmware could not be updated. The other updates were installed.",
     "start_failed": "The update could not be started.",
     "reboot_failed": "The computer could not be restarted.",
@@ -66,7 +66,7 @@ class OsUpdates:
         self.broadcast = broadcast
         self.prefs = Prefs(db, "osupdate", DEFAULTS)
         self.system = system or platform.system()
-        self.install_kind = install_kind if install_kind is not None else os.environ.get("PRINTFARM_INSTALL", "")
+        self.install_kind = install_kind if install_kind is not None else os.environ.get("SPOOLMILL_INSTALL", "")
         self.status: dict | None = None      # helper "status"
         self.reason: str | None = None       # why it cannot work here (code)
         self.progress: dict | None = None    # helper "progress" while/after installing
@@ -124,7 +124,7 @@ class OsUpdates:
         await self.refresh_status()
         if self.supported and self.status.get("running"):
             self._start_poller()
-        if not os.environ.get("PRINTFARM_NO_OSUPDATE_LOOP"):
+        if not os.environ.get("SPOOLMILL_NO_OSUPDATE_LOOP"):
             self._task = asyncio.create_task(self._loop())
 
     async def close(self):

@@ -2,8 +2,8 @@
 from ..i18n import add_translations
 
 add_translations("da", {
-    "Wi-Fi settings need a small helper that is installed with PrintFarm on Linux. Run this once on the computer: {cmd}":
-        "Wifi-indstillingerne skal bruge et lille hjælpeprogram, som installeres sammen med PrintFarm på Linux. Kør dette én gang på computeren: {cmd}",
+    "Wi-Fi settings need a small helper that is installed with Spoolmill on Linux. Run this once on the computer: {cmd}":
+        "Wifi-indstillingerne skal bruge et lille hjælpeprogram, som installeres sammen med Spoolmill på Linux. Kør dette én gang på computeren: {cmd}",
     "The Wi-Fi helper is not allowed to run. Run this once on the computer: {cmd}":
         "Wifi-hjælpeprogrammet må ikke køre. Kør dette én gang på computeren: {cmd}",
     "This computer does not use NetworkManager, which the Wi-Fi settings need (Raspberry Pi OS Bookworm or newer has it).":
@@ -11,8 +11,8 @@ add_translations("da", {
     "This computer has no Wi-Fi.": "Denne computer har ikke wifi.",
     "Wi-Fi settings work on a Raspberry Pi or a Linux computer with Wi-Fi.":
         "Wifi-indstillinger virker på en Raspberry Pi eller en Linux-computer med wifi.",
-    "Wi-Fi settings are not available when PrintFarm runs in Docker.":
-        "Wifi-indstillinger findes ikke, når PrintFarm kører i Docker.",
+    "Wi-Fi settings are not available when Spoolmill runs in Docker.":
+        "Wifi-indstillinger findes ikke, når Spoolmill kører i Docker.",
     "Type the network name (up to 32 characters).": "Skriv netværkets navn (højst 32 tegn).",
     "The Wi-Fi password has 8 to 63 characters.": "Wifi-adgangskoden har 8 til 63 tegn.",
     "Pick the country you are in.": "Vælg det land, du er i.",

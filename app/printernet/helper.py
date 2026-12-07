@@ -1,8 +1,8 @@
 """Talks to the root helper (packaging/printernet/printfarm-printernet) through sudo.
 
-PrintFarm never runs as root. install.sh copies the helper to /usr/local/sbin (owned by root, so PrintFarm cannot
+Spoolmill never runs as root. install.sh copies the helper to /usr/local/sbin (owned by root, so Spoolmill cannot
 change it) and allows exactly that program in /etc/sudoers.d/printfarm-printernet. Tests point
-PRINTFARM_PRINTERNET_HELPER at a fake program.
+SPOOLMILL_PRINTERNET_HELPER at a fake program.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 INSTALLED = Path("/usr/local/sbin/printfarm-printernet")       # install.sh (git installs, Raspberry Pi image)
 PACKAGED = Path("/usr/lib/printfarm/printfarm-printernet")      # .deb / .rpm
-VERSION = 2          # the helper version this PrintFarm expects (the helper's own VERSION)
+VERSION = 2          # the helper version this Spoolmill expects (the helper's own VERSION)
 
 
 class HelperError(Exception):
@@ -26,7 +26,7 @@ class HelperError(Exception):
 
 def command() -> list[str] | None:
     """How to run the helper here, or None when it is not installed."""
-    fake = os.environ.get("PRINTFARM_PRINTERNET_HELPER")
+    fake = os.environ.get("SPOOLMILL_PRINTERNET_HELPER")
     if fake:
         return [sys.executable, fake] if fake.endswith(".py") else [fake]
     path = next((p for p in (INSTALLED, PACKAGED) if p.exists()), None)
@@ -58,7 +58,7 @@ async def call(cmd: str, payload: dict | None = None, timeout: float = 90, base:
         raise HelperError("no_helper")
     try:
         # no stdin unless there is something to send: a helper that exits at once (e.g. sudo refused it) must
-        # not make the write fail, which with uvloop is a RuntimeError that would stop PrintFarm from starting
+        # not make the write fail, which with uvloop is a RuntimeError that would stop Spoolmill from starting
         proc = await asyncio.create_subprocess_exec(
             *base, cmd, stdin=asyncio.subprocess.PIPE if payload is not None else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)

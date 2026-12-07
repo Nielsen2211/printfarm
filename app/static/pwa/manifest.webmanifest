@@ -1,6 +1,6 @@
 {
-  "name": "PrintFarm",
-  "short_name": "PrintFarm",
+  "name": "Spoolmill",
+  "short_name": "Spoolmill",
   "description": "See and control your 3D printers.",
   "id": "/",
   "start_url": "/",

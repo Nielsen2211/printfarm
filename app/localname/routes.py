@@ -1,4 +1,4 @@
-"""/api/localname: the easy address on the home network (printfarm.local)."""
+"""/api/localname: the easy address on the home network (spoolmill.local)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
@@ -9,14 +9,14 @@ from .names import clean_name, valid_name
 from .service import LocalName
 
 add_translations("da", {
-    "Use letters, numbers and dashes, for example printfarm or workshop.":
-        "Brug bogstaver, tal og bindestreger, fx printfarm eller vaerksted.",
+    "Use letters, numbers and dashes, for example spoolmill or workshop.":
+        "Brug bogstaver, tal og bindestreger, fx spoolmill eller vaerksted.",
 })
 
 
 class NameIn(BaseModel):
     enabled: bool = True
-    name: str = Field("printfarm", max_length=80)
+    name: str = Field("spoolmill", max_length=80)
 
 
 def create_router(app, db) -> APIRouter:
@@ -35,7 +35,7 @@ def create_router(app, db) -> APIRouter:
     async def put_state(body: NameIn):
         name = clean_name(body.name)
         if not valid_name(name):
-            raise HTTPException(400, tr("Use letters, numbers and dashes, for example printfarm or workshop."))
+            raise HTTPException(400, tr("Use letters, numbers and dashes, for example spoolmill or workshop."))
         svc.prefs.update({"enabled": body.enabled, "name": name})
         await svc.start()
         return svc.state()

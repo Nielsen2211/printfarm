@@ -17,7 +17,7 @@ const ABOUT = {
   printomat: t("Pushes the print off and takes a fresh bed. Uses its own end G-code."),
   autofarm3d: t("Pushes finished parts off the plate. The same plate is used again."),
   pushoff: t("End G-code that pushes the part off with the print head. The same plate is used again."),
-  klipper_macro: t("A Klipper macro that runs your changer. PrintFarm sends it after each good print."),
+  klipper_macro: t("A Klipper macro that runs your changer. Spoolmill sends it after each good print."),
   other: t("Any other changer whose swap code is in the print file."),
 };
 
@@ -64,12 +64,12 @@ export async function setupChanger(p) {
     $("#psfields", box).innerHTML = `
       <ol class="ps-steps">${command ? `
         <li>${t("Make a macro in Klipper that runs the changer, for example <code>[gcode_macro SWAP_PLATE]</code>.")}</li>
-        <li>${t("Type its name below. PrintFarm runs it after every good print and waits until it is done.")}</li>`
+        <li>${t("Type its name below. Spoolmill runs it after every good print and waits until it is done.")}</li>`
       : `<li>${t("Put the changer's end G-code in the printer profile in your slicer, as the maker describes.")}</li>
         <li>${t("Slice and add files to the queue as usual.")}</li>
-        <li>${t("When a print finishes well, PrintFarm marks the plate as clear and starts the next one.")}</li>`}
+        <li>${t("When a print finishes well, Spoolmill marks the plate as clear and starts the next one.")}</li>`}
         <li>${t("After a failed print it stops and waits for you, so nothing is printed on top of a mess.")}</li></ol>
-      ${command && !canGcode ? `<div class="alert warn">${icon("alert")}<span>${t("This printer can not receive commands from PrintFarm. Choose a changer that uses end G-code.")}</span></div>` : ""}
+      ${command && !canGcode ? `<div class="alert warn">${icon("alert")}<span>${t("This printer can not receive commands from Spoolmill. Choose a changer that uses end G-code.")}</span></div>` : ""}
       ${command ? `<div class="field"><label for="pscmd">${t("Macro or G-code")}</label><textarea id="pscmd" rows="2" class="ps-code">${esc(same && cur.command ? cur.command : d.command || "")}</textarea></div>` : ""}
       <div class="two">
         <div class="field"><label for="pscap">${t("Empty plates in the changer")}</label><input id="pscap" type="number" min="0" max="500" value="${cap}">
@@ -102,12 +102,7 @@ registerPrinterSection({
   id: "plateswap", order: 25, module: "plateswap",
   render(p) {
     const sw = p.plate_swap;
-    if (!sw) {
-      if (!p.capabilities.includes("print")) return "";
-      return `<div class="dsec"><h3>${t("Plate changer")}</h3>
-        <p class="muted" style="margin:0 0 .7rem">${t("Has this printer got an automatic plate changer, like SwapMod or PlateCycler? Then the queue can keep printing all night.")}</p>
-        <div class="btn-row"><button class="btn sm" data-ps-setup>${icon("swap")}${t("Set up plate changer")}</button></div></div>`;
-    }
+    if (!sw) return "";
     const empty = sw.capacity && sw.plates_left === 0;
     return `<div class="dsec"><h3>${t("Plate changer")} · ${esc(t(sw.device_label))}</h3>
       ${sw.last_error ? `<div class="alert" style="margin-bottom:.7rem">${icon("alert")}<span>${t("The last swap failed: {error}", { error: esc(sw.last_error) })}</span></div>` : ""}
@@ -122,6 +117,16 @@ registerPrinterSection({
     $("[data-ps-setup]", el)?.addEventListener("click", () => setupChanger(p));
     $("[data-ps-refill]", el)?.addEventListener("click", () => refill(p.id, p.name));
   },
+});
+
+// no plate changer yet: one small button in the "Printer" section
+registerPrinterSection({
+  id: "plateswap-setup", order: 25, module: "plateswap", slot: "actions",
+  render(p) {
+    if (p.plate_swap || !p.capabilities.includes("print")) return "";
+    return `<button class="btn sm ghost" data-ps-new title="${esc(t("Has this printer got an automatic plate changer, like SwapMod or PlateCycler? Then the queue can keep printing all night."))}">${icon("swap")}${t("Plate changer")}</button>`;
+  },
+  bind(el, p) { $("[data-ps-new]", el)?.addEventListener("click", () => setupChanger(p)); },
 });
 
 // ---------------------------------------------------------------- printer card

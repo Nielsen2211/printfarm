@@ -63,12 +63,13 @@ registerPrinterCardNote({
 });
 
 // ---------------------------------------------------------------- printer drawer
-const REASON = {
-  "Offline": t("The printer is offline, so it won't get prints from the queue right now."),
-  "Printer error": t("The printer has an error. Once it's fixed, it takes prints from the queue again."),
-  "Paused": t("The printer is paused. When the print is done and the plate is cleared, it takes the next one from the queue."),
-  "Auto start turned off": t("Auto start is off, so the queue won't start prints here by itself."),
-  "Nothing in the queue fits the printer": t("Nothing in the queue fits this printer (model, filament or placement)."),
+// why a printer gets nothing from the queue, short for the printer window
+const SHORT = {
+  "Offline": t("Offline: no prints from the queue now."),
+  "Printer error": t("Has an error: no prints from the queue now."),
+  "Paused": t("Paused: takes the next print when the plate is clear."),
+  "Auto start turned off": t("Auto start is off."),
+  "Nothing in the queue fits the printer": t("Nothing in the queue fits this printer."),
 };
 registerPrinterSection({
   id: "queue", order: 20, module: "queue",
@@ -80,12 +81,11 @@ registerPrinterSection({
     const body = n
       ? `<div class="q-next-row">${thumb(n.thumbnail_url, "q-thumb sm")}<div class="txt"><strong>${esc(n.name)}</strong>
           <span>${esc(when(n.start, p))}${n.end > n.start ? ` · ${fmtDur(n.end - n.start)}` : ""}${n.filament_type ? ` · ${swatches(n.colors)}${esc(n.filament_type)}` : ""}</span></div></div>`
-      : `<p class="muted" style="margin:0 0 .7rem">${esc(info.reason ? REASON[info.reason] || t(info.reason) : d.counts.items ? t("Nothing planned on this printer right now.") : t("The queue is empty. Add prints to the queue and they start here by themselves."))}</p>`;
-    return `<div class="dsec"><h3>${t("Next from the queue")}</h3>${body}
-      <label class="toggle-row q-autorow"><span class="txt"><strong>${t("Start automatically from the queue")}</strong>
-        <span>${d.auto ? t("When the plate is clear, the next print starts by itself.") : t("Auto start is off for the whole queue.")}</span></span>
-        <span class="switch"><input type="checkbox" data-qauto="${p.id}" ${info.auto ? "checked" : ""}><span></span></span></label>
-      <div class="btn-row"><a class="btn sm" href="#/queue">${icon("layers")}${t("See the queue")}</a><a class="btn sm ghost" href="#/plan">${icon("clock")}${t("See the plan")}</a></div></div>`;
+      : `<p class="muted" style="margin:0 0 .6rem">${esc(info.reason ? SHORT[info.reason] || t(info.reason) : d.counts.items ? t("Nothing planned on this printer right now.") : t("The queue is empty."))}</p>`;
+    return `<div class="dsec"><div class="dsec-head"><h3>${t("Next from the queue")}</h3><a class="btn sm ghost" href="#/queue">${t("Queue")}${icon("chevron")}</a></div>${body}
+      <label class="dsec-row q-autorow" title="${esc(d.auto ? t("When the plate is clear, the next print starts by itself.") : t("Auto start is off for the whole queue."))}">
+        <span>${t("Start automatically from the queue")}</span>
+        <span class="switch"><input type="checkbox" data-qauto="${p.id}" ${info.auto ? "checked" : ""}><span></span></span></label></div>`;
   },
   bind(el, p) {
     const box = el.querySelector(`[data-qauto="${p.id}"]`);

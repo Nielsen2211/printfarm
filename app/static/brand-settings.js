@@ -1,5 +1,5 @@
 // Settings → Profile: the company logo. Shown in the menu, on the welcome and login screens and as the browser tab
-// icon instead of PrintFarm's mark. Every logo goes through the fit dialog (logo-crop.js) first. API: /api/brand.
+// icon instead of Spoolmill's mark. Every logo goes through the fit dialog (logo-crop.js) first. API: /api/brand.
 import "./lang/da/brand.js";
 import { $, act, api, icon, toast } from "./ui.js";
 import { t } from "./i18n.js";
@@ -25,7 +25,7 @@ export async function mountLogoField(el) {
     $("#lg-up", el).textContent = st.source === "own" ? t("Change logo") : t("Upload logo");
     $("#lg-del", el).hidden = st.source !== "own";
     $("#lg-hint", el).textContent = SOURCE[st.source] ? t(SOURCE[st.source])
-      : t("Your company logo replaces PrintFarm's in the menu, on the login screen and in the browser tab. PNG or JPG.");
+      : t("Your company logo replaces Spoolmill's in the menu, on the login screen and in the browser tab. PNG or JPG.");
   };
   const changed = (r) => { if (!r) return; st = r; setBrand(r); draw(); };
   $("#lg-file", el).onchange = async (e) => {

@@ -119,7 +119,7 @@ def test_api_needs_a_valid_key(client):
     h = key(client)
     assert client.get("/api/v1", headers=h).json()["key"] == {"name": "Shop", "scope": "read"}
     assert client.get("/api/v1/printers", headers={"X-API-Key": h["Authorization"][7:]}).status_code == 200
-    assert client.get("/api/v1/openapi.json").json()["info"]["title"] == "PrintFarm API"
+    assert client.get("/api/v1/openapi.json").json()["info"]["title"] == "Spoolmill API"
     listed = client.get("/api/apikeys").json()
     assert listed[0]["last_used_at"] and "key" not in listed[0] and "key_hash" not in listed[0]
     client.delete(f"/api/apikeys/{listed[0]['id']}")

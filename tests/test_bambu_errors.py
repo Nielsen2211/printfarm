@@ -82,7 +82,7 @@ def test_official_catalog(tmp_path):
 
 
 def test_explain_api(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRINTFARM_NO_DISCOVERY", "1")
+    monkeypatch.setenv("SPOOLMILL_NO_DISCOVERY", "1")
     with TestClient(create_app(tmp_path)) as c:
         r = c.get("/api/bambu/explain/0700_2000_0002_0001?model=A1")
         assert r.status_code == 200 and r.json()["en"]["title"] == "Filament ran out" and "/A1/" in r.json()["link"]

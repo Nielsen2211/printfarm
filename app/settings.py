@@ -70,8 +70,8 @@ class Settings:
         for mid, m in MODULES.items():
             out.setdefault(f"modules.{mid}", out["profile"] in m.default_for)
         # Demo printers are a developer/test tool, hidden from normal users.
-        # Turn on with `python run.py --demo`, PRINTFARM_DEMO=1, or the setting dev.demo.
-        out.setdefault("dev.demo", os.environ.get("PRINTFARM_DEMO", "") not in ("", "0"))
+        # Turn on with `python run.py --demo`, SPOOLMILL_DEMO=1, or the setting dev.demo.
+        out.setdefault("dev.demo", os.environ.get("SPOOLMILL_DEMO", "") not in ("", "0"))
         return out
 
     def get(self, key, default=None):

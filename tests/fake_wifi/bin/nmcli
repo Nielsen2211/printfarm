@@ -14,7 +14,7 @@ if args[:2] == ["-f", "DEVICE,TYPE,STATE,CONNECTION"]:
     out = f"eth0:ethernet:unavailable:\nwlan0:wifi:{'connected' if act else 'disconnected'}:{act}\nlo:loopback:connected (externally):lo\n"
 elif "device" in args and "wifi" in args and "list" in args:
     out = (f"{'*' if st['active'] == 'Home' else ' '}:Home:80:WPA2:36:5180 MHz\n :Work\\:Lab:60:WPA2 WPA3:6:2437 MHz\n"
-           " :Cafe:30::11:2462 MHz\n :PrintFarm-Setup:99:WPA2:6:2437 MHz\n")
+           " :Cafe:30::11:2462 MHz\n :Spoolmill-Setup:99:WPA2:6:2437 MHz\n")
 elif args[:2] == ["-f", "NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE"]:
     out = "".join(f"{c['name']}:{c['uuid']}:802-11-wireless:yes:0:{'yes' if c['name'] == st['active'] else 'no'}\n" for c in st["conns"])
 elif args[:1] == ["-g"]:

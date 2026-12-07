@@ -1,4 +1,4 @@
-// Settings → Access: password, logged-in devices, using PrintFarm away from home (Tailscale) and installing the phone app.
+// Settings → Access: password, logged-in devices, using Spoolmill away from home (Tailscale) and installing the phone app.
 import "../lang/da/auth.js";
 import "../lang/da/https.js";
 import "../lang/da/settings.js";
@@ -42,7 +42,7 @@ registerPage({
         api("/api/auth/secrets").catch(() => null),
       ]);
       if (!alive) return;
-      main.innerHTML = pageHead(t("Access and security"), t("Who can use PrintFarm, and from where."),
+      main.innerHTML = pageHead(t("Access and security"), t("Who can use Spoolmill, and from where."),
         `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`) +
         `<div class="stack access" style="max-width:860px">
           ${passwordSection()}
@@ -74,12 +74,12 @@ registerPage({
           <div class="btn-row"><button class="btn" id="chuser">${icon("edit")}${auth.username ? t("Change username") : t("Add a username")}</button>
           <button class="btn" id="chpw">${icon("edit")}${t("Change password")}</button>
           <button class="btn ghost" id="lo">${icon("logout")}${t("Log out")}</button></div></div>
-          <p class="hint" style="margin:1rem 0 0">${t("Forgot it? Run {cmd} on the computer PrintFarm runs on.", { cmd: "<code>python run.py --reset-password</code>" })}
+          <p class="hint" style="margin:1rem 0 0">${t("Forgot it? Run {cmd} on the computer Spoolmill runs on.", { cmd: "<code>python run.py --reset-password</code>" })}
           <button class="linkish" id="offpw">${t("Turn login off")}</button></p></section>`
       : `<section class="card pad-lg form"><div class="row" style="gap:1rem;align-items:flex-start">
           <span class="big-ico warn">${icon("lock")}</span>
           <div style="flex:1"><h2>${t("Create your login")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("Right now anyone on your Wi-Fi can open PrintFarm and stop a print. With a login, only you can, also from your phone when you are away.")}</p></div></div>
+          <p class="muted" style="margin:.3rem 0 0">${t("Right now anyone on your Wi-Fi can open Spoolmill and stop a print. With a login, only you can, also from your phone when you are away.")}</p></div></div>
           <div id="newpw" style="margin-top:1rem"></div>
           <div class="btn-row end"><button class="btn primary" id="setpw">${icon("lock")}${t("Turn on login")}</button></div></section>`;
 
@@ -104,21 +104,21 @@ registerPage({
         status = `<div class="alert ok">${icon("check")}<span>${secure ? t("HTTPS is on, and this page uses it.")
           : t("HTTPS is on at {url}.", { url: `<a href="${esc(httpsUrl)}">${esc(httpsUrl)}</a>` })}</span></div>`;
       } else if (on) {
-        status = `<div class="alert warn">${icon("alert")}<span>${t("HTTPS is chosen but not running: {why}", { why: esc(h.problem || t("restart PrintFarm")) })}</span></div>`;
+        status = `<div class="alert warn">${icon("alert")}<span>${t("HTTPS is chosen but not running: {why}", { why: esc(h.problem || t("restart Spoolmill")) })}</span></div>`;
       } else {
-        status = `<p class="muted" style="margin:0">${t("Right now PrintFarm uses plain http on your home network. Passwords and API keys can then be read by other devices on the same Wi-Fi.")}</p>`;
+        status = `<p class="muted" style="margin:0">${t("Right now Spoolmill uses plain http on your home network. Passwords and API keys can then be read by other devices on the same Wi-Fi.")}</p>`;
       }
       const c = h.cert;
-      const certLine = c ? `<p class="hint" style="margin:.6rem 0 0">${c.self_signed ? t("Certificate made by PrintFarm") : esc(c.issuer)}
+      const certLine = c ? `<p class="hint" style="margin:.6rem 0 0">${c.self_signed ? t("Certificate made by Spoolmill") : esc(c.issuer)}
         ${c.days_left != null ? " · " + t("valid for {n} more days", { n: c.days_left }) : ""}${c.hosts?.length ? " · " + esc(c.hosts.slice(0, 4).join(", ")) : ""}</p>` : "";
       return `<section class="card pad-lg">
         <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico ${on && h.active ? "ok" : ""}">${icon("lock")}</span>
           <div style="flex:1"><h2>${t("Encrypted connection (HTTPS)")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("With HTTPS, everything between your browser and PrintFarm is encrypted, also at home.")}</p></div></div>
+          <p class="muted" style="margin:.3rem 0 0">${t("With HTTPS, everything between your browser and Spoolmill is encrypted, also at home.")}</p></div></div>
         <div style="margin-top:1rem">${status}${certLine}</div>
         <div class="choices" style="margin-top:1rem">
           ${[["off", "globe", t("Off"), t("Plain http. Fine if only you use your Wi-Fi, or if you use Tailscale.")],
-             ["self-signed", "shield", t("PrintFarm's own certificate"), t("One click. Each browser warns once that it doesn't know the certificate; choose to continue.")],
+             ["self-signed", "shield", t("Spoolmill's own certificate"), t("One click. Each browser warns once that it doesn't know the certificate; choose to continue.")],
              ["files", "lock", t("My own certificate"), t("Files from e.g. tailscale cert or Let's Encrypt. No warning in the browser.")]]
             .map(([m, ic, title, text]) => `<button class="choice" data-https="${m}" aria-pressed="${h.mode === m}"><span class="check">${icon("check")}</span>
               <span class="choice-icon">${icon(ic)}</span><strong>${title}</strong><p>${text}</p></button>`).join("")}
@@ -128,14 +128,14 @@ registerPage({
             <span class="hint">${t("Plain http stays on port {port}.", { port: esc(remote?.port || location.port || 8080) })}</span></div>
             <label class="toggle-row" style="padding:0;border:0"><div><strong>${t("Send http visitors to https")}</strong><p>${t("Not for this computer itself, so tailscale serve keeps working.")}</p></div>
             <span class="switch"><input type="checkbox" id="h-redirect" ${h.redirect ? "checked" : ""}><span></span></span></label></div>
-          <div class="two"><div class="field"><label for="h-cert">${t("Certificate file (.crt or .pem)")}</label><input id="h-cert" value="${esc(h.cert_file)}" placeholder="/home/pi/printfarm.crt"></div>
-            <div class="field"><label for="h-key">${t("Key file (.key)")}</label><input id="h-key" value="${esc(h.key_file)}" placeholder="/home/pi/printfarm.key"></div></div>
-          <p class="hint">${t("A Tailscale certificate: {cmd}", { cmd: "<code>sudo tailscale cert --cert-file printfarm.crt --key-file printfarm.key &lt;name&gt;.ts.net</code>" })}</p>
+          <div class="two"><div class="field"><label for="h-cert">${t("Certificate file (.crt or .pem)")}</label><input id="h-cert" value="${esc(h.cert_file)}" placeholder="/home/pi/spoolmill.crt"></div>
+            <div class="field"><label for="h-key">${t("Key file (.key)")}</label><input id="h-key" value="${esc(h.key_file)}" placeholder="/home/pi/spoolmill.key"></div></div>
+          <p class="hint">${t("A Tailscale certificate: {cmd}", { cmd: "<code>sudo tailscale cert --cert-file spoolmill.crt --key-file spoolmill.key &lt;name&gt;.ts.net</code>" })}</p>
           ${h.mode === "self-signed" ? `<button class="btn sm ghost" id="h-renew">${icon("refresh")}${t("Make a new certificate")}</button>
             <span class="hint">${t("Do this if the computer got a new address.")}</span>` : ""}
-          ${!h.openssl ? `<div class="alert warn">${icon("alert")}<span>${t("PrintFarm's own certificate needs the openssl program: {cmd}", { cmd: "<code>sudo apt install openssl</code>" })}</span></div>` : ""}
+          ${!h.openssl ? `<div class="alert warn">${icon("alert")}<span>${t("Spoolmill's own certificate needs the openssl program: {cmd}", { cmd: "<code>sudo apt install openssl</code>" })}</span></div>` : ""}
         </div></details>
-        <p class="hint" style="margin:1rem 0 0">${t("Locked out? Run {cmd} on the PrintFarm computer.", { cmd: "<code>python run.py --no-https</code>" })}</p>
+        <p class="hint" style="margin:1rem 0 0">${t("Locked out? Run {cmd} on the Spoolmill computer.", { cmd: "<code>python run.py --no-https</code>" })}</p>
       </section>`;
     };
 
@@ -145,7 +145,7 @@ registerPage({
         <div style="flex:1"><h2>${t("Printer codes are encrypted")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Access codes, printer passwords and notification tokens are stored encrypted. The key is in the file .secret-key in the data folder, and is never put in a backup.")}</p>
         ${s.unreadable ? `<div class="alert warn" style="margin-top:.8rem">${icon("alert")}<span>${t("{n} printer codes cannot be read, e.g. after a restore on a new computer. Open those printers and type the code again.", { n: s.unreadable })}</span></div>` : ""}
-        <p class="hint" style="margin:.6rem 0 0">${t("Moving PrintFarm to a new computer? Copy .secret-key along with the backup, or type the codes again.")}</p></div></div></section>`;
+        <p class="hint" style="margin:.6rem 0 0">${t("Moving Spoolmill to a new computer? Copy .secret-key along with the backup, or type the codes again.")}</p></div></div></section>`;
 
     // ------------------------------------------------------------ away from home
     const awaySection = (r) => {
@@ -156,7 +156,7 @@ registerPage({
         status = `<div class="alert ok">${icon("check")}<span>${t("You are connected through Tailscale right now. It works!")}</span></div>`;
       } else if (ts.running && url) {
         status = `<div class="away-ready"><div class="qr-box">${qrSvg(url, { label: url })}</div><div>
-            <div class="alert ok">${icon("check")}<span>${t("Tailscale is running. Your phone can reach PrintFarm from anywhere.")}</span></div>
+            <div class="alert ok">${icon("check")}<span>${t("Tailscale is running. Your phone can reach Spoolmill from anywhere.")}</span></div>
             <p style="margin:.9rem 0 .4rem">${t("Open this address on your phone (with the Tailscale app on), or scan the code:")}</p>
             <div class="url-row"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}">${icon("copy")}${t("Copy")}</button></div>
             ${ts.https_url ? "" : `<p class="hint">${t("Tip: do step 3 below to get a secure https address, so the app can be installed.")}</p>`}
@@ -171,19 +171,19 @@ registerPage({
       return `<section class="card pad-lg">
         <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico">${icon("globe")}</span>
           <div style="flex:1"><h2>${t("Private instead: only your own devices")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("With the Tailscale app on your phone, PrintFarm is not on the internet at all. Only your own devices can reach it.")}</p></div></div>
+          <p class="muted" style="margin:.3rem 0 0">${t("With the Tailscale app on your phone, Spoolmill is not on the internet at all. Only your own devices can reach it.")}</p></div></div>
         ${!auth.enabled ? `<div class="alert warn" style="margin-top:1rem">${icon("lock")}<span>${t("Turn on login first, so a lost phone cannot control your printers.")}</span></div>` : ""}
         <div style="margin-top:1rem">${status}</div>
         <details class="steps-box"><summary>${ts.running ? t("How it is set up") : t("Set it up in 4 steps (about 5 minutes)")}</summary>
         <ol class="steps">
-          <li><strong>${t("Install Tailscale on the computer that runs PrintFarm.")}</strong>
+          <li><strong>${t("Install Tailscale on the computer that runs Spoolmill.")}</strong>
             <span>${t("On a Raspberry Pi or other Linux computer, run:")}</span>
             <code class="cmd">curl -fsSL https://tailscale.com/install.sh | sh<br>sudo tailscale up</code>
             <span>${t("It shows a link. Open it and log in (Google, Microsoft, Apple or GitHub). On Windows or Mac, get the app from {link}.", { link: `<a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>` })}</span></li>
           <li><strong>${t("Install the Tailscale app on your phone")}</strong>
-            <span>${t("From the App Store or Google Play. Log in with the same account. Now your phone can reach PrintFarm, also on 4G/5G.")}</span></li>
+            <span>${t("From the App Store or Google Play. Log in with the same account. Now your phone can reach Spoolmill, also on 4G/5G.")}</span></li>
           <li><strong>${t("Get a secure https address (recommended)")}</strong>
-            <span>${t("Needed to install PrintFarm as an app on your phone. On the PrintFarm computer, run:")}</span>
+            <span>${t("Needed to install Spoolmill as an app on your phone. On the Spoolmill computer, run:")}</span>
             <code class="cmd">sudo tailscale serve --bg ${esc(port)}</code>
             <span>${t("The first time, it asks you to turn on HTTPS in the Tailscale admin page. Just follow the link it prints.")}</span></li>
           <li><strong>${t("Open the address on your phone")}</strong>
@@ -198,8 +198,8 @@ registerPage({
       const home = r?.lan?.[0];
       const secure = window.isSecureContext;
       let how;
-      if (pwa.standalone) how = `<div class="alert ok">${icon("check")}<span>${t("You are using PrintFarm as an app. Nice!")}</span></div>`;
-      else if (pwa.prompt) how = `<button class="btn primary lg" id="install">${icon("phone")}${t("Install PrintFarm as an app")}</button>`;
+      if (pwa.standalone) how = `<div class="alert ok">${icon("check")}<span>${t("You are using Spoolmill as an app. Nice!")}</span></div>`;
+      else if (pwa.prompt) how = `<button class="btn primary lg" id="install">${icon("phone")}${t("Install Spoolmill as an app")}</button>`;
       else how = `<div class="two install-how">
           <div class="${isIOS ? "on" : ""}"><strong>${t("iPhone and iPad")}</strong>
             <span>${t("Open the address in Safari, tap the Share button {i} and choose Add to Home Screen.", { i: "⬆︎" })}</span></div>
@@ -207,12 +207,12 @@ registerPage({
             <span>${t("Open the address in Chrome, tap the menu ⋮ and choose Install app (or Add to home screen).")}</span></div></div>`;
       return `<section class="card pad-lg">
         <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico">${icon("phone")}</span>
-          <div style="flex:1"><h2>${t("Put PrintFarm on your phone")}</h2>
+          <div style="flex:1"><h2>${t("Put Spoolmill on your phone")}</h2>
           <p class="muted" style="margin:.3rem 0 0">${t("An icon on your home screen, like a normal app.")}</p></div></div>
         <div style="margin-top:1rem">${how}</div>
         ${home && !pwa.standalone ? `<div class="away-ready" style="margin-top:1.2rem"><div class="qr-box">${qrSvg(home, { label: home })}</div><div>
           <strong>${t("At home, on your Wi-Fi")}</strong>
-          <p style="margin:.3rem 0 .5rem" class="muted">${t("Scan the code with your phone's camera to open PrintFarm, or type the address:")}</p>
+          <p style="margin:.3rem 0 .5rem" class="muted">${t("Scan the code with your phone's camera to open Spoolmill, or type the address:")}</p>
           <div class="url-row"><code>${esc(home)}</code><button class="btn sm" data-copy="${esc(home)}">${icon("copy")}${t("Copy")}</button></div></div></div>` : ""}
         ${!secure ? `<p class="hint" style="margin-top:1rem">${t("On a plain http address the phone adds a shortcut instead of a full app. With the secure https address from step 3 above you get the real app.")}</p>` : ""}
       </section>`;
@@ -222,13 +222,13 @@ registerPage({
     const bind = (remote, https) => {
       const saveHttps = async (body, renew = false) => {
         const what = body.mode === "off" ? t("Turn HTTPS off?") : t("Turn HTTPS on?");
-        const text = body.mode === "off" ? t("PrintFarm restarts and is then only on plain http.")
-          : t("PrintFarm restarts and opens on the new https address. The first time, your browser may warn about the certificate: choose Advanced and continue.");
-        if (!(await confirmModal(what, text, t("Restart PrintFarm")))) return draw();
+        const text = body.mode === "off" ? t("Spoolmill restarts and is then only on plain http.")
+          : t("Spoolmill restarts and opens on the new https address. The first time, your browser may warn about the certificate: choose Advanced and continue.");
+        if (!(await confirmModal(what, text, t("Restart Spoolmill")))) return draw();
         const r = await act(() => api("/api/https", { method: "PUT", body: { ...body, renew } }));
         if (!r) return draw();
-        main.innerHTML = pageHead(t("Restarting PrintFarm")) + `<div class="card pad-lg"><div class="row" style="gap:1rem">
-          <span class="spinner"></span><div><strong>${t("PrintFarm is restarting")}</strong><p class="muted" style="margin:.3rem 0 0">
+        main.innerHTML = pageHead(t("Restarting Spoolmill")) + `<div class="card pad-lg"><div class="row" style="gap:1rem">
+          <span class="spinner"></span><div><strong>${t("Spoolmill is restarting")}</strong><p class="muted" style="margin:.3rem 0 0">
           ${t("If the page doesn't open by itself, go to {url}", { url: `<a href="${esc(r.url)}">${esc(r.url)}</a>` })}</p></div></div></div>`;
         setTimeout(() => { location.href = r.url; }, 6000);
       };
@@ -283,7 +283,7 @@ registerPage({
         }, t("Password changed"));
       };
       if ($("#offpw", main)) $("#offpw", main).onclick = () => {
-        openModal(`<h2>${t("Turn login off?")}</h2><p>${t("Then anyone on your Wi-Fi, and anyone who reaches PrintFarm through Tailscale, can control your printers.")} ${t("A public link is turned off too.")}</p>
+        openModal(`<h2>${t("Turn login off?")}</h2><p>${t("Then anyone on your Wi-Fi, and anyone who reaches Spoolmill through Tailscale, can control your printers.")} ${t("A public link is turned off too.")}</p>
           <div class="form"><div class="field"><label for="m-cur">${t("Password")}</label><input id="m-cur" type="password" autocomplete="current-password"></div></div>
           <div class="btn-row end"><button class="btn ghost" data-close>${t("Cancel")}</button><button class="btn danger" id="m-ok">${t("Turn login off")}</button></div>`);
         $("[data-close]").onclick = closeModal;

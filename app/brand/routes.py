@@ -1,10 +1,10 @@
-"""/api/brand: the company logo the app shows instead of PrintFarm's mark.
+"""/api/brand: the company logo the app shows instead of Spoolmill's mark.
 
 Which logo is used, first one found:
   1. the logo set under Settings → Logo (<data>/brand/logo.png|jpg, so backups have it)
   2. the request page's logo (app/inhouse)
   3. the logo on quotes and invoices (app/business/sales)
-None of them: the browser draws PrintFarm's own mark (static/brand.js).
+None of them: the browser draws Spoolmill's own mark (static/brand.js).
 
 GET /api/brand/public and GET /api/brand/image are public (the login screen shows the logo), the rest needs a login.
 """

@@ -30,3 +30,7 @@
 .ps-steps + * { margin-top: 1rem; }
 #psfields .two { margin-top: 1rem; }
 .m-card, .m-list > * { min-width: 0; }
+.m-settings { margin-top: 1.8rem; }
+.m-settings > summary { margin-bottom: .7rem; }
+.m-todo .txt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-todo .txt { min-width: 0; cursor: pointer; }

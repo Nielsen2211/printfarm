@@ -1,10 +1,10 @@
-"""HTTPS for PrintFarm itself: a certificate PrintFarm makes (self-signed) or your own certificate files.
+"""HTTPS for Spoolmill itself: a certificate Spoolmill makes (self-signed) or your own certificate files.
 
 With HTTPS on, run.py serves the app twice: https on ``https.port`` (default 8443) and plain http on the
 normal port, where browsers from other devices are sent on to https (``HttpsRedirect``). Requests from this
 computer itself stay on http, so ``tailscale serve`` and the Docker health check keep working.
 
-Changing the setting restarts PrintFarm. If the certificate cannot be loaded at start, PrintFarm logs why
+Changing the setting restarts Spoolmill. If the certificate cannot be loaded at start, Spoolmill logs why
 and starts on plain http instead of not starting at all. ``python run.py --no-https`` turns it off.
 """
 from __future__ import annotations
@@ -64,9 +64,9 @@ def check_pair(cert_file: str, key_file: str) -> dict:
     """Load the certificate and key like the server will; raises TlsError with a plain reason."""
     for f in (cert_file, key_file):
         if not f or not Path(f).is_file():
-            raise TlsError(tr("The file {path} does not exist on the PrintFarm computer.", path=f or "?"))
+            raise TlsError(tr("The file {path} does not exist on the Spoolmill computer.", path=f or "?"))
         if not os.access(f, os.R_OK):
-            raise TlsError(tr("PrintFarm is not allowed to read {path}.", path=f))
+            raise TlsError(tr("Spoolmill is not allowed to read {path}.", path=f))
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     try:
         ctx.load_cert_chain(cert_file, key_file)
@@ -114,14 +114,14 @@ class Tls:
         """Make a certificate for this computer's names and addresses, valid 10 years."""
         openssl = shutil.which("openssl")
         if not openssl:
-            raise TlsError(tr("To make a certificate PrintFarm needs the openssl program. Install it with: sudo apt install openssl"))
+            raise TlsError(tr("To make a certificate Spoolmill needs the openssl program. Install it with: sudo apt install openssl"))
         self.dir.mkdir(parents=True, exist_ok=True)
         os.chmod(self.dir, 0o700)
         san = ",".join(("IP:" if h.replace(".", "").isdigit() or ":" in h else "DNS:") + h for h in self.hosts())
         tmp_key, tmp_crt = self.dir / "new.key", self.dir / "new.crt"
         cmd = [openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                "-keyout", str(tmp_key), "-out", str(tmp_crt), "-days", "3650", "-sha256",
-               "-subj", f"/CN={socket.gethostname()}/O=PrintFarm", "-addext", f"subjectAltName={san}",
+               "-subj", f"/CN={socket.gethostname()}/O=Spoolmill", "-addext", f"subjectAltName={san}",
                "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth"]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -222,7 +222,7 @@ def create_router(app, tls: Tls) -> APIRouter:
         current_port = request.url.port or 8080
         port = body.port
         if body.mode != "off" and port == current_port and request.url.scheme == "http":
-            raise HTTPException(400, tr("Pick another port than {port}, which PrintFarm already uses for http.", port=port))
+            raise HTTPException(400, tr("Pick another port than {port}, which Spoolmill already uses for http.", port=port))
         try:
             if body.mode == "self-signed" and (body.renew or not tls.self_cert.is_file()):
                 await asyncio.to_thread(tls.make_self_signed)

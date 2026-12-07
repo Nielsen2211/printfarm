@@ -55,9 +55,9 @@ def create_router(app, db, manager) -> APIRouter:
     if notify is not None:
         def render(pid, data):
             p = db.get_printer(pid)
-            name = p["name"] if p else "PrintFarm"
+            name = p["name"] if p else "Spoolmill"
             return (tr("{name}: maintenance due", name=name),
-                    tr("Time to: {task}. Mark it as done in PrintFarm when you have done it.", task=tr(data.get("name") or "")))
+                    tr("Time to: {task}. Mark it as done in Spoolmill when you have done it.", task=tr(data.get("name") or "")))
         notify.register_event("maintenance_due", urgent=False, default=True, render=render, tags=["wrench"])
 
     @asynccontextmanager

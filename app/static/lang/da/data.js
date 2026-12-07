@@ -4,7 +4,7 @@ import { addTranslations } from "../../i18n.js";
 addTranslations("da", {
   "Stored data": "Gemte data",
   "Choose how long print history, files and logs are kept.": "Vælg hvor længe printhistorik, filer og logs gemmes.",
-  "Choose how long PrintFarm keeps your history and files. Everything stays on this computer.": "Vælg hvor længe PrintFarm gemmer din historik og dine filer. Alt bliver på denne computer.",
+  "Choose how long Spoolmill keeps your history and files. Everything stays on this computer.": "Vælg hvor længe Spoolmill gemmer din historik og dine filer. Alt bliver på denne computer.",
   "Forever": "Altid",
   "1 year": "1 år",
   "{n} years": "{n} år",
@@ -34,7 +34,7 @@ addTranslations("da", {
   "Keep for": "Gem i",
   "Older data is deleted automatically once a day.": "Ældre data slettes automatisk én gang om dagen.",
   "Camera pictures": "Kamerabilleder",
-  "Never stored. PrintFarm only shows the live picture.": "Gemmes aldrig. PrintFarm viser kun det levende billede.",
+  "Never stored. Spoolmill only shows the live picture.": "Gemmes aldrig. Spoolmill viser kun det levende billede.",
   "Not stored": "Gemmes ikke",
   "Backups": "Backups",
   "How many backups to keep is set on the Backup page.": "Hvor mange backups der gemmes, vælger du på siden Backup.",

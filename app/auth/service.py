@@ -1,4 +1,4 @@
-"""Owner login for PrintFarm: a username and password, cookie sessions, brute-force protection.
+"""Owner login for Spoolmill: a username and password, cookie sessions, brute-force protection.
 
 Login is off until a password is set (in the setup wizard or under Access). Once set,
 every /api/... call and the live WebSocket need a valid session cookie.

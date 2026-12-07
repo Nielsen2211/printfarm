@@ -2,16 +2,16 @@
 
 How an update reaches a printer depends on the brand (``PrinterAdapter.firmware_method``):
 
-- ``printfarm``: PrintFarm installs it through the printer's API (Klipper/Moonraker's update manager,
+- ``printfarm``: Spoolmill installs it through the printer's API (Klipper/Moonraker's update manager,
   OctoPrint's Software Update). The printer downloads the update itself, so it needs internet.
-- ``storage``: PrintFarm copies the update file onto the printer's SD card / USB stick (Bambu in LAN mode,
-  Prusa); the owner then starts it on the printer's screen. PrintFarm's own computer downloads what it can.
+- ``storage``: Spoolmill copies the update file onto the printer's SD card / USB stick (Bambu in LAN mode,
+  Prusa); the owner then starts it on the printer's screen. Spoolmill's own computer downloads what it can.
 - ``screen``: only on the printer's screen (Elegoo, Creality, Anycubic); the printer needs internet.
 
 Safety: never while a printer prints (checked again right before), a start guard keeps the queue away during
 an update, and nothing is installed without the owner pressing the button.
 
-Printers behind PrintFarm's own printer network (``app.state.printernet``, Raspberry Pi Wi-Fi) have no internet
+Printers behind Spoolmill's own printer network (``app.state.printernet``, Raspberry Pi Wi-Fi) have no internet
 by default; ``open_internet(minutes)`` lets them out for a while and closes it again by itself, also after a restart.
 """
 from __future__ import annotations
@@ -114,7 +114,7 @@ class FirmwareService:
         return t
 
     async def _run(self):
-        await asyncio.sleep(float(os.environ.get("PRINTFARM_FIRMWARE_FIRST_CHECK_S", "90")))
+        await asyncio.sleep(float(os.environ.get("SPOOLMILL_FIRMWARE_FIRST_CHECK_S", "90")))
         while True:
             try:
                 if self.enabled() and self.prefs.get("auto_check"):
@@ -161,9 +161,9 @@ class FirmwareService:
         hit = cache.get(key)
         age = time.time() - (hit or {}).get("at", 0)
         fresh = hit and ((not hit.get("error") and age < LATEST_TTL_S) or (hit.get("error") and age < LATEST_RETRY_S))
-        if hit and (fresh and not force or os.environ.get("PRINTFARM_NO_FIRMWARE_DOWNLOADS")):
+        if hit and (fresh and not force or os.environ.get("SPOOLMILL_NO_FIRMWARE_DOWNLOADS")):
             return hit if hit.get("version") else None
-        if os.environ.get("PRINTFARM_NO_FIRMWARE_DOWNLOADS") and self.fetch is sources.fetch_latest:
+        if os.environ.get("SPOOLMILL_NO_FIRMWARE_DOWNLOADS") and self.fetch is sources.fetch_latest:
             return None
         try:
             got = await self.fetch(kind, model)
@@ -354,7 +354,7 @@ class FirmwareService:
     async def update(self, pid: int, ids: list[str] | None = None) -> dict:
         rt = self._rt(pid)
         if rt.adapter.firmware_method != "printfarm":
-            raise FirmwareError(tr("This printer is updated on its own screen, not from PrintFarm"))
+            raise FirmwareError(tr("This printer is updated on its own screen, not from Spoolmill"))
         job = self.jobs.get(pid)
         if job and job["state"] == "running":
             raise FirmwareError(tr("An update is already running on this printer"))
@@ -414,7 +414,7 @@ class FirmwareService:
         except AdapterError as e:
             message = str(e)
         except asyncio.CancelledError:
-            job.update(state="failed", message=tr("PrintFarm stopped during the update. Check the printer."))
+            job.update(state="failed", message=tr("Spoolmill stopped during the update. Check the printer."))
             raise
         except Exception as e:  # noqa: BLE001
             log.exception("firmware update failed")
@@ -440,7 +440,7 @@ class FirmwareService:
     async def put_file(self, pid: int, src: Path, filename: str) -> dict:
         rt = self._rt(pid)
         if rt.adapter.firmware_method != "storage":
-            raise FirmwareError(tr("This printer can't receive update files from PrintFarm"))
+            raise FirmwareError(tr("This printer can't receive update files from Spoolmill"))
         name = safe_name(filename)
         if rt.row["kind"] == "prusalink" and not name.lower().endswith(".bbf"):
             raise FirmwareError(tr("Prusa printers need the .bbf file"))
@@ -469,7 +469,7 @@ class FirmwareService:
         latest = e.get("latest") or {}
         url, name = latest.get("file_url"), latest.get("file_name")
         if not url or not name:
-            raise FirmwareError(tr("PrintFarm can't download this update by itself. Download it from the maker and choose the file."))
+            raise FirmwareError(tr("Spoolmill can't download this update by itself. Download it from the maker and choose the file."))
         self._ready_for_update(rt)
         tmp = self.data_dir / "tmp-firmware"
         tmp.mkdir(parents=True, exist_ok=True)
@@ -502,7 +502,7 @@ class FirmwareService:
         return pn if pn is not None and hasattr(pn, "set_internet") else None
 
     def internet(self) -> dict | None:
-        """The printer network's internet switch, when PrintFarm runs one; else None."""
+        """The printer network's internet switch, when Spoolmill runs one; else None."""
         pn = self._printernet()
         if not pn:
             return None
@@ -531,7 +531,7 @@ class FirmwareService:
     async def open_internet(self, minutes: int) -> dict:
         pn = self._printernet()
         if not pn or not self.internet():
-            raise FirmwareError(tr("PrintFarm's printer network isn't on"))
+            raise FirmwareError(tr("Spoolmill's printer network isn't on"))
         minutes = max(5, min(int(minutes), 240))
         was_on = bool(pn.prefs.get("internet"))
         if was_on and not self.prefs.get("internet_opened"):

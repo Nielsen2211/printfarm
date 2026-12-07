@@ -5,7 +5,7 @@ import { registerDashboardSection, registerPrinterSection } from "../extensions.
 import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, fmtDur, fmtWhen, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { onMessage } from "../store.js";
-import { openModal, closeModal, modalOpen, fmtG, fmtMoney, statTile } from "../modal.js";
+import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "../modal.js";
 
 export const STATE_LABEL = {
   sealed: t("Sealed"), opened: t("Opened"), drying: t("Drying now"), dried: t("Dried"), loaded: t("In printer"), empty: t("Empty"),
@@ -21,7 +21,7 @@ const COLORS = [
 ];
 const WEIGHTS = [1000, 750, 500, 250, 2000];
 
-const TABS = [["", t("Overview")], ["spools", t("All spools")], ["printers", t("In the printers")], ["settings", t("Prices and settings")]];
+const TABS = [["", t("Overview")], ["spools", t("All spools")], ["printers", t("In the printers")], ["settings", t("Settings")]];
 
 let data = null;          // last /api/filament/overview
 let spools = [];          // all spools (not empty)
@@ -82,7 +82,7 @@ function drawOverview(body) {
   const s = data.summary;
   if (!spools.length && !data.stock.length) {
     body.innerHTML = `<div class="panel">${emptyState({ art: "spool", title: t("Keep track of your filament"),
-      text: t("Enter your filament spools, and PrintFarm keeps an eye on how much is left, what needs drying, which spools to fetch for the printers, and what each print costs.")
+      text: t("Enter your filament spools, and Spoolmill keeps an eye on how much is left, what needs drying, which spools to fetch for the printers, and what each print costs.")
         + `<br><span class="hint">${t("You don't need to enter your spools to get a price per print: without spools, your default price per kg is used.")}</span>`,
       actions: `<button class="btn primary lg" id="first">${icon("plus")}${t("Add your first spool")}</button><a class="btn lg" href="#/filament/settings">${t("Set filament price")}</a>` })}</div>`;
     $("#first").onclick = () => spoolForm();
@@ -90,30 +90,26 @@ function drawOverview(body) {
   }
   const fetch = data.to_fetch, drying = spools.filter((x) => x.state === "drying"),
     needDry = spools.filter((x) => x.needs_drying), buy = data.stock.filter((g) => g.to_buy > 0);
+  const kpi = (v, l, sub, go, warn) => `<${go ? `button data-go="${go}"` : "div"} class="kpi ${warn ? "warn" : ""}"><div class="v">${v}</div><div class="l">${esc(l)}</div>${sub ? `<div class="s">${sub}</div>` : ""}</${go ? "button" : "div"}>`;
+  const todo = [
+    ...fetch.map(fetchRow), ...drying.map(dryingRow), ...needDry.map(needDryRow),
+    ...buy.map((g) => `<div class="frow">${sw(g.color_hex)}<div class="main"><div class="title">${t("Buy {n}", { n: g.to_buy })}: ${esc(g.color_name || "")} ${esc(g.material)}</div>
+      <div class="meta">${t("{n} in stock, you want at least {m}", { n: g.spare, m: g.min_spools })}</div></div>
+      <button class="btn sm ghost" data-buy="${data.stock.indexOf(g)}">${t("Change")}</button></div>`),
+  ];
   body.innerHTML = `
-    <section class="stats auto">
-      ${statTile("ready", "spool", fmtG(s.grams), t("in stock"), `${s.spools} ${s.spools === 1 ? t("spool") : t("spools")}${s.value ? ` · ${t("value")} ${fmtMoney(s.value, cur())}` : ""}`, 'data-go="spools"')}
-      ${statTile(s.to_fetch ? "paused" : "success", "hand", s.to_fetch, t("to fetch for the printers"))}
-      ${statTile(s.needs_drying ? "paused" : s.drying ? "printing" : "success", "thermo", s.needs_drying, t("need drying"), s.drying ? `${s.drying} ${t("drying now")}` : "")}
-      ${statTile(s.to_buy ? "paused" : "success", "box", s.to_buy, t("to buy"))}
-      ${statTile("printing", "printer", s.loaded, t("spools in the printers"), "", 'data-go="printers"')}
+    <section class="kpis">
+      ${kpi(fmtG(s.grams), t("in stock"), `${s.spools} ${s.spools === 1 ? t("spool") : t("spools")}${s.value ? ` · ${fmtMoney(s.value, cur())}` : ""}`, "spools")}
+      ${kpi(s.loaded, t("spools in the printers"), "", "printers")}
+      ${kpi(s.to_fetch, t("to fetch for the printers"), "", "", s.to_fetch)}
+      ${kpi(s.needs_drying, t("need drying"), s.drying ? `${s.drying} ${t("drying now")}` : "", "", s.needs_drying)}
+      ${kpi(s.to_buy, t("to buy"), "", "", s.to_buy)}
     </section>
-    <div class="cols">
-      <section class="card"><div class="card-head"><h2>${t("Fetch for the printers")}</h2>${fetch.length ? `<span class="count">${fetch.length}</span>` : ""}</div>
-        ${fetch.length ? fetch.map(fetchRow).join("") : `<div class="all-good">${t("All printers have enough filament.")}</div>`}</section>
-      <section class="card"><div class="card-head"><h2>${t("Drying")}</h2>${drying.length + needDry.length ? `<span class="count">${drying.length + needDry.length}</span>` : ""}</div>
-        ${drying.map(dryingRow).join("")}${needDry.map(needDryRow).join("")}
-        ${drying.length + needDry.length ? "" : `<div class="all-good">${t("No spools need drying right now.")}</div>`}</section>
-      <section class="card"><div class="card-head"><h2>${t("Shopping list")}</h2>${buy.length ? `<span class="count">${buy.length}</span>` : ""}</div>
-        ${buy.map((g) => `<div class="frow">${sw(g.color_hex)}<div class="main"><div class="title">${esc(g.color_name || "")} ${esc(g.material)}</div>
-          <div class="meta">${t("{n} in stock, you want at least {m}", { n: g.spare, m: g.min_spools })}</div></div>
-          <span class="badge st-paused">${t("Buy {n}", { n: g.to_buy })}</span></div>`).join("")}
-        ${buy.length ? "" : `<div class="all-good">${t("Nothing missing.")}</div>`}
-        <p class="hint" style="margin:.6rem 0 0">${t("Click a colour below to set how many spools you always want in stock.")}</p></section>
-    </div>
-    <section class="card"><div class="card-head"><h2>${t("Stock per colour")}</h2><span class="spacer"></span>
-      <span class="hint">${t("Click to see the spools")}</span></div>
-      <div class="stock-grid">${data.stock.map(stockCard).join("")}</div></section>`;
+    ${todo.length ? `<div class="section-head"><h2>${t("To do")}</h2><span class="meta">${todo.length}</span></div>
+      <div class="panel f-todo">${todo.join("")}</div>` : ""}
+    <div class="section-head" ${todo.length ? 'style="margin-top:1.6rem"' : ""}><h2>${t("Stock per colour")}</h2><span class="meta">${data.stock.length}</span></div>
+    <div class="panel table-wrap"><table><thead><tr><th>${t("Colour")}</th><th class="num">${t("In stock")}</th><th class="hide-sm"></th><th></th></tr></thead>
+      <tbody>${data.stock.map(stockRow).join("")}</tbody></table></div>`;
 
   body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => location.hash = `#/filament/${b.dataset.go}`);
   body.querySelectorAll("[data-spool]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); spoolDetail(+b.dataset.spool); });
@@ -128,6 +124,7 @@ function drawOverview(body) {
   });
   body.querySelectorAll("[data-dry]").forEach((b) => b.onclick = () => dryForm(spools.find((x) => x.id === +b.dataset.dry)));
   body.querySelectorAll("[data-group]").forEach((b) => b.onclick = () => groupModal(data.stock[+b.dataset.group]));
+  body.querySelectorAll("[data-buy]").forEach((b) => b.onclick = () => groupModal(data.stock[+b.dataset.buy]));
 }
 
 function fetchRow(f) {
@@ -144,28 +141,27 @@ function fetchRow(f) {
 
 function dryingRow(s) {
   const done = s.drying_left_s === 0;
-  return `<div class="frow">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
+  return `<div class="frow">${sw(s.color_hex)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Drying")}: ${esc(spoolLong(s))}</div>
     <div class="meta">${done ? t("complete") : t("{left} left", { left: fmtDur(s.drying_left_s) })} · ${s.dry_temp}°C${s.location ? ` · ${esc(s.location)}` : ""}</div></div>
     <button class="btn sm ${done ? "green" : ""}" data-drydone="${s.id}">${t("Dried")}</button></div>`;
 }
 
 function needDryRow(s) {
-  return `<div class="frow">${sw(s.color_hex)}<div class="main"><div class="title"><a href="javascript:void 0" data-spool="${s.id}">${esc(spoolLong(s))}</a></div>
+  return `<div class="frow">${sw(s.color_hex)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Needs drying")}: ${esc(spoolLong(s))}</div>
     <div class="meta">${t("open for {d} days ({m} handles about {max})", { d: Math.floor(s.days_open), m: s.material, max: s.dry_days })}${s.printer_name ? ` · ${t("is in")} ${esc(s.printer_name)}` : ""}</div></div>
     <button class="btn sm" data-dry="${s.id}">${t("Dry")}</button></div>`;
 }
 
-function stockCard(g, i) {
+function stockRow(g, i) {
   const c = g.counts;
-  const pills = [["sealed", ""], ["opened", ""], ["dried", "good"], ["drying", "info"], ["loaded", "info"]]
+  const pills = [["sealed", "idle"], ["opened", "idle"], ["dried", "success"], ["drying", "printing"], ["loaded", "printing"]]
     .filter(([k]) => c[k]).map(([k, cls]) => `<span class="badge st-${cls}">${c[k]} ${STATE_LABEL[k].toLowerCase()}</span>`);
   if (g.to_buy) pills.push(`<span class="badge st-paused">${t("buy {n}", { n: g.to_buy })}</span>`);
   if (g.needs_drying) pills.push(`<span class="badge st-paused">${g.needs_drying} ${t("need drying")}</span>`);
   if (!g.spools) pills.push(`<span class="badge st-failed">${t("none in stock")}</span>`);
-  return `<button class="stock-card" data-group="${i}"><div class="head">${sw(g.color_hex)}<div><div class="name">${esc(g.color_name || t("No colour"))}</div>
-    <div class="mat">${esc(g.material)}</div></div></div>
-    <div class="big">${fmtG(g.grams)} <small>${g.spools} ${g.spools === 1 ? t("spool") : t("spools")}${g.min_spools ? ` · ${t("min.")} ${g.min_spools}` : ""}</small></div>
-    <div class="badges">${pills.join("")}</div></button>`;
+  return `<tr class="link" data-group="${i}"><td><div class="f-col">${sw(g.color_hex, "sm")}<span><strong>${esc(g.color_name || t("No colour"))}</strong> <span class="faint">${esc(g.material)}</span></span></div></td>
+    <td class="num"><strong>${fmtG(g.grams)}</strong> <span class="faint">· ${g.spools} ${g.spools === 1 ? t("spool") : t("spools")}${g.min_spools ? ` · ${t("min.")} ${g.min_spools}` : ""}</span></td>
+    <td class="hide-sm"><div class="f-pills">${pills.join("")}</div></td><td class="num">${icon("chevron")}</td></tr>`;
 }
 
 function groupModal(g) {
@@ -233,7 +229,7 @@ function drawPrinters(body) {
     body.innerHTML = `<div class="panel">${emptyState({ art: "printer", title: t("You don't have any printers yet"), actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` })}</div>`;
     return;
   }
-  body.innerHTML = `<p class="lead">${t("Tell PrintFarm which spool is where. Then usage is taken off the spool automatically after each print, and you're told before it runs out.")}</p>
+  body.innerHTML = `<p class="lead">${t("Tell Spoolmill which spool is where. Then usage is taken off the spool automatically after each print, and you're told before it runs out.")}</p>
     <div class="card">${data.printers.map((p) => {
       const used = new Set(p.spools.map((s) => s.slot));
       const amsOnly = p.ams.filter((a) => !used.has(a.global_slot));
@@ -400,7 +396,7 @@ function dryForm(s) {
 
 function weighForm(s) {
   const m = openModal(`<h2>${t("Weigh the spool")}</h2>
-    <p>${t("Put the spool on a kitchen scale and type what it weighs. PrintFarm subtracts the empty spool ({e} g).", { e: Math.round(s.empty_spool_g) })}</p>
+    <p>${t("Put the spool on a kitchen scale and type what it weighs. Spoolmill subtracts the empty spool ({e} g).", { e: Math.round(s.empty_spool_g) })}</p>
     <form class="form" id="wf"><div class="field"><label for="gross">${t("Weight with spool (grams)")}</label><input id="gross" type="number" min="0" step="1" required style="max-width:180px"></div>
       <div class="hint" id="calc"></div>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Save")}</button></div></form>`);
@@ -424,11 +420,11 @@ function spoolForm(spool = null, preset = {}) {
       <div class="field"><label>${t("Material")}</label><div class="picks" id="mats">${MATERIALS.map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.material}">${x}</button>`).join("")}</div>
         <input id="material" value="${esc(v.material)}" maxlength="30" required placeholder="${t("or type your own, e.g. PLA Matte")}"></div>
       <div class="field"><label>${t("Colour")}</label><div class="swatches" id="cols">${COLORS.map(([n, h]) => `<button type="button" title="${n}" aria-label="${n}" data-n="${n}" data-h="${h}" style="background:${h}" aria-pressed="${n === v.color_name}"></button>`).join("")}</div>
-        <div class="row"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Colour name, e.g. Jade White")}" style="flex:1"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Pick the exact colour")}"></div></div>
+        <div class="f-colrow"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Colour name, e.g. Jade White")}"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Pick the exact colour")}" aria-label="${t("Pick the exact colour")}"></div></div>
       <div class="two">
         <div class="field"><label for="brand">${t("Brand")} <span class="hint">(${t("optional")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="Bambu, Prusament, eSun …" list="brands"></div>
         <div class="field"><label for="price">${t("Price per spool")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0">
-          <span class="hint">${t("What you paid for this spool. Used to work out what each print costs.")}</span></div>
+          <span class="hint" id="perkg"></span></div>
       </div>
       <div class="field"><label>${t("Filament on the spool (net)")}</label><div class="picks" id="wts">${WEIGHTS.map((w) => `<button type="button" data-v="${w}" aria-pressed="${w === v.net_weight_g}">${fmtG(w)}</button>`).join("")}
         <input id="net" type="number" min="1" value="${v.net_weight_g}" style="width:110px;padding:.35rem .6rem;border:1px solid var(--line);border-radius:9px;background:var(--bg)"> <span class="hint" style="align-self:center">g</span></div></div>
@@ -452,6 +448,29 @@ function spoolForm(spool = null, preset = {}) {
   const wts = m.querySelector("#wts"), net = m.querySelector("#net");
   wts.querySelectorAll("button").forEach((b) => b.onclick = () => { net.value = b.dataset.v; press(wts, b); });
   net.oninput = () => press(wts, [...wts.querySelectorAll("button")].find((b) => b.dataset.v === net.value));
+  // price per spool: filled in from the last spool of the same material (and brand), else from the default price per kg,
+  // until you type your own. The hint shows what that is per kg, so spools of different sizes compare.
+  const price = m.querySelector("#price"), perkg = m.querySelector("#perkg"), brand = m.querySelector("#brand");
+  let priceTyped = isEdit || !!v.price;
+  const guessPrice = () => {
+    const mt = mat.value.trim().toUpperCase(), br = brand.value.trim().toLowerCase();
+    const same = [...spools].reverse().filter((x) => x.price > 0 && x.material.toUpperCase() === mt);
+    const hit = same.find((x) => br && x.brand.toLowerCase() === br) || same[0];
+    const kg = (+net.value || 1000) / 1000;
+    if (hit) return Math.round(hit.price / ((hit.net_weight_g || 1000) / 1000) * kg * 100) / 100;
+    const d = data?.settings?.default_price_per_kg;
+    return d ? Math.round(d * kg * 100) / 100 : 0;
+  };
+  const showPerKg = () => {
+    const p = +price.value, kg = (+net.value || 1000) / 1000;
+    perkg.textContent = p ? `= ${fmtMoney(p / kg, cur())}/kg` : t("Used for the price of each print.");
+  };
+  const refreshPrice = () => { if (!priceTyped) { const g = guessPrice(); price.value = g || ""; } showPerKg(); };
+  price.oninput = () => { priceTyped = price.value !== ""; showPerKg(); };
+  [mat, brand, net].forEach((x) => x.addEventListener("input", refreshPrice));
+  mats.querySelectorAll("button").forEach((b) => b.addEventListener("click", refreshPrice));
+  wts.querySelectorAll("button").forEach((b) => b.addEventListener("click", refreshPrice));
+  refreshPrice();
   let state = v.state;
   const sts = m.querySelector("#sts");
   if (sts) sts.querySelectorAll("button").forEach((b) => b.onclick = () => { state = b.dataset.v; press(sts, b); });
@@ -554,14 +573,15 @@ registerPrinterSection({
     const info = shared.ov.printers.find((x) => x.id === p.id);
     if (!info) return "";
     const warn = shared.ov.to_fetch.filter((f) => f.printer_id === p.id);
-    return `<div class="dsec"><h3>${t("Filament in the printer")}</h3>
+    return `<div class="dsec"><h3>${t("Filament")}</h3>
       ${warn.map((f) => `<div class="alert ${f.reason === "low" ? "warn" : ""}" style="margin-bottom:.7rem">${icon("alert")}<span>${esc(spoolName(f.spool))}: ${esc(fetchWhy(f))}. ${esc(cap(fetchWhere(f)))}.</span></div>`).join("")}
       ${info.spools.length ? info.spools.map((s) => `<div class="row" style="gap:.7rem;margin-bottom:.6rem">${sw(s.color_hex)}
           <div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><strong>${esc(spoolName(s))}</strong><span class="num">${fmtG(s.remaining_g)}</span></div>
           <div class="faint" style="font-size:.84rem">${esc([s.slot_label, s.brand, `#${s.id}`].filter(Boolean).join(" · "))}</div>
           <div class="bar st-${s.low ? "paused" : "success"}" style="margin-top:.3rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></div></div>`).join("")
-        : `<p class="muted" style="margin:0 0 .7rem">${t("Tell PrintFarm which spool is loaded, so usage is taken off automatically and you're told before it runs out.")}</p>`}
-      <div class="btn-row"><a class="btn sm" href="#/filament/printers">${icon("spool")}${info.spools.length ? t("Change spool") : t("Load spool")}</a></div></div>`;
+        : ""}
+      <div class="dsec-row">${info.spools.length ? "" : `<span class="muted" title="${esc(t("Tell Spoolmill which spool is loaded, so usage is taken off automatically and you're told before it runs out."))}">${t("No spool set")}</span>`}
+        <a class="btn sm ${info.spools.length ? "ghost" : ""}" href="#/filament/printers">${icon("spool")}${info.spools.length ? t("Change spool") : t("Load spool")}</a></div></div>`;
   },
 });
 // keep the drawer fresh: when the filament cache changes, the printer drawer redraws on the next printer update anyway;

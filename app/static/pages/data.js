@@ -66,7 +66,7 @@ registerPage({
             <select class="input" data-k="${r.key}">${choices(r.days.includes(s[r.key]) ? r.days : [...r.days, s[r.key]]).map((c) =>
               `<option value="${c.d}" ${c.d === s[r.key] ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></label>`).join("")}
             <div class="toggle-row"><span class="ti">${icon("camera")}</span>
-              <div><strong>${t("Camera pictures")}</strong><p>${t("Never stored. PrintFarm only shows the live picture.")}</p></div><span class="tag">${t("Not stored")}</span></div>
+              <div><strong>${t("Camera pictures")}</strong><p>${t("Never stored. Spoolmill only shows the live picture.")}</p></div><span class="tag">${t("Not stored")}</span></div>
             <div class="toggle-row"><span class="ti">${icon("shield")}</span>
               <div><strong>${t("Backups")}</strong><p>${t("How many backups to keep is set on the Backup page.")}</p></div>
               <a class="btn sm ghost" href="#/system">${t("Open")}</a></div>

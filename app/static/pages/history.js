@@ -8,7 +8,7 @@ const OUT = {
   success: ["success", "check", "Finished"],
   failed: ["failed", "alert", "Failed"],
   cancelled: ["offline", "stop", "Stopped"],
-  null: ["printing", "printer", "I gang"],
+  null: ["printing", "printer", "Printing"],
 };
 
 registerPage({
@@ -22,13 +22,10 @@ registerPage({
     const done = rows.filter((r) => r.outcome);
     const ok = done.filter((r) => r.outcome === "success").length;
     const hours = done.reduce((s, r) => s + (r.ended_at - r.started_at), 0) / 3600;
+    const sub = main.querySelector(".page-head .sub, .page-head p");
+    if (sub && done.length) sub.textContent = [t("{n} prints", { n: done.length }), `${Math.round((ok / done.length) * 100)}% ${t("succeeded")}`,
+      `${Math.round(hours)} ${t("h")} ${t("print time")}`].join(" · ");
     $("#hist").outerHTML = rows.length ? `
-      <div class="stats" style="margin-bottom:1rem">
-        ${stat("success", "check", ok, t("prints done"))}
-        ${stat("failed", "alert", done.length - ok, t("failed or stopped"))}
-        ${stat("printing", "clock", `${Math.round(hours)}<small> ${t("h")}</small>`, t("total print time"))}
-        ${stat("ready", "sparkles", done.length ? `${Math.round((ok / done.length) * 100)}<small>%</small>` : "–", t("succeeded"))}
-      </div>
       <div class="panel table-wrap"><table><thead><tr><th>${t("Print")}</th><th class="hide-sm">${t("Printer")}</th><th class="hide-sm">${t("Started")}</th><th>${t("Duration")}</th><th>${t("Result")}</th></tr></thead><tbody>
       ${rows.map((r) => {
         const [st, ic, label] = OUT[r.outcome] || OUT.null;
@@ -43,4 +40,3 @@ registerPage({
   },
 });
 
-const stat = (st, ic, v, l) => `<div class="card stat st-${st}" style="cursor:default"><span class="si">${icon(ic)}</span><span><div class="v">${v}</div><div class="l">${esc(l)}</div></span></div>`;

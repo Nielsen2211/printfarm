@@ -172,18 +172,19 @@ function renderDrawer() {
           ${icon("upload", "lg")}<strong id="drop-text">${t("Choose a file")}</strong><span class="hint">${t("or drag it here")} · ${p.accepts.join(", ")}</span></label>
         <div class="btn-row" style="margin-top:.7rem"><button class="btn primary" id="start" disabled>${icon("play")}${t("Start print")}</button>
         <span class="hint">${esc(p.can_start ? "" : whyNot(p))}</span></div></div>` : ""}
-      <div class="dsec"><h3>${t("Temperatures")}</h3><dl class="kv">
-        <dt>${t("Nozzle")}</dt><dd>${fmtTemp(st.nozzle_temp, st.nozzle_target)}</dd>
-        <dt>${t("Bed")}</dt><dd>${fmtTemp(st.bed_temp, st.bed_target)}</dd>
-        ${st.chamber_temp != null ? `<dt>${t("Chamber")}</dt><dd>${fmtTemp(st.chamber_temp)}</dd>` : ""}</dl></div>
+      <div class="dsec dsec-line"><h3>${t("Temperatures")}</h3><div class="temps-line">
+        <span>${t("Nozzle")} <b>${fmtTemp(st.nozzle_temp, st.nozzle_target)}</b></span>
+        <span>${t("Bed")} <b>${fmtTemp(st.bed_temp, st.bed_target)}</b></span>
+        ${st.chamber_temp != null ? `<span>${t("Chamber")} <b>${fmtTemp(st.chamber_temp)}</b></span>` : ""}</div></div>
       ${ams.length ? `<div class="dsec"><h3>${t("Filament in AMS")}</h3><div class="ams">${ams.map((a) =>
         `<span class="spool"><i style="background:${esc(a.color)}"></i>${esc(a.type)}${a.remain >= 0 ? ` · ${a.remain}%` : ""}</span>`).join("")}</div></div>` : ""}
       ${printerSectionsHtml(p)}
       <div class="dsec"><h3>${t("Printer")}</h3><dl class="kv">
         <dt>${t("Type")}</dt><dd>${esc(KIND_INFO[p.kind]?.label || p.kind)}</dd>
         ${p.model ? `<dt>${t("Model")}</dt><dd>${esc(p.model)}</dd>` : ""}
-        ${p.group ? `<dt>${t("Placement")}</dt><dd>${esc(p.group)}</dd>` : ""}</dl>
-        <div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Edit")}</a></div></div>
+        ${p.group ? `<dt>${t("Placement")}</dt><dd>${esc(p.group)}</dd>` : ""}
+        ${printerSectionsHtml(p, false, "facts")}</dl>
+        <div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Edit")}</a>${printerSectionsHtml(p, false, "actions")}</div></div>
     </div>`;
 
   $(".close", d).onclick = closePrinter;
@@ -265,7 +266,7 @@ export function editPrinterForm(el, p, { onDone }) {
     if (r?.id) { store.printers.set(r.id, r); onDone?.(); }
   };
   $("#del", el).onclick = async () => {
-    if (!(await confirmModal(t("Delete {name}?", { name: p.name }), t("The printer and its history are removed from PrintFarm. The printer itself is not affected."), t("Delete"), true))) return;
+    if (!(await confirmModal(t("Delete {name}?", { name: p.name }), t("The printer and its history are removed from Spoolmill. The printer itself is not affected."), t("Delete"), true))) return;
     if (await act(() => api(`/api/printers/${p.id}`, { method: "DELETE" }), t("{name} was deleted", { name: p.name }))) {
       store.printers.delete(p.id); onDone?.();
     }

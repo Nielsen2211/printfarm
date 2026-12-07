@@ -23,7 +23,7 @@ add_translations("da", {
     "The file isn't in the library": "Filen findes ikke i biblioteket",
     "Unknown priority": "Ukendt prioritet",
     "Printer not found": "Printeren findes ikke",
-    "Interrupted when PrintFarm restarted": "Afbrudt da PrintFarm genstartede",
+    "Interrupted when Spoolmill restarted": "Afbrudt da Spoolmill genstartede",
     "Auto start is on": "Automatisk start er slået til",
     "Auto start is paused": "Automatisk start er sat på pause",
     "Quantity must be between 1 and 10000": "Antal skal være mellem 1 og 10000",
