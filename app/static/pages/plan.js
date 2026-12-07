@@ -4,6 +4,7 @@ import { registerPage } from "../router.js";
 import { t } from "../i18n.js";
 import { $, act, api, deferWhileTouching, esc, fmtClock, fmtDur, icon, pageHead, toast } from "../ui.js";
 import { moduleOn } from "../store.js";
+import { openModal, closeModal } from "../modal.js";
 import { dayForm, fmtAt, fmtGrams, isNow, live, swatches } from "../queue-common.js";
 
 let hours = 24;
@@ -12,23 +13,38 @@ registerPage({
   id: "plan", title: "Plan", icon: "clock", order: 24, module: "queue",
   match: /^plan$/,
   render(main) {
-    main.innerHTML = pageHead(t("Plan"), t("When to come by the printers, and what happens in the next hours.")) + `
+    main.innerHTML = pageHead(t("Plan"), t("When to come by the printers.")) + `
       <div class="card pad-lg q-next" id="pl-next"><span class="spinner"></span></div>
       <div class="card q-tl-card"><div class="section-head" style="margin-top:0"><h2>${t("The next hours")}</h2><span class="spacer"></span>
         <span class="segmented" id="pl-h">${[12, 24, 48].map((h) => `<button data-h="${h}" aria-pressed="${h === hours}">${t("{n} h", { n: h })}</button>`).join("")}</span></div>
         <div class="q-tl" id="pl-tl"></div>
         <div class="q-legend"><span><i class="q-l-now"></i>${t("Printing now")}</span><span><i class="q-l-plan"></i>${t("Planned from the queue")}</span>
-          <span><i class="q-l-wait"></i>${t("Done, waiting to be cleared")}</span><span id="pl-legend-extra"></span></div></div>
-      <div class="q-layout"><div class="card"><h3 class="q-h3">${t("Upcoming visits to the printers")}</h3><div id="pl-rounds"></div></div>
-        <aside class="q-side"><form class="card" id="pl-day"><h3 class="q-h3">${t("Working hours")}</h3>
-          <p class="hint">${t("The queue picks prints so they finish when you're there to clear the plate.")}</p>
-          <div id="pl-day-form"></div><div class="btn-row end" style="margin-top:1rem"><button class="btn primary" type="submit">${t("Save")}</button></div></form></aside></div>`;
+          <span><i class="q-l-wait"></i>${t("Done, waiting to be cleared")}</span><span id="pl-legend-extra"></span>
+          <span class="spacer"></span><button type="button" class="q-day-link" id="pl-day"></button></div></div>
+      <div class="card pl-visits"><h3 class="q-h3">${t("Upcoming visits to the printers")}</h3><div id="pl-rounds"></div></div>`;
     main.querySelectorAll("#pl-h button").forEach((b) => b.onclick = () => {
       hours = +b.dataset.h;
       main.querySelectorAll("#pl-h button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       load();
     });
-    let dayState = null, form = null;
+    let sched = null;
+    const dayLabel = () => sched.mode === "rounds"
+      ? t("{n} set times a day", { n: sched.rounds.length })
+      : `${t("Working hours")} ${sched.awake_from}–${sched.awake_to}`;
+    $("#pl-day").onclick = () => {
+      if (!sched) return;
+      const state = JSON.parse(JSON.stringify(sched));
+      const m = openModal(`<h2>${t("Working hours")}</h2><p class="hint">${t("The queue picks prints so they finish when you're there to clear the plate.")}</p>
+        <form id="pl-day-f"><div id="pl-day-form"></div><div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button>
+        <button class="btn primary">${t("Save")}</button></div></form>`);
+      const form = dayForm($("#pl-day-form", m), state, { rounds: moduleOn("rounds") });
+      $("[data-close]", m).onclick = closeModal;
+      $("#pl-day-f", m).onsubmit = async (e) => {
+        e.preventDefault();
+        form.sync();
+        if (await act(() => api("/api/queue/settings", { method: "PUT", body: { schedule: state } }), t("Saved. The plan is updated."))) { closeModal(); sched = null; load(); }
+      };
+    };
     const load = deferWhileTouching(async () => {
       let plan, status;
       try { [plan, status] = await Promise.all([api(`/api/queue/plan?hours=${Math.max(hours, 24)}`), api("/api/queue/status")]); }
@@ -37,16 +53,9 @@ registerPage({
       drawNext(plan);
       drawTimeline(plan, status.schedule);
       drawRounds(plan);
-      if (!dayState) {
-        dayState = JSON.parse(JSON.stringify(status.schedule));
-        form = dayForm($("#pl-day-form"), dayState, { rounds: moduleOn("rounds") });
-      }
+      sched = status.schedule;
+      $("#pl-day").innerHTML = `${icon("clock")}<span>${esc(dayLabel())}</span>`;
     });
-    $("#pl-day").onsubmit = async (e) => {
-      e.preventDefault();
-      form.sync();
-      if (await act(() => api("/api/queue/settings", { method: "PUT", body: { schedule: dayState } }), t("Saved. The plan is updated."))) load();
-    };
     load();
     return live(load, { printersEvery: 15000 });
   },
@@ -57,8 +66,7 @@ function drawNext(plan) {
   const el = $("#pl-next");
   const head = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Next round") : t("Next time you come by")}</h3>`;
   if (!r) {
-    el.innerHTML = `${head}<div class="q-when">${t("Nothing planned")}</div>
-      <p class="hint">${t("When the printers are printing or something is in the queue, you can see here when to clear plates.")}</p>`;
+    el.innerHTML = `${head}<div class="q-when">${t("Nothing planned")}</div>`;
     return;
   }
   const now = isNow(r.at);
@@ -68,9 +76,9 @@ function drawNext(plan) {
   const fil = r.filament.filter((f) => f.grams > 0).map((f) => `<li>${swatches([f.color].filter(Boolean))}<strong>${esc(f.type || t("Unknown"))}</strong><span></span><small>${fmtGrams(f.grams)}</small></li>`).join("");
   el.innerHTML = `${head}<div class="q-when">${now ? t("Now") : esc(fmtAt(r.at))}${now ? "" : ` <span class="hint">${t("in")} ${fmtDur(r.at - plan.now)}</span>`}</div>
     <div class="q-round-cols">
-      <div><h4>${t("Clear plates")} (${r.plates.length})</h4><ul>${plates || `<li class="hint">${t("None")}</li>`}</ul></div>
-      <div><h4>${t("Then starts")} (${r.starts.length})</h4><ul>${starts || `<li class="hint">${t("Nothing from the queue")}</li>`}</ul></div>
-      <div><h4>${t("Filament used")}</h4><ul>${fil || `<li class="hint">–</li>`}</ul></div></div>`;
+      ${plates ? `<div><h4>${t("Clear plates")} (${r.plates.length})</h4><ul>${plates}</ul></div>` : ""}
+      ${starts ? `<div><h4>${t("Then starts")} (${r.starts.length})</h4><ul>${starts}</ul></div>` : ""}
+      ${fil ? `<div><h4>${t("Filament used")}</h4><ul>${fil}</ul></div>` : ""}</div>`;
 }
 
 function drawTimeline(plan, sched) {

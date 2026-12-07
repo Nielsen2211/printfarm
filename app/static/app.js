@@ -1,7 +1,7 @@
 // Boot: load data, register pages, start live updates, show the setup wizard on first run.
 import { $, api } from "./ui.js";
 import { LANGUAGES, chooseLanguage, lang, langChosen, setLang, t } from "./i18n.js";
-import { connectLive, loadAll, store, subscribe } from "./store.js";
+import { connectLive, loadAll, onMessage, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
@@ -9,6 +9,7 @@ import "./pw-peek.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { initUpdates } from "./updates.js";
 import { initMenu } from "./menu.js";
+import { loadBrand, setBrand } from "./brand.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -28,6 +29,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#moda
 window.addEventListener("hashchange", closePrinter);
 subscribe(renderNav);
 
+loadBrand();
+onMessage("brand", setBrand);
+window.addEventListener("hashchange", () => loadBrand());  // a logo set on the request page or on quotes shows up too
 api("/api/info").then((i) => { $("#version").textContent = `v${i.version}`; }).catch(() => {});
 
 authGate()

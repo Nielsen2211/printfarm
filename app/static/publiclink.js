@@ -123,10 +123,11 @@ export function mountPublicLink(el, { compact = false } = {}) {
     if (!alive) return;
     if (!st) { el.innerHTML = ""; return; }
     const off = st.phase === "off" && !st.provider;
-    const showChoices = off || picking;
+    const locked = !st.auth && off;  // without login: only say so, no choices to look at yet
+    const showChoices = (off || picking) && !locked;
     const head = compact ? "" : `<div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico ${st.phase === "on" ? "ok" : ""}">${icon("globe")}</span>
         <div style="flex:1"><h2>${t("Open Spoolmill from anywhere")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("A link that works on any phone or computer. Nothing to open on your router, and nothing to install for the people who use it. They log in with your password.")}</p></div></div>`;
+        <p class="muted" style="margin:.3rem 0 0">${t("A link that works on any phone. Nothing to set up on your router.")}</p></div></div>`;
     const loginFirst = !st.auth ? `<div class="alert warn" style="margin-top:1rem">${icon("lock")}<span>${t("Turn on login first. Anyone with the link could otherwise control your printers.")}</span></div>` : "";
     const cantInstall = showChoices && !st.can_install && !(st.installed.tailscale || st.installed.cloudflared)
       ? `<p class="hint">${t("Spoolmill installs the programs by itself on Linux, e.g. a Raspberry Pi. On this computer, install Tailscale or cloudflared first.")}</p>` : "";
@@ -134,8 +135,8 @@ export function mountPublicLink(el, { compact = false } = {}) {
       ? `<p class="hint" style="margin:.8rem 0 0">${t("Want to use another account?")} <button class="linkish" id="pl-forget">${t("Log out of Tailscale and Cloudflare here")}</button></p>` : "";
     el.innerHTML = `${head}${loginFirst}
       <div style="margin-top:${compact ? 0 : 1}rem">${showChoices ? choices() : ""}${picking === "cloudflare" ? cfForm() : ""}${cantInstall}
-        ${!showChoices || picking === "tailscale" ? `<div class="pl-status">${status()}</div>` : ""}</div>
-      ${!showChoices && st.phase !== "on" ? `<p class="hint" style="margin-top:.8rem"><button class="linkish" id="pl-change" style="margin:0">${t("Choose another way")}</button></p>` : ""}
+        ${(!showChoices && !locked) || picking === "tailscale" ? `<div class="pl-status">${status()}</div>` : ""}</div>
+      ${!showChoices && !locked && st.phase !== "on" ? `<p class="hint" style="margin-top:.8rem"><button class="linkish" id="pl-change" style="margin:0">${t("Choose another way")}</button></p>` : ""}
       ${st.phase === "on" && !compact ? `<p class="hint" style="margin:.8rem 0 0"><button class="linkish" id="pl-change" style="margin:0">${t("Choose another way")}</button></p>` : ""}
       ${picking === "pick" ? `<p class="hint" style="margin-top:.8rem"><button class="linkish" id="pl-cancel" style="margin:0">${t("Cancel")}</button></p>` : ""}
       ${forget}`;

@@ -100,7 +100,7 @@ registerPage({
       if (!alive || !keys) return;
       const ex = examples(base, fresh?.key);
       main.innerHTML = pageHead(t("API for other programs"),
-        t("Let a webshop, a spreadsheet or your own script read printer status and add print jobs and orders."),
+        t("Let a webshop or a script read status and add print jobs."),
         `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`) +
         `<div class="stack api-page" style="max-width:900px">
         ${fresh ? `<section class="card pad-lg"><div class="alert ok">${icon("check")}<span>${t("Your new key. Copy it now: it is only shown this once.")}</span></div>

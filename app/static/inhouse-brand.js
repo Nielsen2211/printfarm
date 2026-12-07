@@ -76,6 +76,7 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
     const fd = new FormData();
     fd.append("file", blob, "logo.png");
     const r = await act(() => api("/api/inhouse/logo", { method: "POST", body: fd }));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (!r) return;
     S.logo = r.logo;
     drawLogo(); drawPreview();
@@ -90,6 +91,7 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
   $("#br-fit", el).onclick = () => S.logo && upload(S.logo);
   $("#br-del", el).onclick = async () => {
     const r = await act(() => api("/api/inhouse/logo", { method: "DELETE" }));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (!r) return;
     S.logo = ""; S.fromLogo = "";
     drawLogo(); drawSwatches(); drawPreview();

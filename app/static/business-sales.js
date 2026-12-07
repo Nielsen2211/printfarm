@@ -3,7 +3,7 @@
 import "./lang/da/business-sales.js";
 import { $, $$, esc, api, toast, act, confirmModal, icon, emptyState } from "./ui.js";
 import { t, LOCALE } from "./i18n.js";
-import { B, cur, num, money, fmtDay, today, pill, refresh, formModal, field, values, statCard } from "./pages/business.js";
+import { B, cur, num, money, fmtDay, today, pill, refresh, formModal, field, values } from "./pages/business.js";
 
 const S = { rates: null, settings: null, calc: null, last: null, timer: null };
 
@@ -59,7 +59,7 @@ export async function renderCalc(main, kind, id) {
   if (addTo) S.calc.private = addTo.private;
   const c = S.calc;
   main.innerHTML = `<div class="page-head"><div><h1>${t("Price calculator")}</h1>
-      <p class="sub">${t("What a print costs you, and what to charge. Filament, electricity, machine time, your time and profit, with VAT.")}</p></div>
+      <p class="sub">${t("What it costs you, and what to charge.")}</p></div>
       <span class="spacer"></span><button class="btn ghost" id="rates">${icon("settings")}${t("Your rates")}</button></div>
     ${addTo ? `<div class="alert info">${t("You are adding a line to {doc}.", { doc: `<b>${esc(docName(addTo))}</b>` })}
       <a href="#/business/quotes/${addTo.id}">${t("Back without adding")}</a></div>` : ""}
@@ -335,13 +335,12 @@ export async function salesOverview(el) {
   if (!el) return;
   const ov = await api("/api/business/sales/overview").catch(() => null);
   if (!ov || !el.isConnected) return;
-  if (!ov.quotes_waiting && !ov.unpaid && !ov.drafts && !ov.quotes_expired) { el.innerHTML = ""; return; }
-  el.innerHTML = `<section class="stats biz-gap">
-    ${statCard(t("Quotes waiting"), ov.quotes_waiting, ov.quotes_waiting ? t("worth {v}", { v: money(ov.quotes_value) }) : ov.quotes_expired ? t("{n} expired", { n: ov.quotes_expired }) : t("no answers to wait for"), "#/business/quotes", "printing", "edit")}
-    ${statCard(t("Unpaid invoices"), ov.unpaid, ov.unpaid ? money(ov.unpaid_value) : t("everything is paid"), "#/business/quotes/invoices", ov.overdue ? "failed" : "ready", "clock")}
-    ${ov.overdue ? statCard(t("Overdue"), ov.overdue, money(ov.overdue_value), "#/business/quotes/invoices", "failed", "alert") : ""}
-    ${statCard(t("Invoiced this month"), Math.round(ov.invoiced_month), t("{cur} excl. VAT", { cur: esc(cur()) }), "#/business/quotes/invoices", "success", "check")}
-  </section>`;
+  if (!ov.quotes_waiting && !ov.unpaid && !ov.drafts && !ov.quotes_expired && !ov.invoiced_month) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<span>${t("Sales")}</span>
+    <a href="#/business/quotes/quotes"><b>${num(ov.quotes_waiting)}</b> ${t("quotes waiting")}${ov.quotes_waiting ? ` (${money(ov.quotes_value)})` : ""}</a>
+    <a href="#/business/quotes/invoices" class="${ov.overdue ? "biz-neg" : ""}"><b>${num(ov.unpaid)}</b> ${t("unpaid invoices")}${ov.overdue ? ` · ${t("{n} overdue", { n: ov.overdue })}` : ""}</a>
+    <a href="#/business/quotes/invoices"><b>${money(ov.invoiced_month)}</b> ${t("invoiced this month")}</a>`;
 }
 
 export function orderInvoiceButton(o) {
@@ -366,19 +365,18 @@ export async function renderDocs(main, sub) {
   ]);
   await loadSettings();
   main.innerHTML = `<div class="page-head"><div><h1>${t("Quotes & invoices")}</h1>
-      <p class="sub">${t("Send a nice quote, and turn it into an order and an invoice when the customer says yes.")}</p></div>
+      <p class="sub">${t("Quote, then order and invoice.")}</p></div>
       <span class="spacer"></span>
-      <button class="btn ghost" id="doc-settings">${icon("settings")}${t("Your details")}</button>
+      <button class="btn ghost icon-only" id="doc-settings" title="${t("Your details")}" aria-label="${t("Your details")}">${icon("settings")}</button>
       <button class="btn" id="new-invoice">${icon("plus")}${t("New invoice")}</button>
       <button class="btn primary" id="new-quote">${icon("plus")}${t("New quote")}</button></div>
-    ${!S.settings.sender?.name || !S.settings.vat_number ? `<div class="alert info doc-setup">${icon("info")}<span>${t("Add your company name, CVR number, bank details and logo once, and they go on every quote and invoice.")}</span>
-      <button class="btn sm primary" id="doc-setup">${t("Add your details")}</button></div>` : ""}
-    <section class="stats biz-gap">
-      ${statCard(t("Waiting for answer"), ov.quotes_waiting, ov.quotes_waiting ? t("worth {v}", { v: money(ov.quotes_value) }) : t("quotes"), "#/business/quotes/quotes", "printing", "edit")}
-      ${statCard(t("Unpaid invoices"), ov.unpaid, ov.unpaid ? money(ov.unpaid_value) : t("everything is paid"), "#/business/quotes/invoices", ov.overdue ? "failed" : "ready", "clock")}
-      ${statCard(t("Overdue"), ov.overdue, ov.overdue ? money(ov.overdue_value) : t("nothing overdue"), "#/business/quotes/invoices", ov.overdue ? "failed" : "ready", "alert")}
-      ${statCard(t("Invoiced this month"), Math.round(ov.invoiced_month), t("{cur} excl. VAT", { cur: esc(cur()) }), "#/business/quotes/invoices", "success", "check")}
-    </section>
+    ${!S.settings.sender?.name || !S.settings.vat_number ? `<p class="biz-hintline">${icon("info")}<span>${t("Your company name, CVR and bank details are missing on the PDFs.")}</span>
+      <button class="btn sm" id="doc-setup">${t("Add your details")}</button></p>` : ""}
+    <p class="biz-facts">
+      <a href="#/business/quotes/quotes"><b>${num(ov.quotes_waiting)}</b> ${t("quotes waiting")}${ov.quotes_waiting ? ` (${money(ov.quotes_value)})` : ""}</a>
+      <a href="#/business/quotes/invoices"><b>${num(ov.unpaid)}</b> ${t("unpaid invoices")}${ov.unpaid ? ` (${money(ov.unpaid_value)})` : ""}</a>
+      ${ov.overdue ? `<a href="#/business/quotes/invoices" class="biz-neg"><b>${num(ov.overdue)}</b> ${t("overdue")} (${money(ov.overdue_value)})</a>` : ""}
+      <a href="#/business/quotes/invoices"><b>${money(ov.invoiced_month)}</b> ${t("invoiced this month")}</a></p>
     <div class="toolbar"><div class="segmented" role="group">
         <button type="button" data-k="quote" aria-pressed="${listKind === "quote"}">${t("Quotes")}</button>
         <button type="button" data-k="invoices" aria-pressed="${listKind === "invoices"}">${t("Invoices")}</button></div>
@@ -435,12 +433,12 @@ export async function renderDoc(main, id) {
               ${products.filter((p) => !p.archived).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` : ""}</div>` : ""}
           <div class="doc-totals" id="doc-totals"></div>
         </section>
-        ${!d.editable ? roTexts(d) : `<section class="panel biz-block"><div class="biz-block-head"><h2>${t("Text on the document")}</h2></div>
+        ${!d.editable ? roTexts(d) : `<details class="panel biz-block biz-more" ${d.title || d.intro || d.note ? "open" : ""}><summary class="biz-block-head"><h2>${t("Text on the document")}</h2><span class="hint">${t("Heading, intro and terms")}</span></summary>
           <div class="form biz-pad">
             ${field("title", t("Heading"), { value: d.title, attrs: `maxlength="200" ${ro(d)} placeholder="${esc(t("E.g. 100 keyrings for the summer party"))}"` })}
             ${area("intro", t("Text above the lines"), d.intro, d, t("E.g. Thank you for your enquiry. Here is our offer."))}
             ${area("note", d.kind === "quote" ? t("Terms under the lines") : t("Note under the lines"), d.note, d, d.kind === "quote" ? t("E.g. Delivery about 2 weeks after you accept.") : "")}
-          </div></section>`}
+          </div></details>`}
       </div>
       <aside class="doc-side">
         ${!d.editable ? roSide(d) : `<section class="panel biz-block"><div class="biz-block-head"><h2>${t("Customer")}</h2>
@@ -448,11 +446,13 @@ export async function renderDoc(main, id) {
           <div class="form biz-pad doc-cust">
             ${field("company", t("Company"), { value: d.company, attrs: `maxlength="120" ${ro(d)}` })}
             ${field("customer", t("Name"), { value: d.customer, attrs: `maxlength="120" ${ro(d)}` })}
+            ${field("email", t("Email"), { value: d.email, type: "email", attrs: `maxlength="120" ${ro(d)}` })}
             ${field("address", t("Address"), { value: d.address, attrs: `maxlength="300" ${ro(d)}` })}
             <div class="two">${field("zip", t("Postcode"), { value: d.zip, attrs: `maxlength="20" ${ro(d)}` })}${field("city", t("City"), { value: d.city, attrs: `maxlength="80" ${ro(d)}` })}</div>
-            <div class="two">${field("country", t("Country"), { value: d.country, attrs: `maxlength="60" ${ro(d)}` })}${field("vat_number", t("CVR / VAT no."), { value: d.vat_number, attrs: `maxlength="40" ${ro(d)}` })}</div>
-            <div class="two">${field("email", t("Email"), { value: d.email, type: "email", attrs: `maxlength="120" ${ro(d)}` })}${field("phone", t("Phone"), { value: d.phone, attrs: `maxlength="40" ${ro(d)}` })}</div>
-            ${field("reference", t("Their reference"), { value: d.reference, attrs: `maxlength="120" ${ro(d)}`, hint: t("E.g. their order number or contact person.") })}
+            <details class="biz-more-in" ${d.country || d.vat_number || d.phone || d.reference ? "open" : ""}><summary>${t("CVR, phone, reference")}</summary><div class="form">
+            <div class="two">${field("vat_number", t("CVR / VAT no."), { value: d.vat_number, attrs: `maxlength="40" ${ro(d)}` })}${field("phone", t("Phone"), { value: d.phone, attrs: `maxlength="40" ${ro(d)}` })}</div>
+            <div class="two">${field("country", t("Country"), { value: d.country, attrs: `maxlength="60" ${ro(d)}` })}${field("reference", t("Their reference"), { value: d.reference, attrs: `maxlength="120" ${ro(d)}` })}</div>
+            </div></details>
           </div></section>
         <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Details")}</h2></div>
           <div class="form biz-pad">
@@ -461,12 +461,13 @@ export async function renderDoc(main, id) {
             <div class="field"><label>${t("Prices are shown")}</label><div class="segmented" id="doc-who" role="group">
               <button type="button" data-private="0" aria-pressed="${!d.private}" ${d.editable ? "" : "disabled"}>${t("excl. VAT (business)")}</button>
               <button type="button" data-private="1" aria-pressed="${d.private}" ${d.editable ? "" : "disabled"}>${t("incl. VAT (private)")}</button></div></div>
+            <details class="biz-more-in" ${d.discount_pct || d.internal_note ? "open" : ""}><summary>${t("Discount, VAT, language, note")} <span class="hint">· ${t("VAT")} ${num(d.vat_pct, 2)} % · ${d.lang === "da" ? "Dansk" : "English"}</span></summary><div class="form">
             <div class="two">${field("discount_pct", t("Discount"), { type: "number", value: d.discount_pct || "", attrs: `min="0" max="100" step="any" placeholder="0" ${ro(d)}`, unit: "%" })}
               ${field("vat_pct", t("VAT"), { type: "number", value: d.vat_pct, attrs: `min="0" max="100" step="any" ${ro(d)}`, unit: "%" })}</div>
             <div class="field"><label for="f-lang">${t("Language on the PDF")}</label><select id="f-lang" name="lang" ${d.editable ? "" : "disabled"}>
               <option value="da" ${d.lang === "da" ? "selected" : ""}>Dansk</option><option value="en" ${d.lang === "en" ? "selected" : ""}>English</option></select></div>
             ${noteField(d)}
-          </div></section>`}
+          </div></details></div></section>`}
         ${linksHtml(d)}
       </aside>
     </div>
@@ -641,7 +642,7 @@ function nextStep(d) {
     <span class="spacer"></span>${buttons}</div>`;
   const s = d.state;
   if (d.kind === "quote") {
-    if (s === "draft") return box("idle", t("Send the quote to the customer"), t("Download the PDF and send it by email. Then mark it as sent, so you remember to follow up."),
+    if (s === "draft") return box("idle", t("Send the quote to the customer"), t("Email the PDF, then mark it as sent."),
       `<button class="btn primary" data-act="send">${icon("upload")}${t("Mark as sent")}</button>`);
     if (s === "sent" || s === "expired") return box(s === "expired" ? "paused" : "printing",
       s === "expired" ? t("The quote expired on {d}", { d: fmtDay(d.due_date) }) : t("Waiting for the customer's answer"),
@@ -789,10 +790,12 @@ async function docSettingsForm() {
     if (!f) return;
     const fd = new FormData(); fd.append("file", f);
     const r = await act(() => api("/api/business/sales/logo", { method: "POST", body: fd }), t("Logo saved"));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (r) { S.settings = r; $("#logo-prev").innerHTML = `<img src="/api/business/sales/logo?t=${Date.now()}" alt="">`; }
   };
   $("#logo-del", form)?.addEventListener("click", async () => {
     const r = await act(() => api("/api/business/sales/logo", { method: "DELETE" }), t("Logo removed"));
+    window.dispatchEvent(new Event("pf:brand-refresh"));  // the app logo may come from this one
     if (r) { S.settings = r; $("#logo-prev").innerHTML = `<span class="hint">${t("No logo")}</span>`; }
   });
 }

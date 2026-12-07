@@ -90,7 +90,7 @@ function render(main, { compact = false, onJoined } = {}) {
     const head = compact ? "" : pageHead(t("Wi-Fi"), t("Which Wi-Fi this Spoolmill computer uses. Pick a network nearby and type its password."));
     if (!st) { main.innerHTML = head + `<section class="card pad-lg"><span class="spinner"></span></section>`; return; }
     if (!st.supported) {
-      main.innerHTML = head + `<section class="card pad-lg"><h2>${t("Not available here")}</h2><p class="muted">${esc(st.reason_text || "")}</p>
+      main.innerHTML = head + `<section class="card pad-lg"><h2>${t("Not available here")}</h2><p class="muted">${esc((st.reason_text || "").replace(st.install_cmd || "\u0000", "").replace(/:\s*$/, ":"))}</p>
         ${["no_helper", "no_sudo"].includes(st.reason) ? `<div class="url-row"><code>${esc(st.install_cmd)}</code></div>` : ""}</section>`;
       return;
     }

@@ -106,6 +106,7 @@ tests/               pytest; API tests drive simulated printers end to end
   (`in_file` only). View extra `plate_swap` is read by the planner (`planner.swaps_left`): such printers don't wait for
   the owner's day, until the stack runs out. Events `plate_swapped`, `plates_empty`, `plate_swap_failed`. UI:
   `static/plateswap.js` (drawer section with set-up dialog, card line, dashboard to-do), Danish in `lang/da/plateswap.js`.
+- `app/brand/`: the app's logo. Spoolmill's flat mark (`static/brand.js` `MARK`, also `static/pwa/icon*.png`) until a company logo is set: Settings → Profile → Logo (`<data>/brand/`), else the request page's logo, else the quotes' logo. `GET /api/brand/public` and `/api/brand/image` are public (login screen). In the browser use `logoHtml(cls)`; every `[data-brand]` element and the tab icon follow changes.
 - `app/prefs.py`: `Prefs(db, "<feature>", defaults)` for typed settings in the `settings` table.
 - Pages with forms in dialogs use `static/modal.js` (`openModal`, `closeModal`, `fmtG`, `fmtMoney`, `statTile`). Filament (module `filament`) adds setup step order 40, notifications order 60.
 

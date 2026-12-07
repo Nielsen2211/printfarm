@@ -122,4 +122,10 @@ addTranslations("da", {
   "Make one on github.com: Settings → Developer settings → Personal access tokens, with read access to the repository.": "Lav et på github.com: Settings → Developer settings → Personal access tokens, med læseadgang til repoet.",
   "Save and look for updates": "Gem og søg efter opdateringer",
   "Login saved. Updates work now.": "Login gemt. Opdateringer virker nu.",
+  "Backups and new versions.": "Backup og nye versioner.",
+  "{n} backups · {size}": "{n} backups · {size}",
+  "{size} free": "{size} ledig",
+  "More backup settings": "Flere indstillinger for backup",
+  "Turn off if backups get too big.": "Slå fra, hvis backups bliver for store.",
+  "E.g. a USB stick, so a broken SD card doesn't take the backups with it.": "Fx en USB-nøgle, så et ødelagt SD-kort ikke tager backups med sig.",
 });
