@@ -9,6 +9,7 @@
 .stats .stat .hint { font-size: .8rem; margin-top: .1rem; }
 button.stat { border: 1px solid var(--line); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; align-items: start; }
+.cols.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
 .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .7rem; }
 .card-head h2 { font-size: 1.02rem; }
 .card-head .count { background: var(--bg-2); color: var(--ink-2); border-radius: 999px; padding: .05rem .55rem; font-size: .8rem; font-weight: 700; }
@@ -64,7 +65,6 @@ button.stat { border: 1px solid var(--line); }
 .picks { display: flex; gap: .35rem; flex-wrap: wrap; }
 .picks button { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: .35rem .7rem; cursor: pointer; font-weight: 600; font-size: .88rem; }
 .picks button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-.field textarea { padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-2); font: inherit; color: inherit; min-height: 70px; }
 .field input[type="color"] { padding: 0; height: 38px; width: 56px; }
 .field .row { display: flex; gap: .5rem; align-items: center; }
 .checkrow { display: flex; gap: .55rem; align-items: flex-start; padding: .35rem 0; cursor: pointer; }

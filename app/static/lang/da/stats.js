@@ -42,7 +42,6 @@ addTranslations("da", {
   "Give the reason under Recent prints → Failed, and you'll see what goes wrong most often.": "Angiv årsagen under Seneste print → Fejlede, så kan du se, hvad der oftest går galt.",
   "Success": "Lykkes",
   "Utilisation": "Udnyttelse",
-  "Time": "Tid",
   "No prints.": "Ingen print.",
   "Started": "Startet",
   "Result": "Resultat",

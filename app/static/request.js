@@ -307,7 +307,7 @@ function orderPart(p, straight) {
       <div class="field"><label>${t("How urgent is it?")}</label>${priorityPicker()}</div>
       ${field("op-note", t("Note") + optional(), `<input id="op-note" maxlength="500">`)}
       <p class="hint" id="op-hint"></p>
-      <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn primary" type="submit">${icon("check")}${t("Order")}</button></div></form>`);
+      <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn primary" type="submit">${icon("check")}${t("Place order")}</button></div></form>`);
   const hint = () => { $("#op-hint", box).innerHTML = straight(p, +$("#op-qty", box).value || 1) ? `${icon("sparkles")} ${t("Goes straight to the print queue, no waiting for approval.")}` : t("The print room approves it first."); };
   hint();
   $("#op-qty", box).oninput = hint;

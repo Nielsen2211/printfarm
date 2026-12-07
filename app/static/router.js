@@ -13,9 +13,10 @@
 import { $, icon, esc } from "./ui.js";
 import { moduleOn, store } from "./store.js";
 import { t } from "./i18n.js";
+import { closeModal } from "./modal.js";
 
 const pages = [];
-let cleanup = null;
+let cleanup = null, shownPage = null;
 
 export function registerPage(page) {
   pages.push({ nav: true, order: 100, ...page });
@@ -45,7 +46,11 @@ function current() {
 export function render() {
   if (typeof cleanup === "function") cleanup();
   cleanup = null;
+  // "#filament" works like "#/filament": pages check location.hash with the slash
+  if (/^#[^/]/.test(location.hash)) history.replaceState(null, "", "#/" + location.hash.slice(1));
   const c = current() || { page: pages.find((p) => p.id === "dashboard"), params: [] };
+  if (shownPage && shownPage !== c.page.id) closeModal();  // e.g. the back button while a dialog is open
+  shownPage = c.page.id;
   document.body.dataset.page = c.page.id;
   document.body.classList.toggle("bare", !!c.page.bare);  // bare pages (setup wizard) hide the sidebar
   renderNav();

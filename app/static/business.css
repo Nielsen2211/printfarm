@@ -103,7 +103,6 @@ tr.click:hover td { background: var(--bg); }
 .field > div > input { padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); width: 100%; }
 .biz-time { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
 .biz-time input { padding: .55rem .6rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
-.field textarea { padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font: inherit; color: inherit; resize: vertical; }
 .biz-check { display: flex; gap: .5rem; align-items: center; font-weight: 500; }
 .biz-seg { display: flex; gap: .4rem; }
 .biz-seg label { flex: 1; border: 1px solid var(--line); border-radius: 9px; padding: .5rem .7rem; cursor: pointer; display: flex; gap: .4rem; align-items: center; }
@@ -186,7 +185,7 @@ body[data-page="business-print"] main { padding: 1.5rem; }
 .biz-start .check .i { width: 14px; height: 14px; stroke-width: 3; }
 .biz-run .bar, .biz-run-card .bar { --sc: var(--printing); }
 .biz-run .bar.st-paused, .biz-run-card .bar.st-paused { --sc: var(--paused); }
-@media (max-width: 720px) { .biz-tabs button span { display: none; } }
+@media (max-width: 720px) { .biz-tabs button { font-size: .82rem; padding-inline: .55rem; } }
 .biz-stat .v, .biz-stat .l { display: block; }
 
 /* ---- price calculator, quotes and invoices (business-sales.js, pages/price.js) ---- */

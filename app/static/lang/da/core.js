@@ -191,7 +191,7 @@ export default {
   "We're looking for printers on your network. Press Add and you're done.": "Vi leder efter printere på dit netværk. Tryk Tilføj, så er du færdig.",
   "Printer not found": "Printeren findes ikke",
   "Print queue": "Printkø",
-  "Done": "Færdige",
+  "Done": "Færdig",
   "done": "færdige",
   "failed": "fejlede",
   "Quantity": "Antal",

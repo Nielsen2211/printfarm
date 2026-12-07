@@ -10,6 +10,7 @@ body.rq { background: var(--bg); }
 .rq-me { display: flex; align-items: center; gap: .35rem; color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: .92rem; }
 .rq-main { max-width: 760px; margin: 0 auto; padding: 1.2rem 1rem calc(6rem + env(safe-area-inset-bottom)); display: grid; gap: 1rem; outline: none; }
 .rq-main > .btn.ghost { justify-self: start; }
+.rq-main:has(> .login-wrap) { max-width: none; padding: 0; }  /* the login screen fills the page */
 .rq-tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; justify-content: space-around;
   background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
   padding: .35rem .3rem calc(.35rem + env(safe-area-inset-bottom)); }

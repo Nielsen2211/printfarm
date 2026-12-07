@@ -29,6 +29,7 @@ import secrets
 import time
 from pathlib import Path
 
+from ..installcmd import install_command
 from .. import discovery as discovery_mod
 from ..auth import remote
 from ..prefs import Prefs
@@ -82,19 +83,7 @@ TEXTS = {
     "failed": "Something went wrong: {detail}",
     "command_failed": "Something went wrong: {detail}",
 }
-def _install_cmd() -> str:
-    """What the owner runs once to add the helper to an install made before this feature (packages bring it along)."""
-    root = Path(__file__).resolve().parents[2]
-    try:
-        import pwd
-        user = pwd.getpwuid(os.getuid()).pw_name
-    except (ImportError, KeyError):
-        user = ""
-    # a root install ('printfarm' system user, e.g. /opt/printfarm and the Pi image) or one in the owner's own folder
-    return f"sudo {root}/install.sh" if user in ("printfarm", "root") else f"cd {root} && ./install.sh"
-
-
-INSTALL_CMD = _install_cmd()
+INSTALL_CMD = install_command()
 
 
 def _subnet(addrs: list[str]) -> str:

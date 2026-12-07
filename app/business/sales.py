@@ -104,9 +104,6 @@ class SalesService:
         return self.rates()
 
     def default_price_per_kg(self) -> float:
-        stored = self.db.one("SELECT value FROM settings WHERE key = 'filament.default_price_per_kg'")
-        if stored:
-            return float(json.loads(stored["value"]) or 0)
         return float(self.biz.settings().get("filament_price_per_kg") or 180)
 
     def materials(self) -> list[dict]:

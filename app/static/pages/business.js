@@ -234,7 +234,7 @@ function runRow(r) {
     <div class="biz-run-meta hint">${plural(r.plates_left, "plate left", "plates left")}
       ${r.eta ? ` · ${t("done approx.")} ${fmtEta(r.eta)}` : ""}${r.due_date ? ` · ${t("deadline")} ${fmtDay(r.due_date)}` : ""}
       ${r.late ? ` · <span class="biz-warn">${t("misses deadline")}</span>` : ""}
-      <button class="btn sm biz-plate" data-plate="${r.id}" data-upp="${r.units_per_plate}" title="${t("Record a finished plate ({n} pcs)", { n: r.units_per_plate })}">+ ${t("1 plate")}</button></div>
+      <button class="btn sm biz-plate" data-plate="${r.id}" data-upp="${r.units_per_plate}" title="${t("Record a finished plate ({n} pcs)", { n: r.units_per_plate })}">${icon("plus")}${t("1 plate")}</button></div>
   </div>`;
 }
 
@@ -289,7 +289,7 @@ async function renderProducts(main) {
   const list = await api("/api/business/products?archived=true");
   const active = list.filter((p) => !p.archived), archived = list.filter((p) => p.archived);
   main.innerHTML = `<div class="page-head"><h1>${t("Products")}</h1><span class="spacer"></span>
-    <button class="btn primary" id="new-prod">+ ${t("New product")}</button></div>
+    <button class="btn primary" id="new-prod">${icon("plus")}${t("New product")}</button></div>
     ${active.length ? `<div class="panel biz-table"><table><thead><tr><th>${t("Product")}</th><th class="r">${t("Per plate")}</th>
       <th class="r">${t("Time per piece")}</th><th class="r">${t("Price")}</th><th class="r">${t("Contribution margin")}</th><th class="r">${t("Available")}</th></tr></thead><tbody>
       ${active.map((p) => `<tr data-id="${p.id}" class="click"><td><strong>${esc(p.name)}</strong> ${p.sku ? `<span class="tag">${esc(p.sku)}</span>` : ""}
@@ -301,7 +301,7 @@ async function renderProducts(main) {
         <td class="r num ${p.low ? "biz-warn" : ""}">${num(p.available)}${p.in_production ? ` <span class="hint">+${num(p.in_production)}</span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("No products yet")}</h2>
       <p>${t("A product is what you sell. Say how many fit on a plate, and PrintFarm works out time, price and stock for you.")}</p>
-      <button class="btn primary" id="new-prod2">+ ${t("Create your first product")}</button></div>`}
+      <button class="btn primary" id="new-prod2">${icon("plus")}${t("Create your first product")}</button></div>`}
     ${archived.length ? `<details class="biz-archived"><summary>${t("Archived products")} (${archived.length})</summary>
       <div class="panel biz-table"><table><tbody>${archived.map((p) => `<tr data-id="${p.id}" class="click"><td>${esc(p.name)}</td><td class="r num">${num(p.on_hand)} ${t("in stock")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
   main.querySelectorAll("#new-prod,#new-prod2").forEach((b) => b.onclick = () => productForm(null));
@@ -358,7 +358,7 @@ async function renderProductPage(main, id) {
       <h1>${esc(p.name)}</h1>${p.sku ? `<span class="tag">${esc(p.sku)}</span>` : ""}${p.archived ? `<span class="tag">${t("Archived")}</span>` : ""}
       <span class="spacer"></span><a class="btn" href="#/business/calc/product/${p.id}">${icon("sparkles")}${t("Price for a customer")}</a>
       <button class="btn" id="edit">${t("Edit")}</button>
-      <button class="btn primary" id="run">+ ${t("Production run")}</button></div>
+      <button class="btn primary" id="run">${icon("plus")}${t("Production run")}</button></div>
     <section class="biz-stats">
       ${miniStat(t("In stock"), num(p.on_hand), p.reserved ? t("{n} reserved for orders", { n: num(p.reserved) }) : t("none reserved"))}
       ${miniStat(t("Available"), `<span class="${p.low ? "biz-warn" : ""}">${num(p.available)}</span>`, p.min_stock ? t("minimum {n}", { n: num(p.min_stock) }) : "")}
@@ -431,12 +431,12 @@ async function renderRuns(main) {
   const open = runs.filter((r) => ["active", "paused", "planned"].includes(r.status));
   const closed = runs.filter((r) => !["active", "paused", "planned"].includes(r.status));
   main.innerHTML = `<div class="page-head"><h1>${t("Production")}</h1><span class="spacer"></span>
-    <button class="btn primary" id="new-run">+ ${t("New production run")}</button></div>
+    <button class="btn primary" id="new-run">${icon("plus")}${t("New production run")}</button></div>
     ${open.length ? `<div class="biz-run-grid">${open.map(runCard).join("")}</div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("No runs in progress")}</h2>
       <p>${t("A production run is a quantity of one product, e.g. 500 hooks. It counts up by itself when a print with the product's file name finishes, and you can also record plates by hand.")}</p>
-      <button class="btn primary" id="new-run2">+ ${t("Start a run")}</button></div>`}
+      <button class="btn primary" id="new-run2">${icon("plus")}${t("Start a run")}</button></div>`}
     ${closed.length ? `<h2 class="biz-h2">${t("Completed")}</h2><div class="panel biz-table"><table><thead><tr><th>${t("Product")}</th><th class="r">${t("Made")}</th>
-      <th class="r">${t("Scrapped")}</th><th class="r">${t("Failed plates")}</th><th>${t("Closed")}</th><th>${t("Status")}</th></tr></thead><tbody>
+      <th class="r">${t("Scrapped")}</th><th class="r">${t("Failed plates")}</th><th>${t("Closed on")}</th><th>${t("Status")}</th></tr></thead><tbody>
       ${closed.slice(0, 50).map((r) => `<tr class="click" data-run="${r.id}"><td>${esc(r.product_name)}${r.note ? ` <span class="hint">${esc(r.note)}</span>` : ""}</td>
         <td class="r num">${num(r.good)} / ${num(r.target)}</td><td class="r num">${r.scrap_pct ? `${num(r.scrap_pct, 1)} %` : "–"}</td>
         <td class="r num">${num(r.plates_failed)}</td><td class="num">${fmtDate(r.completed_at)}</td><td>${pill(RUN_STATE[r.status])}</td></tr>`).join("")}
@@ -462,7 +462,7 @@ function runCard(r) {
       ${r.queued ? `<dt>${t("In the print queue")}</dt><dd>${r.queue_printing ? `${r.queue_printing} ${t("printing now")} · ` : ""}${plural(r.queue_remaining, "plate waiting", "plates waiting")}</dd>` : ""}
       ${r.scrap || r.plates_failed ? `<dt>${t("Quality")}</dt><dd>${num(r.scrap)} ${t("scrapped")} · ${plural(r.plates_failed, "failed plate", "failed plates")}</dd>` : ""}
     </dl>
-    <div class="btn-row">${r.status !== "paused" ? `<button class="btn sm success" data-plate="${r.id}" data-upp="${r.units_per_plate}">+ ${t("1 plate")} (${r.units_per_plate} ${t("pcs")})</button>` : ""}
+    <div class="btn-row">${r.status !== "paused" ? `<button class="btn sm success" data-plate="${r.id}" data-upp="${r.units_per_plate}">${icon("plus")}${t("1 plate")} (${r.units_per_plate} ${t("pcs")})</button>` : ""}
       <button class="btn sm" data-reg="${r.id}">${t("Record…")}</button></div>
   </article>`;
 }
@@ -597,7 +597,7 @@ async function renderOrders(main) {
   const match = (o, f) => !f || (f === "active" ? ["waiting", "ready", "packed"].includes(o.state) : o.state === f);
   const list = all.filter((o) => match(o, orderFilter));
   main.innerHTML = `<div class="page-head"><h1>${t("Orders")}</h1><span class="spacer"></span>
-    <a class="btn primary" href="#/business/orders/new">+ ${t("New order")}</a></div>
+    <a class="btn primary" href="#/business/orders/new">${icon("plus")}${t("New order")}</a></div>
     <div class="toolbar">${ORDER_FILTERS.map(([k, label]) => `<button class="chip" data-f="${k}" aria-pressed="${orderFilter === k}">${t(label)}<span class="n">${all.filter((o) => match(o, k)).length}</span></button>`).join("")}</div>
     ${list.length ? `<div class="panel biz-table"><table><thead><tr><th>${t("Order")}</th><th>${t("Customer")}</th><th>${t("Items")}</th>
       <th class="r">${t("Amount")}</th><th>${t("Deadline")}</th><th>${t("Status")}</th></tr></thead><tbody>
@@ -610,7 +610,7 @@ async function renderOrders(main) {
       </tbody></table></div>`
     : `<div class="panel empty"><div class="empty-art">${icon("edit")}</div>${all.length ? `<p>${t("No orders in this view.")}</p>` : `<h2>${t("No orders yet")}</h2>
       <p>${t("Enter your orders here, e.g. from Etsy, your web shop or a market. PrintFarm checks whether the items are in stock and tells you what to produce.")}</p>
-      <a class="btn primary" href="#/business/orders/new">+ ${t("Create first order")}</a>`}</div>`}`;
+      <a class="btn primary" href="#/business/orders/new">${icon("plus")}${t("Create first order")}</a>`}</div>`}`;
   main.querySelectorAll("[data-f]").forEach((c) => c.onclick = () => { orderFilter = c.dataset.f; renderOrders(main); });
   main.querySelectorAll("tr[data-id]").forEach((tr) => tr.onclick = () => { location.hash = `#/business/orders/${tr.dataset.id}`; });
 }
@@ -631,7 +631,7 @@ async function orderForm(o) {
   const { form, close } = formModal(o ? t("Edit order #{n}", { n: o.number }) : t("New order"), `
     <h3 class="biz-sub">${t("Items")}</h3>
     <div id="lines">${(o?.lines.length ? o.lines : [{}]).map(lineRow).join("")}</div>
-    ${editable ? `<div><button type="button" class="btn sm" id="add-line">+ ${t("Add item")}</button></div>` : `<p class="hint">${t("Items can't be changed once the order is packed.")}</p>`}
+    ${editable ? `<div><button type="button" class="btn sm" id="add-line">${icon("plus")}${t("Add item")}</button></div>` : `<p class="hint">${t("Items can't be changed once the order is packed.")}</p>`}
     <h3 class="biz-sub">${t("Customer")}</h3>
     <div class="two">${field("customer", t("Name"), { value: o?.customer, attrs: 'maxlength="120"' })}${field("company", t("Company"), { value: o?.company, attrs: 'maxlength="120"', hint: t("Optional") })}</div>
     ${field("address", t("Address"), { value: o?.address, attrs: 'maxlength="300"' })}
@@ -854,14 +854,14 @@ async function renderShipping(main) {
           <div class="hint">${esc([o.address, `${o.zip} ${o.city}`.trim()].filter(Boolean).join(", "))}</div></div>`).join("")
           : `<p class="hint biz-pad">${t("No packed orders.")}</p>`}</section>
     </div>
-    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Box sizes")}</h2><button class="btn sm" id="add-box">+ ${t("Add box")}</button></div>
+    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Box sizes")}</h2><button class="btn sm" id="add-box">${icon("plus")}${t("Add box")}</button></div>
       ${boxes.length ? `<table><thead><tr><th>${t("Name")}</th><th>${t("Inside size")}</th><th class="r">${t("Max. weight")}</th>
         <th class="r">${t("Price")}</th><th class="r">${t("In stock")}</th><th></th></tr></thead><tbody>
         ${boxes.map((b) => `<tr class="${b.archived ? "biz-dim" : ""}"><td><strong>${esc(b.name)}</strong></td><td class="num">${num(b.length_mm)} × ${num(b.width_mm)} × ${num(b.height_mm)} mm <span class="hint">${num(b.volume_l, 1)} L</span></td>
           <td class="r num">${num(b.max_weight_g / 1000, 1)} kg</td><td class="r num">${b.cost ? money(b.cost) : "–"}</td>
           <td class="r num">${b.stock == null ? "–" : num(b.stock)}</td><td class="r"><button class="btn sm" data-box="${b.id}">${t("Edit")}</button></td></tr>`).join("")}
         </tbody></table>` : `<div class="empty"><p>${t("Add the boxes and bags you ship in, with inside sizes. Then PrintFarm works out which box each order goes in, and how many boxes you need today.")}</p>
-        <button class="btn primary" id="add-box2">+ ${t("Add your first box")}</button></div>`}</section>
+        <button class="btn primary" id="add-box2">${icon("plus")}${t("Add your first box")}</button></div>`}</section>
     <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Sender")}</h2><button class="btn sm" id="sender">${t("Edit")}</button></div>
       <div class="biz-pad biz-addr">${senderLines().length ? senderLines().map(esc).join("<br>") : `<span class="hint">${t("Not filled in yet. It goes on address labels.")}</span>`}</div></section>`;
   main.querySelectorAll("#add-box,#add-box2").forEach((b) => b.onclick = () => boxForm(null));

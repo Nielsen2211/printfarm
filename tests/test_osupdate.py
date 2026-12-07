@@ -181,7 +181,7 @@ def test_without_helper_it_says_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setattr(os_service.helper, "PACKAGED", tmp_path / "nope2")
     with TestClient(create_app(tmp_path / "data")) as c:
         s = c.get("/api/osupdate").json()
-        assert not s["supported"] and s["reason"] == "no_helper" and "install.sh" in s["reason_text"] and s["count"] == 0
+        assert not s["supported"] and s["reason"] == "no_helper" and "install.sh" in s["install_cmd"] and s["count"] == 0
         assert c.post("/api/osupdate/install").status_code == 409
 
 
