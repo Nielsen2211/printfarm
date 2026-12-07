@@ -514,3 +514,14 @@ details.more > summary { cursor: pointer; color: var(--ink-2); font-size: .9rem;
 details.more .field { margin-top: .6rem; }
 details.more .row { display: flex; gap: .5rem; align-items: center; }
 details.more .row input { flex: 1; min-width: 0; }
+
+/* Settings: the less-used settings as one list of rows instead of a stack of boxes. Cards that modules mount
+   into the list (Wi-Fi, printer network) become rows too. */
+.set-list { display: grid; }
+.set-list section.card { border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: .85rem 1.2rem; margin: 0; }
+.set-list section.card { border-top: 1px solid var(--line); }
+.set-list > section.card:first-child { border-top: 0; }
+.set-list h2 { font-size: 1rem; }
+.set-list .btn:not(.primary):not(.danger-ghost) { background: transparent; }
+details.more.access-more > summary { padding: .4rem 0; }
+details.more.access-more[open] > summary { margin-bottom: .8rem; }

@@ -10,14 +10,14 @@ registerPage({
   id: "queue", title: "Print queue", icon: "layers", order: 20, module: "queue",
   match: /^queue$/,
   render(main) {
-    main.innerHTML = pageHead(t("Print queue"), t("What needs printing. The next print starts by itself when a printer is ready."),
+    main.innerHTML = pageHead(t("Print queue"), t("Prints start by themselves when a printer is ready."),
       `<label class="q-auto" title="${t("Auto start")}"><span class="switch"><input type="checkbox" id="q-auto"><span></span></span><span id="q-auto-t"></span></label>
        <a class="btn ghost" href="#/library">${icon("upload")}${t("Library")}</a>
        <button class="btn primary" id="q-add">${icon("plus")}${t("Add to queue")}</button>`) + `
       <div class="stats q-stats" id="q-stats"></div>
       <div class="q-layout"><div><div class="q-list" id="q-list"><div class="empty"><span class="spinner"></span></div></div><div id="q-done"></div></div>
         <aside class="q-side"><div class="card" id="q-next"></div>
-          <div class="card"><h3 class="q-h3">${t("Recent events")}</h3><div class="q-log" id="q-log"></div></div></aside></div>`;
+          <div class="card" id="q-logcard" hidden><h3 class="q-h3">${t("Recent events")}</h3><div class="q-log" id="q-log"></div></div></aside></div>`;
     $("#q-add").onclick = () => addDialog();
     $("#q-auto").onchange = (e) => act(() => api("/api/queue/settings", { method: "PUT", body: { auto: e.target.checked } }),
       e.target.checked ? t("The queue starts prints by itself again") : t("Auto start is paused"));
@@ -44,6 +44,7 @@ function draw(items, status, done, plan) {
   const etas = items.filter((i) => (i.status === "queued" && !i.held) || i.printing).map((i) => i.eta);
   const eta = !etas.length ? "–" : etas.some((e) => e == null) ? t("Over 2 days") : fmtAt(Math.max(...etas));
   const next = plan.rounds.find((r) => r.plates.length || r.starts.length);
+  $("#q-stats").hidden = !items.length && !done.length;
   $("#q-stats").innerHTML =
     stat("ready", "layers", left, left === 1 ? t("prints waiting") : t("prints waiting in the queue")) +
     stat("printing", "printer", printing, t("printing from the queue now")) +
@@ -55,7 +56,7 @@ function draw(items, status, done, plan) {
   if (dragId == null) {
     if (!items.length) {
       list.innerHTML = `<div class="panel">${emptyState({ art: "layers", title: t("The queue is empty"),
-        text: t("Add files to the queue and PrintFarm starts them as soon as a printer is ready. You can add several copies at once."),
+        text: t("Add files and they start when a printer is ready."),
         actions: `<button class="btn primary" id="q-empty-add">${icon("plus")}${t("Add to queue")}</button><a class="btn ghost" href="#/library">${icon("upload")}${t("Upload files")}</a>` })}</div>`;
       $("#q-empty-add").onclick = () => addDialog();
     } else {
@@ -79,6 +80,7 @@ function draw(items, status, done, plan) {
        <a class="btn sm" href="#/plan">${icon("clock")}${t("See the plan")}</a>`
     : `<p class="hint">${t("Nothing planned yet.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Working hours")}</a>`);
 
+  $("#q-logcard").hidden = !status.log.length;
   $("#q-log").innerHTML = status.log.length ? status.log.slice(0, 25).map((l) =>
     `<div class="q-log-${esc(l.kind)}"><time>${esc(new Date(l.at * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }).replace(".", ":"))}</time><span>${esc(l.text)}</span></div>`).join("")
     : `<p class="hint">${t("Here you can see what the queue has started, and if something goes wrong.")}</p>`;

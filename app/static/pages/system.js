@@ -53,7 +53,7 @@ registerPage({
   match: /^system$/,
   render(main) {
     root = main;
-    main.innerHTML = pageHead(t("Backup & update"), t("Your printers, history and files are kept safe, and PrintFarm stays up to date."),
+    main.innerHTML = pageHead(t("Backup & update"), t("Backups and new versions."),
       `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`)
       + `<div id="sysbody"><div class="empty"><span class="spinner"></span></div></div>`;
     osEl = document.createElement("div");
@@ -170,27 +170,23 @@ function backupCard() {
       <div class="btn-row"><button class="btn ghost" data-upload>${icon("upload")}${t("Restore from a file")}</button>
       <button class="btn primary" data-backup>${icon("archive")}${t("Back up now")}</button></div></div>
     ${info.last_error ? `<div class="alert warn" style="margin-bottom:1rem">${icon("alert")}<span>${t("The last automatic backup had a problem: {error}", { error: esc(info.last_error) })}</span></div>` : ""}
-    <div class="stats sys-stats">
-      <div class="card stat ${stale ? "st-paused" : "st-success"}" style="cursor:default"><span class="si">${icon(stale ? "alert" : "check")}</span>
-        <span><div class="v">${last ? esc(fmtAgo(last.created_at)) : t("Never")}</div><div class="l">${t("Last backup")}</div></span></div>
-      <div class="card stat st-idle" style="cursor:default"><span class="si">${icon("archive")}</span>
-        <span><div class="v">${info.backup_count}</div><div class="l">${t("Backups · {size}", { size: fmtSize(info.backups_bytes) })}</div></span></div>
-      <div class="card stat st-idle" style="cursor:default"><span class="si">${icon("box")}</span>
-        <span><div class="v">${fmtSize(info.disk_free)}</div><div class="l">${t("Free space on the server")}</div></span></div>
-    </div>
+    <p class="sys-line"><span class="${stale ? "sys-warn" : "sys-ok"}">${icon(stale ? "alert" : "check")}${t("Last backup")}: <b>${last ? esc(fmtAgo(last.created_at)) : t("Never")}</b></span>
+      <span class="faint">${t("{n} backups · {size}", { n: info.backup_count, size: fmtSize(info.backups_bytes) })} · ${t("{size} free", { size: fmtSize(info.disk_free) })}</span></p>
     <div class="toggle-list sys-prefs">
       <label class="toggle-row"><span class="ti">${icon("clock")}</span>
-        <div><strong>${t("Automatic backup every night")}</strong><p>${t("Taken at {time}. The newest {n} are kept; older ones are removed.", { time: esc(s.time), n: s.keep })}</p>
+        <div><strong>${t("Automatic backup every night")}</strong>
         ${s.auto ? `<div class="sys-fields"><label>${t("Time of day")} <input type="time" class="input" data-pref="time" value="${esc(s.time)}"></label>
           <label>${t("Keep")} <input type="number" class="input" min="1" max="365" data-pref="keep" value="${s.keep}"></label></div>` : ""}</div>
         <span class="switch"><input type="checkbox" data-pref="auto" ${s.auto ? "checked" : ""}><span></span></span></label>
+    </div>
+    <details class="more sys-more"><summary>${t("More backup settings")}</summary><div class="toggle-list sys-prefs">
       <label class="toggle-row"><span class="ti">${icon("layers")}</span>
-        <div><strong>${t("Include print files")}</strong><p>${t("The files in your library. Turn off if the backups get too big; printers, queue, filament and history are always included.")}</p></div>
+        <div><strong>${t("Include print files")}</strong><p>${t("Turn off if backups get too big.")}</p></div>
         <span class="switch"><input type="checkbox" data-pref="include_files" ${s.include_files ? "checked" : ""}><span></span></span></label>
       <div class="toggle-row" style="cursor:default"><span class="ti">${icon("download")}</span>
-        <div><strong>${t("Also save a copy somewhere else")}</strong><p>${t("A folder on a USB stick or a network drive, so a broken SD card does not take the backups with it. Leave empty to skip.")}</p>
+        <div><strong>${t("Also save a copy somewhere else")}</strong><p>${t("E.g. a USB stick, so a broken SD card doesn't take the backups with it.")}</p>
         <div class="sys-fields"><input class="input" style="flex:1" data-pref="copy_to" value="${esc(s.copy_to)}" placeholder="/media/usb/printfarm"></div></div></div>
-    </div>
+    </div></details>
     <input type="file" id="sysfile" accept=".zip,application/zip" hidden>
   </section>`;
 }
@@ -212,12 +208,12 @@ function backupList() {
 }
 
 function moveCard() {
-  return `<section class="card pad-lg"><h2>${t("Moving to a new computer?")}</h2>
+  return `<details class="more"><summary>${t("Moving to a new computer?")}</summary>
     <ol class="sys-steps">
       <li>${t("Press <b>Back up now</b> and download the backup (the arrow in the list).")}</li>
       <li>${t("Install PrintFarm on the new computer, for example a Raspberry Pi with <b>./install.sh</b>, or Docker.")}</li>
       <li>${t("Open <b>Backup & update</b> there, press <b>Restore from a file</b> and pick the backup. Everything comes back: printers, queue, files, filament and history.")}</li>
-    </ol></section>`;
+    </ol></details>`;
 }
 
 // ---------------------------------------------------------------- actions

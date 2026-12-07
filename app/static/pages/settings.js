@@ -8,6 +8,7 @@ import { mountPrinterNetCard } from "../printernet.js";
 import { mountWifiCard } from "../wifi.js";
 import { renderSettingsSections } from "../extensions.js";
 import { mountLogoField } from "../brand-settings.js";
+import "../lang/da/settings.js";
 
 registerPage({
   id: "settings", title: "Settings", icon: "settings", order: 90,
@@ -34,33 +35,35 @@ registerPage({
           <div><strong>${esc(t(m.name))}</strong>${m.ready ? "" : ` <span class="tag">${t("Coming soon")}</span>`}<p>${esc(t(m.description))}</p></div>
           <span class="switch"><input type="checkbox" data-m="${m.id}" ${m.enabled ? "checked" : ""}><span></span></span></label>`).join("")}</div></section>
       <div id="ext-settings" style="display:contents"></div>
+      <div class="panel set-list">
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Access and security")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Login is on. Change the password, see logged-in devices, and use PrintFarm from your phone away from home.")
-          : t("Anyone on your Wi-Fi can control your printers. Add a password, and use PrintFarm from your phone away from home.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${auth.enabled ? t("Password, devices and access from away.")
+          : t("Anyone on your Wi-Fi can control your printers.")}</p></div>
         <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
       <div id="wifi-card" style="display:contents"></div>
       <div id="pn-card" style="display:contents"></div>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Backup & update")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Take a backup, restore one, and see which version of PrintFarm you have.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("Backups and the PrintFarm version.")}</p></div>
         <a class="btn" href="#/system">${icon("shield")}${t("Open")}</a></div></section>
       ${moduleOn("firmware") ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Printer firmware")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("See the firmware version of every printer and update it safely.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("Firmware of every printer.")}</p></div>
         <a class="btn" href="#/firmware">${icon("printer")}${t("Open")}</a></div></section>` : ""}
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Stored data")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Choose how long print history, files and logs are kept.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("How long history, files and logs are kept.")}</p></div>
         <a class="btn" href="#/data">${icon("archive")}${t("Open")}</a></div></section>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("API for other programs")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Connect a webshop, a spreadsheet or a script with an API key.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("Connect a webshop or a script.")}</p></div>
         <a class="btn" href="#/api">${icon("grid")}${t("Open")}</a></div></section>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Setup guide")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("Go through the guide again, e.g. if you've gone from hobby to business.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("Go through the setup again.")}</p></div>
         <a class="btn" href="#/setup">${icon("sparkles")}${t("Run the guide again")}</a></div></section>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Guided tour")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("A one-minute walk through what PrintFarm can do with the features you have on. You can skip it any time.")}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("A one-minute walk through the app.")}</p></div>
         <button class="btn" id="tour">${icon("info")}${t("Show me around")}</button></div></section>
       ${demos ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Demo printers")}</h2>
-        <p class="muted" style="margin:.3rem 0 0">${t("You have {n} demo printers. Remove them when you're ready to use your own.", { n: demos })}</p></div>
+        <p class="muted" style="margin:.3rem 0 0">${t("{n} demo printers.", { n: demos })}</p></div>
         <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Remove demo printers")}</button></div></section>` : ""}
+      </div>
     </div>`;
     bindLanguagePicker(main);
     mountLogoField($("#logo-field", main));

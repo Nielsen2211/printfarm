@@ -1,6 +1,7 @@
 // Settings → Access: password, logged-in devices, using PrintFarm away from home (Tailscale) and installing the phone app.
 import "../lang/da/auth.js";
 import "../lang/da/https.js";
+import "../lang/da/settings.js";
 import { registerPage } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead, toast } from "../ui.js";
 import { LOCALE, t } from "../i18n.js";
@@ -41,17 +42,19 @@ registerPage({
         api("/api/auth/secrets").catch(() => null),
       ]);
       if (!alive) return;
-      main.innerHTML = pageHead(t("Access and security"), t("Who can use PrintFarm, and how you reach it from your phone."),
+      main.innerHTML = pageHead(t("Access and security"), t("Who can use PrintFarm, and from where."),
         `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`) +
         `<div class="stack access" style="max-width:860px">
           ${passwordSection()}
           ${auth.enabled ? sessionsSection(sessions) : ""}
           <section class="card pad-lg" id="publiclink"></section>
+          ${installSection(remote)}
+          <details class="more access-more"><summary>${t("More: HTTPS, easy address, Tailscale")}</summary><div class="stack">
           ${httpsSection(https, remote)}
-          ${secretsSection(secrets)}
           <section class="card pad-lg" id="localname"></section>
           ${awaySection(remote)}
-          ${installSection(remote)}
+          ${secretsSection(secrets)}
+          </div></details>
         </div>`;
       unmountLink?.();
       unmountLink = mountPublicLink($("#publiclink", main));
@@ -202,7 +205,7 @@ registerPage({
       return `<section class="card pad-lg">
         <div class="row" style="gap:1rem;align-items:flex-start"><span class="big-ico">${icon("phone")}</span>
           <div style="flex:1"><h2>${t("Put PrintFarm on your phone")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("Get an icon on your home screen that opens PrintFarm full screen, like a normal app.")}</p></div></div>
+          <p class="muted" style="margin:.3rem 0 0">${t("An icon on your home screen, like a normal app.")}</p></div></div>
         <div style="margin-top:1rem">${how}</div>
         ${home && !pwa.standalone ? `<div class="away-ready" style="margin-top:1.2rem"><div class="qr-box">${qrSvg(home, { label: home })}</div><div>
           <strong>${t("At home, on your Wi-Fi")}</strong>
