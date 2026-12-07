@@ -240,11 +240,14 @@ def test_slice_stl_into_gcode(client):
     assert g["ext"] == ".gcode" and g["sliced"] and g["folder"] == "Kroge" and g["name"] == "Krog"
     assert g["est_time_s"] == 3723 and g["filament_type"] == "PETG"
     assert g["sliced_from"]["file_id"] == f["id"] and g["sliced_from"]["process"] == o["process"]
-    assert "Sliced in the app" in g["notes"]
+    assert g["sliced_from"]["settings"] == "0.20mm Standard · " + petg.split(" @")[0]
     log = [json.loads(x) for x in (client.tmp / "orca.log").read_text().splitlines()]
     args = log[0]["args"]
     assert "--repetitions" in args and args[args.index("--repetitions") + 1] == "2"
     assert "--arrange" in args and "--export-3mf" not in args
+    datadir = Path(args[args.index("--datadir") + 1])
+    assert datadir == client.tmp / "slicer" / "orca-data" and all(
+        Path(f).parent.parent.parent.parent == datadir for f in args[args.index("--load-settings") + 1].split(";"))
     proc = next(x["process"] for x in log if "process" in x)
     assert proc["enable_support"] == "1" and proc["sparse_infill_density"] == "25%"
     # the presets written for the run are gone again, and the choice is remembered for the printer

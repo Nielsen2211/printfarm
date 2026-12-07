@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from ..db import Database
-from .metadata import FileMeta, clean_model, model_meta, parse_file, thumbnail_of
+from .metadata import clean_model, model_meta, parse_file, thumbnail_of
 from .search import Matcher, index_text, words
 from ..i18n import tr
 

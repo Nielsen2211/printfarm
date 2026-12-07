@@ -238,7 +238,7 @@ class Engine:
             "pinned": ORCA_VERSION, "can_install": ok, "reason": reason,
             "download_mb": asset[2] if asset else None, "memory_mb": memory_mb(),
             "system": f"{platform.system()} {platform.machine()}",
-            "docker": os.environ.get("PRINTFARM_INSTALL") == "docker",
+            "docker": os.environ.get("SPOOLMILL_INSTALL") == "docker",
             "install": dict(self.install_state),
         }
 

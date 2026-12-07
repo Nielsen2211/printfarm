@@ -259,10 +259,11 @@ class SliceService:
             args = [str(model)]
             if not j["use_file_settings"]:
                 overrides = self._overrides(j)
-                settings, fils, _ = self.engine.write_presets(inst, str(j["id"]), j["machine"], j["process"],
-                                                              [j["filament"]], overrides)
+                settings, fils, datadir = self.engine.write_presets(inst, str(j["id"]), j["machine"], j["process"],
+                                                                    [j["filament"]], overrides)
                 made = settings + fils
-                args += ["--load-settings", ";".join(settings), "--load-filaments", ";".join(fils)]
+                args += ["--datadir", str(datadir), "--load-settings", ";".join(settings),
+                         "--load-filaments", ";".join(fils)]
             args += ["--slice", str(j["plate"]), "--outputdir", str(out), "--allow-newer-file", "--mstpp", "3600"]
             if f["ext"] != ".3mf":
                 args += ["--arrange", "1", "--ensure-on-bed"]
@@ -280,7 +281,6 @@ class SliceService:
                 log.warning("OrcaSlicer made no file: %s", text[-2000:])
                 raise SlicerError(tr("OrcaSlicer finished but made no file"))
             ids = []
-            note = " · ".join(x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x)
             for result in results:
                 v = await asyncio.to_thread(self.library.add, result, result.name, j["folder"])
                 ids.append(v["id"])
@@ -291,19 +291,10 @@ class SliceService:
                 self.library.annotate(v["id"], sliced_from={
                     "file_id": f["id"], "name": f["name"], "machine": j["machine"], "process": j["process"],
                     "filament": j["filament"], "supports": j["supports"], "infill": j["infill"], "copies": j["copies"],
-                    "orca": inst.version})
-                if note and not j["use_file_settings"]:
-                    self.library.update(v["id"], notes=tr("Sliced in the app: {what}", what=note))
+                    "orca": inst.version, "settings": " · ".join(
+                        x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x)})
             j["result_ids"] = ids
             return ids[0]
-            note = " · ".join(x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x)
-            self.library.annotate(v["id"], sliced_from={"file_id": f["id"], "name": f["name"], "machine": j["machine"],
-                                                        "process": j["process"], "filament": j["filament"],
-                                                        "supports": j["supports"], "infill": j["infill"],
-                                                        "copies": j["copies"], "orca": inst.version})
-            if note and not v.get("notes"):
-                self.library.update(v["id"], notes=tr("Sliced in the app: {what}", what=note))
-            return v["id"]
         finally:
             self.engine.cleanup_presets(made)
             shutil.rmtree(tmp, ignore_errors=True)
@@ -366,9 +357,10 @@ class SliceService:
             (tmp / "cube.stl").write_bytes(cube_stl())
             out = tmp / "out"
             out.mkdir()
-            settings, fils, _ = self.engine.write_presets(inst, "test", machine, process, [filament])
+            settings, fils, datadir = self.engine.write_presets(inst, "test", machine, process, [filament])
             made = settings + fils
-            code, text = await self.engine.run(inst, [str(tmp / "cube.stl"), "--load-settings", ";".join(settings),
+            code, text = await self.engine.run(inst, [str(tmp / "cube.stl"), "--datadir", str(datadir),
+                                                      "--load-settings", ";".join(settings),
                                                       "--load-filaments", ";".join(fils), "--slice", "0",
                                                       "--arrange", "1", "--outputdir", str(out)], tmp, 600)
             res = result_json(out)

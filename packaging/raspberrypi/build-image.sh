@@ -47,8 +47,8 @@ curl -fL --retry 3 -o "$WORK/base.img.xz" "$BASE_URL"
 xz -dc "$WORK/base.img.xz" > "$IMG"
 rm -f "$WORK/base.img.xz"
 
-echo "== Room for Spoolmill (+1.5 GB)"
-truncate -s +1536M "$IMG"
+echo "== Room for Spoolmill and OrcaSlicer (+2.5 GB)"
+truncate -s +2560M "$IMG"
 parted -s "$IMG" resizepart 2 100%
 LOOP="$(losetup -fP --show "$IMG")"
 e2fsck -pf "${LOOP}p2" || true
@@ -79,7 +79,7 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends python3-venv python3-pip git ffmpeg openssl avahi-daemon ca-certificates \
   network-manager dnsmasq-base nftables iw rfkill >/dev/null   # network tools: Settings → Printer network
-/opt/spoolmill/install.sh --user spoolmill --port 80 --no-start --appliance
+/opt/spoolmill/install.sh --user spoolmill --port 80 --no-start --appliance --with-slicer
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache
 CHROOT

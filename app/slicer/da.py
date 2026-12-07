@@ -9,7 +9,6 @@ add_translations("da", {
     "Choose printer, quality and filament": "Vælg printer, kvalitet og filament",
     "Slicing failed: {e}": "Slicing mislykkedes: {e}",
     "OrcaSlicer finished but made no file": "OrcaSlicer blev færdig, men lavede ingen fil",
-    "Sliced in the app: {what}": "Slicet i appen: {what}",
     "No printer presets found": "Fandt ingen printerprofiler",
     "OrcaSlicer is already being installed": "OrcaSlicer er allerede ved at blive installeret",
     "OrcaSlicer is being installed": "OrcaSlicer er ved at blive installeret",
