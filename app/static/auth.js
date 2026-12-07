@@ -7,7 +7,7 @@ import { registerSetupStep } from "./setup.js";
 import { registerDashboardSection } from "./extensions.js";
 import { loadBrand, logoHtml } from "./brand.js";
 
-export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "" };
+export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "", has_username: false, username: "" };
 
 export async function refreshAuth() {
   Object.assign(auth, await api("/api/auth/status"));
@@ -45,11 +45,13 @@ export function showLogin(note = "") {
   main.innerHTML = `<div class="login-wrap"><form class="login card pad-lg form" id="login" autocomplete="on">
       ${logoHtml("app-logo md")}
       <h1>${esc(name)}</h1>
-      <p class="muted login-lead">${t("Enter your password to see and control your printers.")}</p>
+      <p class="muted login-lead">${auth.has_username ? t("Log in to see and control your printers.") : t("Enter your password to see and control your printers.")}</p>
       ${note ? `<div class="alert info">${icon("info")}<span>${esc(note)}</span></div>` : ""}
-      <input type="text" name="username" value="printfarm" autocomplete="username" hidden>
+      ${auth.has_username ? `<div class="field"><label for="un">${t("Username")}</label>
+        <input id="un" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus></div>`
+        : `<input type="text" name="username" value="printfarm" autocomplete="username" hidden>`}
       <div class="field"><label for="pw">${t("Password")}</label>
-        <div class="pw-field"><input id="pw" type="password" autocomplete="current-password" required autofocus>
+        <div class="pw-field"><input id="pw" type="password" autocomplete="current-password" required ${auth.has_username ? "" : "autofocus"}>
           <button type="button" class="btn ghost icon-only" id="peek" aria-label="${t("Show password")}" aria-pressed="false">${icon("eye")}</button></div></div>
       <label class="check-row"><input type="checkbox" id="remember" checked> <span>${t("Keep me logged in on this device")}</span></label>
       <div class="login-err" id="err" role="alert"></div>
@@ -69,7 +71,7 @@ export function showLogin(note = "") {
     const btn = $("#go", main), err = $("#err", main);
     btn.disabled = true; err.textContent = "";
     try {
-      await api("/api/auth/login", { method: "POST", body: { password: pw.value, remember: $("#remember", main).checked } });
+      await api("/api/auth/login", { method: "POST", body: { username: $("#un", main)?.value || "", password: pw.value, remember: $("#remember", main).checked } });
       location.reload();
     } catch (ex) {
       err.textContent = ex.message;
@@ -78,7 +80,7 @@ export function showLogin(note = "") {
       $("#login", main).classList.remove("shake"); void main.offsetWidth; $("#login", main).classList.add("shake");
     }
   };
-  setTimeout(() => pw.focus(), 50);
+  setTimeout(() => ($("#un", main) || pw).focus(), 50);
 }
 
 // ---------------------------------------------------------------- sidebar
@@ -92,22 +94,27 @@ function drawSidebarLogout() {
 }
 
 // ---------------------------------------------------------------- password form (wizard + access page)
-/** Two password fields + "remember". Returns { value(), check() } where check() throws a friendly Error. */
-export function passwordFields(el, { current = false, autofocus = false } = {}) {
+/** Optional username, then two password fields. Returns { username(), value(), check() } where check() throws a friendly Error. */
+export function passwordFields(el, { current = false, autofocus = false, username = false } = {}) {
   el.innerHTML = `${current ? `<div class="field"><label for="pf-cur">${t("Current password")}</label>
       <input id="pf-cur" type="password" autocomplete="current-password"></div>` : ""}
-    <input type="text" name="username" value="printfarm" autocomplete="username" hidden>
+    ${username ? `<div class="field" style="max-width:420px"><label for="pf-user">${t("Username")}</label>
+      <input id="pf-user" maxlength="40" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="${t("E.g. your first name")}" ${autofocus ? "autofocus" : ""}>
+      <span class="hint">${t("You log in with this and the password.")}</span></div>`
+      : `<input type="text" name="username" value="${esc(auth.username || "printfarm")}" autocomplete="username" hidden>`}
     <div class="two"><div class="field"><label for="pf-new">${current ? t("New password") : t("Password")}</label>
-        <input id="pf-new" type="password" autocomplete="new-password" minlength="${auth.min_length}" ${autofocus ? "autofocus" : ""}>
+        <input id="pf-new" type="password" autocomplete="new-password" minlength="${auth.min_length}" ${autofocus && !username ? "autofocus" : ""}>
         <span class="hint">${t("At least {n} characters. A short sentence is easy to remember and hard to guess.", { n: auth.min_length })}</span></div>
       <div class="field"><label for="pf-rep">${t("Repeat password")}</label>
         <input id="pf-rep" type="password" autocomplete="new-password"></div></div>`;
   return {
     current: () => $("#pf-cur", el)?.value || "",
+    username: () => ($("#pf-user", el)?.value || "").trim(),
     value: () => $("#pf-new", el).value,
-    empty: () => !$("#pf-new", el).value && !$("#pf-rep", el).value,
+    empty: () => !$("#pf-new", el).value && !$("#pf-rep", el).value && !$("#pf-user", el)?.value.trim(),
     check() {
       const a = $("#pf-new", el).value, b = $("#pf-rep", el).value;
+      if ($("#pf-user", el) && !$("#pf-user", el).value.trim()) throw new Error(t("Choose a username."));
       if (a.length < auth.min_length) throw new Error(t("The password must be at least {n} characters.", { n: auth.min_length }));
       if (a !== b) throw new Error(t("The two passwords are not the same."));
       return a;
@@ -117,23 +124,25 @@ export function passwordFields(el, { current = false, autofocus = false } = {}) 
 
 // ---------------------------------------------------------------- setup wizard
 registerSetupStep({
-  id: "password", order: 25,
-  title: "Protect PrintFarm with a password",
-  lead: "Then only you can start and stop prints, also from your phone when you are away from home. Without a password, anyone on your Wi-Fi can.",
+  id: "password", order: 7, quick: true,
+  title: "Create your login",
+  lead: "Only people with the login can see and control your printers, also from your phone when you are away. Without it, anyone on your Wi-Fi can.",
   render(el) {
     if (auth.enabled) {
-      el.innerHTML = `<div class="alert ok">${icon("shield")}<span>${t("Login is on. Only people who know the password can use PrintFarm.")}</span></div>
-        <p class="hint" style="margin-top:1rem">${t("You can change the password or see logged-in devices under Settings → Access.")}</p>`;
+      el.innerHTML = `<div class="alert ok">${icon("shield")}<span>${auth.username
+        ? t("Login is on. You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` })
+        : t("Login is on. Only people who know the password can use PrintFarm.")}</span></div>
+        <p class="hint" style="margin-top:1rem">${t("You can change the username or password, or see logged-in devices, under Settings → Access.")}</p>`;
       return {};
     }
-    el.innerHTML = `<div class="card pad-lg form" id="pf"></div>`;
-    const f = passwordFields($("#pf", el), { autofocus: true });
+    el.innerHTML = `<form class="card pad-lg form" id="pf" style="max-width:720px" onsubmit="return false"></form>`;
+    const f = passwordFields($("#pf", el), { autofocus: true, username: true });
     return {
       canSkip: true,
       async save() {
-        if (f.empty()) throw new Error(t("Choose a password, or press Skip to do it later."));
+        if (f.empty()) throw new Error(t("Choose a username and password, or press Skip to do it later."));
         const pw = f.check();
-        await api("/api/auth/password", { method: "POST", body: { new: pw, remember: true } });
+        await api("/api/auth/password", { method: "POST", body: { new: pw, username: f.username(), remember: true } });
         await refreshAuth();
       },
     };

@@ -1,32 +1,49 @@
-// First-run setup wizard. Features add their own steps:
+// First-run setup wizard. The first run is short: only steps marked `quick: true` (welcome, login, who you print
+// for, printers). "Run the guide again" under Settings shows every step. Features add their own steps:
 //
 //   import { registerSetupStep } from "../setup.js";
 //   registerSetupStep({
-//     id: "filament", order: 40,              // built-in: welcome 0, profile 10, modules 20, printers 70, done 100
+//     id: "filament", order: 40,              // built-in: welcome 0, login 7, audience 10, modules 20, printers 70, done 100
 //     when: (draft) => draft.modules.filament, // optional: only show when relevant
+//     quick: false,                           // default: only in the full guide. Keep the first run short.
 //     title: "Your filament types",
 //     render(el, draft) {                     // draw the step body into el
 //       ...                                   // keep answers in draft (shared between steps)
-//       return { save: async () => {...},     // optional: called on "Next"; throw Error("…") to stay
+//       return { save: async () => {...},     // optional: called on "Next"; throw Error("...") to stay
 //                canSkip: true };             // optional: show "Skip"
 //     },
 //   });
 import { registerPage, go } from "./router.js";
 import { $, $$, act, api, esc, icon } from "./ui.js";
-import { KIND_INFO, PROFILES, bindLanguagePicker, languagePicker, t } from "./i18n.js";
+import { bindLanguagePicker, languagePicker, t } from "./i18n.js";
 import { printersList, reloadSettings, store } from "./store.js";
 import { addPrinterFlow } from "./printer-ui.js";
 import { maybeStartTour } from "./tour.js";
 import { logoHtml } from "./brand.js";
+import { auth } from "./auth.js";
 
 const steps = [];
 export function registerSetupStep(step) {
-  steps.push({ order: 50, when: () => true, ...step });
+  steps.push({ order: 50, when: () => true, quick: false, ...step });
   steps.sort((a, b) => a.order - b.order);
 }
 
 let draft = null;
 let index = 0;
+
+// One plain question instead of profiles: who are the prints for? Each answer maps to a profile.
+// "Many printers" is not a separate answer: selling with 10+ printers becomes the farm profile by itself.
+export const AUDIENCES = {
+  me: { profile: "hobby", icon: "home", label: () => t("For myself"),
+    text: () => t("At home or in a workshop. Selling a print to a friend now and then is fine too.") },
+  customers: { profile: "business", icon: "box", label: () => t("For customers"),
+    text: () => t("You sell prints. Adds orders, stock, quotes and invoices.") },
+  colleagues: { profile: "inhouse", icon: "building", label: () => t("For colleagues"),
+    text: () => t("You print parts and tools at work. Colleagues send you requests.") },
+};
+export const audienceOf = (profile) => profile === "inhouse" ? "colleagues" : ["business", "farm"].includes(profile) ? "customers" : "me";
+const FARM_FROM = 10;  // printers
+const defaultModules = (profile) => Object.fromEntries(store.modules.map((m) => [m.id, m.default_for.includes(profile)]));
 
 function freshDraft() {
   const s = store.settings;
@@ -36,15 +53,30 @@ function freshDraft() {
     printer_count: s.printer_count || 1,
     modules: Object.fromEntries(store.modules.map((m) => [m.id, !!s[`modules.${m.id}`]])),
     modulesTouched: !!s["setup.done"],
+    full: !!s["setup.done"],   // run again from Settings: every step; first run: only the quick ones
+    extra: new Set(),          // steps opened from the summary ("Features" in a first run)
+    back: null,                // after a step opened from the summary, go back to it
   };
 }
 
-const active = () => steps.filter((s) => s.when(draft));
+const active = () => steps.filter((s) => (draft.full || s.quick || draft.extra.has(s.id)) && s.when(draft));
 
 async function saveSetup(done) {
+  const n = printersList().length;
+  if (done && n) draft.printer_count = n;
+  if (done && draft.profile === "business" && n >= FARM_FROM) {
+    draft.profile = "farm";
+    if (!draft.modulesTouched) draft.modules = defaultModules("farm");
+  }
   await api("/api/setup", { method: "POST", body: {
     profile: draft.profile, farm_name: draft.farm_name, printer_count: draft.printer_count, modules: draft.modules, done } });
   await reloadSettings();
+}
+
+async function finish() {
+  await act(() => saveSetup(true));
+  go("");
+  maybeStartTour();
 }
 
 function draw(main) {
@@ -65,7 +97,13 @@ function draw(main) {
   if (step.title) body.insertAdjacentHTML("beforeend", `<h1>${esc(t(step.title))}</h1>${step.lead ? `<p class="lead">${t(step.lead)}</p>` : ""}`);
   const holder = document.createElement("div");
   body.append(holder);
-  const ctl = step.render(holder, draft, { next: () => next(main), redraw: () => draw(main) }) || {};
+  const goto = (id) => {
+    draft.extra.add(id);
+    draft.back = step.id;
+    const i = active().findIndex((x) => x.id === id);
+    if (i >= 0) { index = i; draw(main); }
+  };
+  const ctl = step.render(holder, draft, { next: () => next(main), redraw: () => draw(main), goto }) || {};
   if (ctl.canSkip) {
     $("#wz-extra", main).innerHTML = `<button class="btn ghost" id="wz-skip">${t("Skip")}</button>`;
     $("#wz-skip", main).onclick = () => { index++; draw(main); };
@@ -75,8 +113,15 @@ function draw(main) {
     const btn = $("#wz-next", main);
     btn.disabled = true;
     try { await ctl.save?.(); } catch (e) { act(() => Promise.reject(e)); btn.disabled = false; return; }
-    if (isLast) { await act(() => saveSetup(true)); go(""); maybeStartTour(); return; }
-    index++; draw(main);
+    // Steps can come and go (adding a printer hides the demo offer), so look again at what is left.
+    const now = active(), pos = now.indexOf(step);
+    if (draft.back && draft.back !== step.id) {   // changed something from the summary: straight back to it
+      const i = now.findIndex((x) => x.id === draft.back);
+      draft.back = null;
+      if (i >= 0) { index = i; draw(main); return; }
+    }
+    if (isLast || pos === now.length - 1) { await finish(); return; }
+    index = pos >= 0 ? pos + 1 : index + 1; draw(main);
   };
 }
 
@@ -84,11 +129,12 @@ function next(main) { index++; draw(main); }
 
 // ---------------------------------------------------------------- built-in steps
 registerSetupStep({
-  id: "welcome", order: 0, hideFooter: true,
+  id: "welcome", order: 0, hideFooter: true, quick: true,
   render(el, d, nav) {
     el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div>${logoHtml("app-logo lg")}
       <h1>${t("Welcome to PrintFarm")}</h1>
-      <p class="lead" style="max-width:520px">${t("Control all your 3D printers in one place. We'll ask a few questions and set up the app to suit you. It takes about two minutes.")}</p>
+      <p class="lead" style="max-width:520px">${d.full ? t("Go through every setting again. Change what you like, skip the rest.")
+        : t("Control all your 3D printers in one place. Three short steps and you are ready. Everything else can wait.")}</p>
       <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>
       ${store.settings["setup.done"] ? `<p style="margin-top:1.2rem"><a href="#/" class="faint">${t("Close the guide")}</a></p>` : ""}</div>`;
     $("#go", el).onclick = nav.next;
@@ -97,34 +143,28 @@ registerSetupStep({
 });
 
 registerSetupStep({
-  id: "profile", order: 10,
-  title: "What will you use PrintFarm for?",
-  lead: "Then we show what matters to you and hide the rest. You can always change it later.",
+  id: "profile", order: 10, quick: true,
+  title: "Who do you print for?",
+  lead: "Not sure? Choose For myself. You can change it any time under Settings, and nothing is lost.",
   render(el, d) {
     const drawIt = () => {
-      el.innerHTML = `<div class="choices">${Object.entries(PROFILES).map(([k, p]) => `
-        <button class="choice" data-p="${k}" aria-pressed="${d.profile === k}"><span class="check">${icon("check")}</span>
-          <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
-        <div class="two" style="margin-top:1.6rem">
-          <div class="field"><label>${t("How many printers do you have?")}</label>
-            <div class="counter"><button type="button" data-c="-1" aria-label="${t("Fewer")}">−</button>
-            <input id="count" type="number" min="1" max="999" value="${d.printer_count}" aria-label="${t("Number of printers")}">
-            <button type="button" data-c="1" aria-label="${t("More")}">+</button></div>
-            <span class="hint">${t("Just a rough number. It's used to pick the best view.")}</span></div>
-          <div class="field"><label for="fname">${d.profile === "hobby" ? t("What should your workshop be called?") : d.profile === "inhouse" ? t("What is your company or print room called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
-            <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${d.profile === "hobby" ? t("E.g. Rasmus' workshop") : d.profile === "inhouse" ? t("E.g. Maintenance print room") : t("E.g. Nordic Prints")}">
-            <span class="hint">${t("Shown at the top of the app.")}</span></div></div>`;
-      $$("[data-p]", el).forEach((b) => b.onclick = () => {
-        d.profile = b.dataset.p;
-        if (Object.values(PROFILES).some((x) => x.count === d.printer_count)) d.printer_count = PROFILES[d.profile].count;
-        if (!d.modulesTouched) d.modules = Object.fromEntries(store.modules.map((m) => [m.id, m.default_for.includes(d.profile)]));
+      const cur = audienceOf(d.profile);
+      el.innerHTML = `<div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
+        <button class="choice" data-a="${k}" aria-pressed="${cur === k}"><span class="check">${icon("check")}</span>
+          <span class="choice-icon">${icon(a.icon)}</span><strong>${a.label()}</strong><p>${a.text()}</p></button>`).join("")}</div>
+        ${d.full ? `<div class="field" style="margin-top:1.6rem;max-width:420px"><label for="fname">${cur === "me" ? t("What should your workshop be called?")
+            : cur === "colleagues" ? t("What is your company or print room called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
+          <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${cur === "me" ? t("E.g. Rasmus' workshop") : cur === "colleagues" ? t("E.g. Maintenance print room") : t("E.g. Nordic Prints")}">
+          <span class="hint">${t("Shown at the top of the app.")}</span></div>` : ""}`;
+      $$("[data-a]", el).forEach((b) => b.onclick = () => {
+        if (audienceOf(d.profile) !== b.dataset.a) d.profile = AUDIENCES[b.dataset.a].profile;
+        if (!d.modulesTouched) d.modules = defaultModules(d.profile);
         drawIt();
       });
-      $$("[data-c]", el).forEach((b) => b.onclick = () => { d.printer_count = Math.max(1, (+$("#count", el).value || 1) + +b.dataset.c); $("#count", el).value = d.printer_count; });
-      $("#count", el).oninput = (e) => { d.printer_count = Math.max(1, +e.target.value || 1); };
-      $("#fname", el).oninput = (e) => { d.farm_name = e.target.value; };
+      $("#fname", el)?.addEventListener("input", (e) => { d.farm_name = e.target.value; });
     };
     drawIt();
+    return { save: () => saveSetup(false) };
   },
 });
 
@@ -146,7 +186,7 @@ registerSetupStep({
 });
 
 registerSetupStep({
-  id: "printers", order: 70,
+  id: "printers", order: 70, quick: true,
   title: "Add your printers",
   render(el, d, nav) {
     const ps = printersList();
@@ -154,19 +194,17 @@ registerSetupStep({
       ? t("You already have {n} printer(s). Add more, or continue.", { n: ps.length })
       : t("We're looking for them on your network. Press Add on each printer you want to use.")}</p><div id="flow"></div>`;
     addPrinterFlow($("#flow", el), { compact: true });
-    const drawIt = () => {};
-    drawIt();
     return { canSkip: printersList().length === 0 };
   },
 });
 
 registerSetupStep({
-  id: "demo-offer", order: 75,
-  when: () => printersList().length === 0,
+  id: "demo-offer", order: 75, quick: true,
+  when: () => printersList().length === 0 && !!store.settings["dev.demo"],   // developers only (run.py --demo)
   title: "Do you want to try with demo printers?",
   lead: "You haven't added any printers yet. With demo printers you can see how everything works. You can delete them again under Settings.",
   render(el, d) {
-    const n = d.profile === "farm" ? Math.min(Math.max(d.printer_count, 8), 24) : ["business", "inhouse"].includes(d.profile) ? Math.min(Math.max(d.printer_count, 3), 8) : 2;
+    const n = d.profile === "farm" ? 12 : ["business", "inhouse"].includes(d.profile) ? 6 : 2;
     el.innerHTML = `<div class="choices">
       <button class="choice" id="yes"><span class="choice-icon">${icon("sparkles")}</span><strong>${t("Yes, show me {n} demo printers", { n })}</strong><p>${t("They print, finish and fail all by themselves.")}</p></button>
       <button class="choice" id="no"><span class="choice-icon">${icon("x")}</span><strong>${t("No thanks")}</strong><p>${t("I'll add my own printers later.")}</p></button></div>`;
@@ -178,20 +216,28 @@ registerSetupStep({
 });
 
 registerSetupStep({
-  id: "done", order: 100,
+  id: "done", order: 100, quick: true,
   title: "You're all set!",
-  render(el, d) {
+  render(el, d, nav) {
     const ps = printersList();
     const on = store.modules.filter((m) => d.modules[m.id]);
-    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how PrintFarm is set up for you:")}</p>
+    const aud = AUDIENCES[audienceOf(d.profile)];
+    const row = (id, ic, title, text) => `<button type="button" class="toggle-row wz-sum" data-goto="${id}">
+        <span class="ti">${icon(ic)}</span><div><strong>${title}</strong><p>${text}</p></div>
+        <span class="wz-change">${t("Change")}${icon("chevron")}</span></button>`;
+    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how PrintFarm is set up for you. Press a line to change it.")}</p>
       <div class="panel toggle-list">
-        <div class="toggle-row" style="cursor:default"><span class="ti">${icon(PROFILES[d.profile].icon)}</span><div><strong>${PROFILES[d.profile].label}</strong><p>${PROFILES[d.profile].text}</p></div></div>
-        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length })}</strong>
-          <p>${ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready.")}</p></div></div>
-        <div class="toggle-row" style="cursor:default"><span class="ti">${icon("sparkles")}</span><div><strong>${t("Features")}</strong>
-          <p>${on.length ? esc(on.map((m) => t(m.name) + (m.ready ? "" : ` (${t("coming soon")})`)).join(", ")) : t("Printer control only")}</p></div></div>
+        ${row("password", auth.enabled ? "shield" : "lock", t("Login"), auth.enabled
+          ? (auth.username ? t("You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` }) : t("Login with password is on."))
+          : t("Not set up. Anyone on your Wi-Fi can use PrintFarm."))}
+        ${row("profile", aud.icon, aud.label(), aud.text())}
+        ${row("printers", "printer", ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length }),
+          ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready."))}
+        ${row("modules", "sparkles", t("Features"),
+          on.length ? esc(on.map((m) => t(m.name) + (m.ready ? "" : ` (${t("coming soon")})`)).join(", ")) : t("Printer control only"))}
       </div>
-      <p class="hint" style="margin-top:1rem">${t("You can run the guide again under Settings.")}</p>`;
+      <p class="hint" style="margin-top:1rem">${t("You can change all of it later under Settings.")}</p>`;
+    el.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => nav.goto(b.dataset.goto));
   },
 });
 

@@ -5,6 +5,7 @@ import { connectLive, loadAll, onMessage, store, subscribe } from "./store.js";
 import { render, renderNav, go } from "./router.js";
 import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
+import "./pw-peek.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { initUpdates } from "./updates.js";
 import { initMenu } from "./menu.js";

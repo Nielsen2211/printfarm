@@ -26,14 +26,21 @@ RECHECK_S = 5.0  # how often a live connection re-checks its session
 
 
 class LoginIn(BaseModel):
+    username: str = Field("", max_length=200)
     password: str = Field(max_length=200)
     remember: bool = True
 
 
 class PasswordIn(BaseModel):
     new: str = Field(max_length=200)
+    username: str | None = Field(None, max_length=200)   # None: keep the username as it is
     current: str = Field("", max_length=200)
     remember: bool = True
+
+
+class UsernameIn(BaseModel):
+    username: str = Field(max_length=200)
+    current: str = Field(max_length=200)
 
 
 class RemoveIn(BaseModel):
@@ -161,9 +168,12 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def status(request: Request) -> dict:
         sess = current(request) if auth.enabled else None
         row = db.one("SELECT value FROM settings WHERE key = 'farm_name'")
-        return {"enabled": auth.enabled, "logged_in": bool(sess) or not auth.enabled,
-                "session_id": sess["id"] if sess else None, "min_length": MIN_LENGTH,
-                "name": json.loads(row["value"]) if row else ""}
+        out = {"enabled": auth.enabled, "logged_in": bool(sess) or not auth.enabled,
+               "session_id": sess["id"] if sess else None, "min_length": MIN_LENGTH,
+               "name": json.loads(row["value"]) if row else "", "has_username": bool(auth.username)}
+        if sess:
+            out["username"] = auth.username   # only to a logged-in browser
+        return out
 
     @r.get("/status")
     def get_status(request: Request):
@@ -177,13 +187,16 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         wait = auth.limiter.wait_s(key)
         if wait:
             raise HTTPException(429, tr("Too many wrong tries. Try again in {s} seconds.", s=wait))
-        if not auth.verify(body.password):
+        if not auth.check_login(body.username, body.password):
             auth.limiter.failed(key)
             wait = auth.limiter.wait_s(key)
+            if auth.username:
+                raise HTTPException(401, tr("Wrong username or password. Wait {s} seconds before you try again.", s=wait)
+                                    if wait else tr("Wrong username or password."))
             raise HTTPException(401, tr("Wrong password. Wait {s} seconds before you try again.", s=wait) if wait else tr("Wrong password."))
         auth.limiter.ok(key)
         start_session(request, response, body.remember)
-        return {"enabled": True, "logged_in": True, "min_length": MIN_LENGTH}
+        return status(request) | {"enabled": True, "logged_in": True, "username": auth.username}
 
     @r.post("/logout")
     def logout(request: Request, response: Response):
@@ -198,14 +211,14 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         local = bool(request.scope.get("state", {}).get("local_admin"))
         try:
             # the setup menu on the computer itself may set a new password without the old one (forgotten password)
-            auth.set_password(body.new, None if local else body.current, force=local)
+            auth.set_password(body.new, None if local else body.current, force=local, username=body.username)
         except PermissionError as e:
             raise HTTPException(403, str(e))
         except ValueError as e:
             raise HTTPException(400, str(e))
         if local:
             auth.revoke_others(None)   # every device logs in again with the new password
-            return status(request) | {"enabled": True, "logged_in": True}
+            return status(request) | {"enabled": True, "logged_in": True, "username": auth.username}
         if was_on:
             sess = current(request)
             auth.revoke_others(sess["id"] if sess else None)
@@ -213,7 +226,19 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
                 start_session(request, response, body.remember)
         else:
             start_session(request, response, body.remember)
-        return status(request) | {"enabled": True, "logged_in": True}
+        return status(request) | {"enabled": True, "logged_in": True, "username": auth.username}
+
+    @r.post("/username")
+    def set_username(body: UsernameIn, request: Request):
+        if not auth.enabled:
+            raise HTTPException(400, tr("Turn on login first."))
+        try:
+            auth.set_username(body.username, body.current)
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return status(request)
 
     @r.post("/password/remove")
     async def remove_password(body: RemoveIn, request: Request, response: Response):

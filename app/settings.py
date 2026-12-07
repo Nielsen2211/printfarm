@@ -6,6 +6,7 @@ pre-declared entry below) and check ``is_enabled(db, "<id>")`` where needed.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass
 
 from .db import Database
@@ -68,6 +69,9 @@ class Settings:
                 out[r["key"]] = json.loads(r["value"])
         for mid, m in MODULES.items():
             out.setdefault(f"modules.{mid}", out["profile"] in m.default_for)
+        # Demo printers are a developer/test tool, hidden from normal users.
+        # Turn on with `python run.py --demo`, PRINTFARM_DEMO=1, or the setting dev.demo.
+        out.setdefault("dev.demo", os.environ.get("PRINTFARM_DEMO", "") not in ("", "0"))
         return out
 
     def get(self, key, default=None):

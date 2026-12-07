@@ -17,7 +17,7 @@
 .login-help p { margin: .6rem 0; }
 .login.shake { animation: pf-shake .35s; }
 @keyframes pf-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
-.pw-field { position: relative; }
+.pw-field { position: relative; display: block; }
 .pw-field input { width: 100%; padding-right: 3rem; }
 .pw-field .btn { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); }
 .pw-field .btn[aria-pressed="true"] { color: var(--accent); }
