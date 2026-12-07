@@ -102,12 +102,7 @@ registerPrinterSection({
   id: "plateswap", order: 25, module: "plateswap",
   render(p) {
     const sw = p.plate_swap;
-    if (!sw) {
-      if (!p.capabilities.includes("print")) return "";
-      return `<div class="dsec"><h3>${t("Plate changer")}</h3>
-        <p class="muted" style="margin:0 0 .7rem">${t("Has this printer got an automatic plate changer, like SwapMod or PlateCycler? Then the queue can keep printing all night.")}</p>
-        <div class="btn-row"><button class="btn sm" data-ps-setup>${icon("swap")}${t("Set up plate changer")}</button></div></div>`;
-    }
+    if (!sw) return "";
     const empty = sw.capacity && sw.plates_left === 0;
     return `<div class="dsec"><h3>${t("Plate changer")} · ${esc(t(sw.device_label))}</h3>
       ${sw.last_error ? `<div class="alert" style="margin-bottom:.7rem">${icon("alert")}<span>${t("The last swap failed: {error}", { error: esc(sw.last_error) })}</span></div>` : ""}
@@ -122,6 +117,16 @@ registerPrinterSection({
     $("[data-ps-setup]", el)?.addEventListener("click", () => setupChanger(p));
     $("[data-ps-refill]", el)?.addEventListener("click", () => refill(p.id, p.name));
   },
+});
+
+// no plate changer yet: one small button in the "Printer" section
+registerPrinterSection({
+  id: "plateswap-setup", order: 25, module: "plateswap", slot: "actions",
+  render(p) {
+    if (p.plate_swap || !p.capabilities.includes("print")) return "";
+    return `<button class="btn sm ghost" data-ps-new title="${esc(t("Has this printer got an automatic plate changer, like SwapMod or PlateCycler? Then the queue can keep printing all night."))}">${icon("swap")}${t("Plate changer")}</button>`;
+  },
+  bind(el, p) { $("[data-ps-new]", el)?.addEventListener("click", () => setupChanger(p)); },
 });
 
 // ---------------------------------------------------------------- printer card

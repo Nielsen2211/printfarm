@@ -258,12 +258,20 @@ registerPrinterSection({
   id: "firmware", order: 60, module: "firmware",
   render(p) {
     const f = p.firmware;
-    if (!f) return "";
+    if (!f?.updating) return "";
     return `<div class="dsec"><h3>${t("Firmware")}</h3>
-      ${f.updating ? `<p style="margin:0 0 .7rem"><span class="spinner"></span> ${t("Updating firmware")}. ${t("Don't turn the printer off. It may restart.")}</p>` : ""}
-      <p style="margin:0 0 .7rem">${f.version ? `${esc(t(f.main || "Printer"))}: <b>${esc(f.version)}</b>` : `<span class="muted">${t("Not checked yet.")}</span>`}
-        ${f.updates ? ` · <span class="fw-new">${f.latest ? t("{v} is out", { v: esc(f.latest) }) : t("Newer version")}</span>` : ""}</p>
-      <div class="btn-row"><a class="btn sm ghost" href="#/firmware">${t("Firmware")}${icon("chevron")}</a></div></div>`;
+      <p style="margin:0"><span class="spinner"></span> ${t("Updating firmware")}. ${t("Don't turn the printer off. It may restart.")}</p></div>`;
+  },
+});
+
+// the version is one quiet line in the printer window's "Printer" section
+registerPrinterSection({
+  id: "firmware-fact", order: 60, module: "firmware", slot: "facts",
+  render(p) {
+    const f = p.firmware;
+    if (!f || f.updating) return "";
+    return `<dt>${t("Firmware")}</dt><dd><a href="#/firmware" class="fw-fact">${f.version ? esc(f.version) : t("Not checked yet.")}${f.updates
+      ? ` · <span class="fw-new">${f.latest ? t("{v} is out", { v: esc(f.latest) }) : t("Newer version")}</span>` : ""}</a></dd>`;
   },
 });
 

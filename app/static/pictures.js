@@ -27,14 +27,10 @@ function sourceText(pic) {
 }
 
 registerPrinterSection({
-  id: "picture", order: 95,
+  id: "picture", order: 95, slot: "actions",
   render(p) {
-    const pic = p.picture;
-    if (!pic) return "";
-    const title = pic.name ? `${pic.brand} ${pic.name}` : t("Picture");
-    return `<div class="dsec"><h3>${t("Picture")}</h3><div class="pic-row">${pictureHtml(p, "sm") || `<span class="ppic ppic-sm ppic-none">${icon("printer")}</span>`}
-      <div class="grow"><div style="font-weight:650">${esc(title)}</div><div class="faint" style="font-size:.85rem">${esc(sourceText(pic))}</div></div>
-      <button class="btn sm" data-picset="${p.id}">${icon("edit")}${t("Change picture")}</button></div></div>`;
+    if (!p.picture) return "";
+    return `<button class="btn sm ghost" data-picset="${p.id}">${icon("edit")}${t("Change picture")}</button>`;
   },
   bind(el, p) {
     const b = $(`[data-picset="${p.id}"]`, el);

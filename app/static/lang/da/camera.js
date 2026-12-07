@@ -57,4 +57,5 @@ addTranslations("da", {
   "Test": "Test",
   "live": "live",
   "See live pictures from the printers' cameras, also on your phone.": "Se live billeder fra printernes kameraer, også på telefonen.",
+  "Open the printer": "Åbn printeren",
 });
