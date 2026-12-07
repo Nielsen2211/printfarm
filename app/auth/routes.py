@@ -20,6 +20,7 @@ PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", 
 PUBLIC_PREFIX = ("/static/", "/api/inhouse/portal/")
 API_V1 = "/api/v1"                       # the open API: API keys only (see app/publicapi)
 API_PUBLIC = {"/api/v1/openapi.json"}
+SPOOLMAN_PREFIX = "/spoolman/"           # the Spoolman-compatible API, key in the address
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 RECHECK_S = 5.0  # how often a live connection re-checks its session
 
@@ -97,6 +98,15 @@ class AuthGuard:
             return await self.app(scope, receive, send)
         headers = _headers(scope)
         path = scope.get("path", "")
+        if path.startswith(SPOOLMAN_PREFIX):
+            # Spoolman-compatible API (app/filament/spoolman_api.py): tools made for Spoolman can't send a key,
+            # so it is the first part of the address: /spoolman/<key>/api/v1/...
+            token = path[len(SPOOLMAN_PREFIX):].split("/", 1)[0]
+            key = self.api_keys.check(token, client_ip(scope, headers)) if self.api_keys and token else None
+            if not key:
+                return await self._deny(scope, receive, send, 401, tr("A valid API key is needed. Send it as: Authorization: Bearer pf_..."))
+            scope.setdefault("state", {})["api_key"] = key
+            return await self.app(scope, receive, send)
         if (path == API_V1 or path.startswith(API_V1 + "/")) and path not in API_PUBLIC:
             # Programs use an API key, never the login cookie, so the cross-site guard is not needed here.
             key = self.api_keys.check(token_from_headers(headers), client_ip(scope, headers)) if self.api_keys else None

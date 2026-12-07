@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 
 from ..db import Database
 from ..prefs import Prefs
 from ..settings import is_enabled
 from . import filemeta, materials
+from .catalog import Catalog, clean_hexes
 from ..i18n import tr
 
 log = logging.getLogger(__name__)
@@ -28,10 +30,14 @@ DEFAULTS = {
     "currency": "kr",
     "kwh_price": 2.5,              # electricity per kWh
     "printer_watts": 120,          # average power of a printer while printing
+    "imported_spoolman": [],       # Spoolman spool ids already brought over (transfer.import_spoolman)
+    "fields": [],                  # the owner's own fields on spools and filament types (catalog.save_fields)
 }
 
 SPOOL_FIELDS = ("brand", "material", "color_name", "color_hex", "diameter", "net_weight_g", "empty_spool_g",
-                "remaining_g", "price", "state", "location", "note")
+                "remaining_g", "price", "state", "location", "note", "filament_id", "color_hexes", "lot_nr")
+IDENTITY = ("brand", "material", "color_name", "diameter")  # changing these makes the spool another filament type
+LIVE_BROADCAST_S = 10  # usage reported live (Klipper) refreshes the browsers at most this often
 
 PENDING_MAX_AGE = 600  # a file sent to a printer counts for a job that starts within 10 minutes
 
@@ -84,9 +90,14 @@ class FilamentService:
         self.prefs = Prefs(db, "filament", DEFAULTS)
         self._pending: dict[int, tuple[float, dict]] = {}
         self._ams_start: dict[int, dict] = {}
+        self._live: dict[tuple[int, int], float] = {}  # (job_id, spool_id) -> grams reported live during that print
+        self._last_live_broadcast = 0.0
+        self.listeners: list = []  # fn(event, spool_id): "added" | "updated" | "deleted" (the Spoolman-style websocket)
+        self.catalog = Catalog(db, self.prefs, self._changed)
+        self.catalog.backfill()
 
     # ---- spools ------------------------------------------------------
-    def _view(self, s: dict, now: float | None = None) -> dict:
+    def _view(self, s: dict, now: float | None = None, products: dict | None = None) -> dict:
         now = now or time.time()
         mat = materials.get(s["material"])
         s = dict(s)
@@ -107,13 +118,38 @@ class FilamentService:
                 s["printer_name"] = p["name"]
                 s["slot_label"] = slot_label(s["slot"], p["kind"])
         s["low"] = s["state"] != "empty" and s["remaining_g"] < self.prefs.get("low_g")
+        try:
+            s["extra"] = json.loads(s.get("extra") or "{}")
+        except ValueError:
+            s["extra"] = {}
+        s["color_hexes"] = [h for h in (s.get("color_hexes") or "").split(",") if h]
+        p = (products or {}).get(s["filament_id"]) if products is not None else (
+            self.catalog.product(s["filament_id"]) if s.get("filament_id") else None)
+        s["density"] = (p and p["density"]) or mat.density
+        s["multi_color"] = (p and p["multi_color"]) or ""
+        for k in ("extruder_temp", "bed_temp", "article_nr"):
+            s[k] = p[k] if p else None
+        s["filament_name"] = (p and p["name"]) or ""
+        s["used_g"] = round(max(0.0, s["net_weight_g"] - s["remaining_g"]), 1)
+        s["remaining_m"] = round(self.grams_to_m(s["remaining_g"], s["density"], s["diameter"]), 1)
+        s["used_m"] = round(self.grams_to_m(s["used_g"], s["density"], s["diameter"]), 1)
         return s
 
-    def list_spools(self, include_empty: bool = False) -> list[dict]:
-        where = "" if include_empty else "WHERE state != 'empty'"
+    @staticmethod
+    def grams_to_m(grams: float, density: float, diameter: float) -> float:
+        area = math.pi * ((diameter or 1.75) / 2) ** 2   # mm2
+        return grams / (density or 1.24) / area           # g / (g/cm3) = cm3; *1000 mm3 / mm2 = mm; /1000 = m
+
+    @staticmethod
+    def m_to_grams(meters: float, density: float, diameter: float) -> float:
+        return meters * math.pi * ((diameter or 1.75) / 2) ** 2 * (density or 1.24)
+
+    def list_spools(self, include_empty: bool = False, only_empty: bool = False) -> list[dict]:
+        where = "WHERE state = 'empty'" if only_empty else "" if include_empty else "WHERE state != 'empty'"
         now = time.time()
         rows = self.db.query(f"SELECT * FROM filament_spools {where} ORDER BY material, color_name, remaining_g")
-        return [self._view(r, now) for r in rows]
+        products = {p["id"]: p for p in self.db.query("SELECT * FROM filament_products")}
+        return [self._view(r, now, products) for r in rows]
 
     def get(self, sid: int) -> dict | None:
         r = self.db.one("SELECT * FROM filament_spools WHERE id = ?", (sid,))
@@ -126,7 +162,18 @@ class FilamentService:
         return r
 
     def add(self, data: dict, count: int = 1) -> list[int]:
+        data = dict(data)
+        if data.get("filament_id"):
+            # a spool of a known filament type: the type fills in what the form left out
+            given = {k: v for k, v in data.items() if v not in (None, "", 0) or k == "remaining_g"}
+            data = {**self.catalog.spool_defaults(data["filament_id"]), **given}
+        if "color_hexes" in data:
+            data["color_hexes"] = clean_hexes(data["color_hexes"])
         fields = {k: data[k] for k in SPOOL_FIELDS if k in data and data[k] is not None}
+        if not fields.get("filament_id"):
+            fields["filament_id"] = self.catalog.product_for_spool(fields)
+        if data.get("extra"):
+            fields["extra"] = json.dumps(self.catalog.clean_extra("spool", data["extra"]))
         fields.setdefault("remaining_g", fields.get("net_weight_g", 1000))
         state = fields.get("state", "sealed")
         now = time.time()
@@ -143,17 +190,32 @@ class FilamentService:
                 f"INSERT INTO filament_spools ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                 (*fields.values(), now)))
         self._changed()
+        for i in ids:
+            self._notify("added", i)
         return ids
 
     def update(self, sid: int, data: dict):
         row = self._row(sid)
+        data = dict(data)
+        if data.get("filament_id") and data["filament_id"] != row["filament_id"]:
+            # moved to another filament type: take its brand/material/colour
+            d = self.catalog.spool_defaults(data["filament_id"])
+            data.update({k: d[k] for k in ("brand", "material", "color_name", "color_hex", "color_hexes", "diameter")})
+        elif any(k in data and data[k] is not None and data[k] != row[k] for k in IDENTITY):
+            merged = {**row, **{k: v for k, v in data.items() if v is not None}}
+            data["filament_id"] = self.catalog.product_for_spool(merged)
+        if "color_hexes" in data and data["color_hexes"] is not None:
+            data["color_hexes"] = clean_hexes(data["color_hexes"])
         fields = {k: data[k] for k in SPOOL_FIELDS if k in data and data[k] is not None and k != "state"}
+        if data.get("extra") is not None:
+            fields["extra"] = json.dumps(self.catalog.clean_extra("spool", data["extra"]))
         if fields:
             cols = ", ".join(f"{k} = ?" for k in fields)
             self.db.execute(f"UPDATE filament_spools SET {cols} WHERE id = ?", (*fields.values(), sid))
         if "state" in data and data["state"] and data["state"] != row["state"]:
             self.set_state(sid, data["state"])
         self._changed()
+        self._notify("updated", sid)
 
     def set_state(self, sid: int, state: str):
         if state not in STATES:
@@ -181,10 +243,68 @@ class FilamentService:
         cols = ", ".join(f"{k} = ?" for k in f)
         self.db.execute(f"UPDATE filament_spools SET {cols} WHERE id = ?", (*f.values(), sid))
         self._changed()
+        self._notify("updated", sid)
 
     def delete(self, sid: int):
         self.db.execute("DELETE FROM filament_spools WHERE id = ?", (sid,))
         self._changed()
+        self._notify("deleted", sid)
+
+    def _notify(self, event: str, sid: int):
+        for fn in list(self.listeners):
+            try:
+                fn(event, sid)
+            except Exception:  # noqa: BLE001
+                log.exception("filament listener failed")
+
+    def restore(self, sid: int):
+        """An empty spool back in stock (it was marked empty by mistake)."""
+        row = self._row(sid)
+        if row["state"] != "empty":
+            return
+        left = row["remaining_g"] or 0
+        self._set(sid, state="opened", emptied_at=None, remaining_g=left)
+
+    # ---- usage reported from outside (Klipper/Moonraker, OctoPrint, scripts) -------------
+    def use(self, sid: int, grams: float | None = None, length_mm: float | None = None) -> float:
+        """Take filament off a spool right now. Usage reported this way during a print replaces the
+        estimate from the file for that spool when the print ends (no double counting)."""
+        row = self._row(sid)
+        s = self._view(row)
+        if grams is None:
+            grams = self.m_to_grams((length_mm or 0) / 1000, s["density"], s["diameter"])
+        grams = float(grams)
+        now = time.time()
+        left = max(0.0, row["remaining_g"] - grams)
+        f = {"remaining_g": round(left, 2), "last_used_at": now}
+        if not row["first_used_at"] and grams > 0:
+            f["first_used_at"] = now
+        if row["state"] == "sealed" and grams > 0:
+            f["state"], f["opened_at"] = "opened", now
+        cols = ", ".join(f"{k} = ?" for k in f)
+        self.db.execute(f"UPDATE filament_spools SET {cols} WHERE id = ?", (*f.values(), sid))
+        rt = getattr(self.manager, "printers", {}).get(row["printer_id"]) if row["printer_id"] else None
+        if rt is not None and rt.open_job_id is not None:
+            key = (rt.open_job_id, sid)
+            self._live[key] = self._live.get(key, 0.0) + grams
+        low_g = self.prefs.get("low_g")
+        if row["printer_id"] and left < low_g <= row["remaining_g"]:
+            p = self.db.get_printer(row["printer_id"])
+            self.manager.events.emit("filament_low", row["printer_id"], {
+                "spool_id": sid, "label": self.label(row), "remaining_g": round(left),
+                "slot_label": slot_label(row["slot"], p["kind"] if p else None)})
+        self._notify("updated", sid)
+        if now - self._last_live_broadcast > LIVE_BROADCAST_S:
+            self._last_live_broadcast = now
+            self._changed()
+        return left
+
+    def history(self, sid: int, limit: int = 30) -> list[dict]:
+        """The prints a spool was used in, newest first."""
+        return self.db.query(
+            "SELECT u.job_id, u.grams, u.cost, u.source, j.name, j.started_at, j.ended_at, j.outcome, p.name AS printer_name "
+            "FROM filament_usage u JOIN print_jobs j ON j.id = u.job_id LEFT JOIN printers p ON p.id = j.printer_id "
+            "WHERE u.spool_id = ? ORDER BY j.started_at DESC LIMIT ?", (sid, limit))
 
     def load(self, sid: int, printer_id: int, slot: int | None):
         self._row(sid)
@@ -231,6 +351,9 @@ class FilamentService:
 
     def tick(self):
         """Called every half minute: ends drying runs whose time is up."""
+        fdb = getattr(self, "filament_db", None)
+        if fdb is not None:
+            fdb.forget_if_idle()
         if not self.enabled():
             return
         for r in self.db.query("SELECT * FROM filament_spools WHERE state = 'drying' AND dry_until <= ?", (time.time(),)):
@@ -238,7 +361,10 @@ class FilamentService:
 
     @staticmethod
     def label(s: dict) -> str:
-        return " ".join(x for x in (s.get("brand"), s.get("material"), s.get("color_name")) if x) + f" (#{s['id']})"
+        mat, color = s.get("material") or "", s.get("color_name") or ""
+        if mat and mat.lower() in color.lower():
+            mat = ""  # "PLA Basic Jade White" already says PLA
+        return " ".join(x for x in (s.get("brand"), mat, color) if x) + f" (#{s['id']})"
 
     def _changed(self):
         if hasattr(self.manager, "broadcast"):
@@ -522,8 +648,20 @@ class FilamentService:
                     weight = spool["net_weight_g"] if spool else 1000
                     items.append((spool, (before - after) / 100 * weight, "ams", a.get("type") or "", a.get("color") or ""))
         self._ams_start.pop(job_id, None)
+        # spools whose use was reported live (Klipper/Moonraker): that is what was really used, and it is
+        # already taken off the spool, so the estimate is not taken off again
+        live = {sid: g for (jid, sid), g in list(self._live.items()) if jid == job_id}
+        for key in [k for k in self._live if k[0] == job_id]:
+            self._live.pop(key)
+        if live:
+            items = [it for it in items if not (it[0] and it[0]["id"] in live)]
+            for sid, g in live.items():
+                sp = self.db.one("SELECT * FROM filament_spools WHERE id = ?", (sid,))
+                if sp:
+                    items.append((sp, g, "live", sp["material"], sp["color_hex"]))
         default_ppg = self.prefs.get("default_price_per_kg") / 1000
         low_g = self.prefs.get("low_g")
+        now = time.time()
         for spool, g, source, mat, color in items:
             if g <= 0:
                 continue
@@ -532,9 +670,14 @@ class FilamentService:
                 "INSERT INTO filament_usage (job_id, spool_id, material, color_hex, grams, cost, source) VALUES (?,?,?,?,?,?,?)",
                 (job_id, spool["id"] if spool else None, spool["material"] if spool else mat,
                  spool["color_hex"] if spool else color, round(g, 2), round(g * ppg, 2), source))
-            if spool:
+            if spool and source == "live":
+                self.db.execute("UPDATE filament_spools SET last_used_at = ?, first_used_at = COALESCE(first_used_at, ?) "
+                                "WHERE id = ?", (now, job["started_at"] if job else now, spool["id"]))
+            elif spool:
                 left = max(0.0, spool["remaining_g"] - g)
-                self.db.execute("UPDATE filament_spools SET remaining_g = ? WHERE id = ?", (round(left, 1), spool["id"]))
+                self.db.execute("UPDATE filament_spools SET remaining_g = ?, last_used_at = ?, "
+                                "first_used_at = COALESCE(first_used_at, ?) WHERE id = ?",
+                                (round(left, 1), now, job["started_at"] if job else now, spool["id"]))
                 if left < low_g <= spool["remaining_g"] or (left <= 5 < spool["remaining_g"]):
                     p = self.db.get_printer(pid)
                     self.manager.events.emit("filament_low", pid, {

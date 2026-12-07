@@ -37,6 +37,7 @@ from .adapters.bambu_errors import explain as explain_bambu
 from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
+from .filament import spoolman_api
 from .notify import routes as notify_routes
 from .mailer import routes as mail_routes
 from .maintenance import routes as maintenance_routes
@@ -394,7 +395,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return {"version": __version__, "printer_types": list(ADAPTERS)}
 
     # ---- feature modules -------------------------------------------
-    app.include_router(filament_routes.create_router(app, db, manager))
+    app.include_router(filament_routes.create_router(app, db, manager, data_dir))
+    # tools made for Spoolman (Klipper/Moonraker, OctoPrint, Home Assistant) use our spools: key in the address or header
+    app.include_router(spoolman_api.create_router(app, app.state.filament, "/spoolman/{api_key}/api/v1", with_ws=True),
+                       include_in_schema=False)
+    app.include_router(spoolman_api.create_router(app, app.state.filament, "/api/v1", with_ws=False), include_in_schema=False)
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
     app.include_router(system_routes.create_router(app, data_dir))
