@@ -1,6 +1,7 @@
 // The request page for colleagues (/request): log in, ask for a part, a design or a print of their own file,
 // follow the status and pick it up. Only /api/inhouse/portal/... is used: colleagues never reach the print room.
 import "./inhouse-common.js";
+import "./lang/da/mail.js";
 import { $, $$, act, api, esc, icon, toast, confirmModal, emptyState } from "./ui.js";
 import { LANGUAGES, LOCALE, lang, setLang, t } from "./i18n.js";
 import { closeModal, openModal } from "./modal.js";
@@ -414,6 +415,7 @@ async function approveList() {
 function mePage() {
   const depts = S.info.departments;
   main.innerHTML = `<div class="rq-hello"><h1>${esc(S.me.name)}</h1><p class="muted">${esc(S.me.login)}${S.me.department ? ` · ${esc(S.me.department)}` : ""}</p></div>
+    <div id="m-mail"></div>
     <section class="card pad-lg form"><h2>${icon("bell")} ${t("Message on your phone")}</h2>
       <p class="muted">${t("Get a message when your part is ready or the print room asks you something. Install the free app <b>ntfy</b>, subscribe to a topic name only you know, and type it here.")}</p>
       ${field("m-ntfy", t("ntfy topic"), `<input id="m-ntfy" maxlength="200" value="${esc(S.me.ntfy_topic || "")}" placeholder="${esc(`${(S.me.login || "me").replace(/[^a-z0-9]/gi, "")}-${Math.floor(1000 + Math.random() * 9000)}`)}" autocapitalize="off">`)}
@@ -433,6 +435,27 @@ function mePage() {
   $("#m-pw").onsubmit = async (e) => { e.preventDefault(); if (await put({ current: $("#m-cur").value, new: $("#m-new").value }, t("Password changed"))) e.target.reset(); };
   $$("[data-lang]", main).forEach((b) => b.onclick = () => setLang(b.dataset.lang));
   $("#m-out").onclick = async () => { await api(`${P}/logout`, { method: "POST" }).catch(() => {}); S.me = null; location.hash = "#/"; route(); };
+  mailCard($("#m-mail"));
+}
+
+// "E-mail me when my part is ready": only about your own requests, never about printers.
+const MAIL_WHEN = { ready: "your part is ready for pickup", question: "the print room asks you something", rejected: "your request is declined", prototype: "a prototype is ready to try" };
+
+async function mailCard(el, v = null) {
+  v = v || await api(`${P}/mail`).catch(() => null);
+  if (!v || !v.available || !el?.isConnected || (!v.address && !v.can_edit)) { if (el) el.innerHTML = ""; return; }
+  el.innerHTML = `<section class="card pad-lg form"><h2>${icon("mail")} ${t("E-mail to you")}</h2>
+    ${v.address ? `<label class="toggle-row" style="padding:0;border:0"><div><strong>${t("Email me about my requests")}</strong></div>
+        <span class="switch"><input type="checkbox" id="mm-on" ${v.on ? "checked" : ""}><span></span></span></label>
+      <p class="muted">${t("We send a mail to {addr} when:", { addr: `<b>${esc(v.address)}</b>` })}</p>
+      <ul class="muted" style="margin:.2rem 0 .4rem 1.1rem;padding:0">${v.events.map((e) => `<li>${t(MAIL_WHEN[e] || e)}</li>`).join("")}</ul>
+      <p class="hint">${t("No more than that: never about printers or other people's requests.")}</p>`
+    : `<p class="muted">${t("Type your e-mail address to get a mail when your part is ready.")}</p>`}
+    ${v.can_edit ? `${field("mm-addr", t("Your e-mail address"), `<input id="mm-addr" type="email" maxlength="200" value="${esc(v.address)}" autocomplete="email" autocapitalize="off">`)}
+      <div class="btn-row"><button class="btn" id="mm-save">${t("Save")}</button></div>` : ""}</section>`;
+  const put = async (body) => { const r = await act(() => api(`${P}/mail`, { method: "PUT", body }), t("Saved")); if (r) mailCard(el, r); };
+  $("#mm-on", el)?.addEventListener("change", (e) => put({ on: e.target.checked }));
+  $("#mm-save", el)?.addEventListener("click", () => put({ email: $("#mm-addr", el).value.trim(), on: true }));
 }
 
 // ---------------------------------------------------------------- a scanned QR label

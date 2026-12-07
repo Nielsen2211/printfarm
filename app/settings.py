@@ -54,7 +54,7 @@ DEFAULTS = {
 
 
 # Settings that only their own API may read or change (password hash, HTTPS files): never in /api/settings.
-PROTECTED = ("auth.", "https.")
+PROTECTED = ("auth.", "https.", "mail.")
 
 
 class Settings:

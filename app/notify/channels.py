@@ -18,6 +18,8 @@ KINDS: dict[str, dict] = {
     "pushover": {"required": ["app_token", "user_key"], "optional": [], "secret": ["app_token", "user_key"]},
     "discord": {"required": ["webhook_url"], "optional": [], "secret": ["webhook_url"]},
     "webhook": {"required": ["url"], "optional": [], "secret": []},
+    # sent by app/mailer (NotifyService.add_handler): bundled, throttled, optional daily summary
+    "email": {"required": ["to"], "optional": ["delivery", "digest_at", "lang"], "secret": []},
 }
 
 

@@ -38,6 +38,7 @@ from .i18n import reset_language, set_default_language, tr, use_language
 from .settings import PROFILES, Settings
 from .filament import routes as filament_routes
 from .notify import routes as notify_routes
+from .mailer import routes as mail_routes
 from .maintenance import routes as maintenance_routes
 from .firmware import routes as firmware_routes
 from .inhouse import routes as inhouse_routes
@@ -401,6 +402,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(plateswap_routes.create_router(app, db, manager))
     app.include_router(camera_routes.create_router(app, db, manager))
     app.include_router(inhouse_routes.create_router(app, db, manager, data_dir))
+    app.include_router(mail_routes.create_router(app, db, manager, data_dir))
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
     app.include_router(publiclink_routes.create_router(app, db, manager, data_dir))
     app.include_router(localname_routes.create_router(app, db))

@@ -6,7 +6,21 @@ Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og din
 
 ![Oversigt](docs/dashboard.png)
 
-## Hvad den kan (version 0.2)
+## Hent PrintFarm
+
+Nyeste version: **[Releases](https://github.com/Nielsen2211/printfarm/releases/latest)**
+
+| Til | Fil |
+|---|---|
+| Raspberry Pi 3/4/5 | Raspberry Pi Imager: **App Options → Content Repository → Use custom URL** og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/printfarm-pi.rpi-imager-manifest`. Selve billedet (`printfarm-pi-<version>.img.xz`) ligger under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest). |
+| Windows 10/11 | `PrintFarm-Setup-<version>.exe` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
+| Mac | `PrintFarm-<version>.pkg` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
+| Linux | `curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh \| bash`, eller `.deb`/`.rpm` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
+| Docker | `ghcr.io/nielsen2211/printfarm` (se [Installation](#installation)) |
+
+Trin for trin står under [Installation](#installation).
+
+## Hvad den kan (version 0.3)
 
 - **Nem at installere**: færdigt Raspberry Pi-billede, installer til Windows og Mac, én kommando på Linux. Åbn bare `http://printfarm.local`. Se [Installation](#installation).
 - **Opsætningsguide** første gang du åbner appen: vælg hobby, lille forretning eller print farm, hvor mange printere du har og hvilke funktioner du vil bruge. Appen tilpasser sig derefter.
@@ -71,7 +85,7 @@ Virker `printfarm.local` ikke på en enhed (fx en ældre Android-telefon), så b
 ### Raspberry Pi (anbefalet)
 
 1. Installér [Raspberry Pi Imager](https://www.raspberrypi.com/software/) på din computer.
-2. Hent `printfarm-pi.rpi-imager-manifest` fra Releases og dobbeltklik på den (eller i Imager: **App Options → Content Repository → Use custom file**).
+2. I Imager: **App Options → Content Repository → Use custom URL**, og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/printfarm-pi.rpi-imager-manifest`. Du kan også hente filen og dobbeltklikke på den.
 3. Vælg din Pi, vælg **PrintFarm** som styresystem og dit SD-kort.
 4. Skriv dit **wifi** (navn og kode), et brugernavn og en adgangskode, når Imager spørger.
 5. Sæt kortet i Pi'en og tænd. Efter 2-3 minutter åbner du **http://printfarm.local**.
@@ -82,7 +96,6 @@ Virker `printfarm.local` ikke på en enhed (fx en ældre Android-telefon), så b
 
 Billedet er Raspberry Pi OS Lite (64-bit) med PrintFarm, ffmpeg (til Bambu X1/H2-kameraer) og automatiske opdateringer fra appen. Det virker på Pi 3, 4 og 5; en Pi 4 eller 5 er det rareste.
 
-> **Mens repoet er privat:** Imager kan ikke selv hente billedet fra et privat repo. Hent `printfarm-pi-<version>.img.xz` i browseren (logget ind på GitHub), vælg **Use custom** i Imager, og sæt Pi'en til routeren med et netværkskabel, da Imager så ikke kan skrive wifi-koden ind. Opdateringer fra appen beder én gang om dit GitHub-login (brugernavn og et token) under **Backup og opdatering**.
 
 ### Windows
 
