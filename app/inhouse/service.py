@@ -1422,6 +1422,9 @@ class InhouseService:
         return render
 
     def _tell_requester(self, rid: int, status: str, text: str = ""):
+        mail = getattr(self.state, "mail", None)
+        if mail:
+            mail.tell_colleague(rid, status, text)
         if not self.prefs.get("notify_requesters") or not self.portal_on:
             return
         r = self.db.one("SELECT r.*, p.ntfy_topic FROM inhouse_requests r LEFT JOIN inhouse_people p ON p.id = r.person_id"

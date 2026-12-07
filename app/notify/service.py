@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..db import Database
 from ..prefs import Prefs
@@ -67,6 +67,15 @@ def in_quiet_hours(now: datetime, start: str, end: str) -> bool:
     return a <= n < b if a < b else (n >= a or n < b)
 
 
+def next_clock(hhmm: str, now: datetime) -> float:
+    """Timestamp of the next hh:mm after ``now`` (local time)."""
+    h, _, m = hhmm.partition(":")
+    t = now.replace(hour=int(h) % 24, minute=int(m or 0) % 60, second=0, microsecond=0)
+    if t <= now:
+        t += timedelta(days=1)
+    return t.timestamp()
+
+
 class NotifyService:
     def __init__(self, db: Database, manager):
         self.db = db
@@ -76,6 +85,7 @@ class NotifyService:
         self._tasks: set[asyncio.Task] = set()
         self.sender = channels.send  # replaced in tests
         self._renderers: dict = {}
+        self.handlers: dict = {}  # kind -> object with validate(cfg), enqueue(ch, msg, quiet_until), send_now(cfg, msg)
         for r in self.db.query("SELECT id, kind, config FROM notify_channels"):  # encrypt tokens stored in plain text
             stored = json.loads(r["config"])
             if any(v and not is_encrypted(v) for k, v in stored.items() if k in channels.KINDS.get(r["kind"], {}).get("secret", [])):
@@ -106,6 +116,10 @@ class NotifyService:
             known.append(key)
         self.db.execute("INSERT INTO settings (key, value) VALUES ('notify.known_events', ?) "
                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (json.dumps(known),))
+
+    def add_handler(self, kind: str, handler):
+        """Let another module deliver a channel kind itself (e-mail: bundled into fewer mails)."""
+        self.handlers[kind] = handler
 
     # ---- channels ----------------------------------------------------
     def _view(self, r: dict) -> dict:
@@ -149,6 +163,8 @@ class NotifyService:
         missing = [k for k in spec["required"] if not cfg.get(k)]
         if missing:
             raise ValueError(tr("Fill in all fields"))
+        if kind in self.handlers:
+            self.handlers[kind].validate(cfg)
         evs = [e for e in (events if events is not None else DEFAULT_EVENTS) if e in EVENTS]
         return cfg, evs
 
@@ -177,7 +193,10 @@ class NotifyService:
     async def deliver(self, ch: dict, msg: dict) -> tuple[bool, str | None]:
         err = None
         try:
-            await self.sender(ch["kind"], ch["config"], msg)
+            if ch["kind"] in self.handlers:
+                await self.handlers[ch["kind"]].send_now(ch["config"], msg)
+            else:
+                await self.sender(ch["kind"], ch["config"], msg)
         except channels.SendError as e:
             err = str(e)
         except Exception as e:  # noqa: BLE001
@@ -205,8 +224,7 @@ class NotifyService:
         self._recent[key] = t
         self._recent[(event, printer_id)] = t
         p = self.prefs.all()
-        if p["quiet_enabled"] and not urgent and in_quiet_hours(now or datetime.now(), p["quiet_start"], p["quiet_end"]):
-            return
+        quiet = p["quiet_enabled"] and not urgent and in_quiet_hours(now or datetime.now(), p["quiet_start"], p["quiet_end"])
         msg = {"event": event, "title": title, "body": body, "priority": "high" if urgent else "default",
                "url": self._url(printer_id), "printer_id": printer_id,
                "tags": {"print_done": ["white_check_mark"], "print_failed": ["x"], "printer_error": ["warning"],
@@ -216,6 +234,13 @@ class NotifyService:
             if event not in json.loads(r["events"]):
                 continue
             ch = {**r, "config": self._config(r)}
+            if r["kind"] in self.handlers:
+                # e-mail waits until quiet hours end instead of being dropped
+                until = next_clock(p["quiet_end"], (now or datetime.now())) if quiet else None
+                self.handlers[r["kind"]].enqueue(ch, msg, until)
+                continue
+            if quiet:
+                continue
             try:
                 task = asyncio.get_running_loop().create_task(self.deliver(ch, msg))
             except RuntimeError:
