@@ -553,7 +553,7 @@ async function renderParts(el) {
         <div class="faint">${p.file ? `${icon("layers")}${esc(p.file.name)}` : `<span class="ih-late">${t("No print file: requests wait for you")}</span>`}
           · ${p.times_ordered === 1 ? t("ordered once") : t("ordered {n} times", { n: p.times_ordered })}</div></div>
       <div class="btn-row"><button class="btn sm" data-edit="${p.id}">${icon("edit")}${t("Edit")}</button>
-        <button class="btn sm ghost" data-order="${p.id}">${icon("plus")}${t("Order")}</button></div></div>`).join("")}</div>`
+        <button class="btn sm ghost" data-order="${p.id}">${icon("plus")}${t("Place order")}</button></div></div>`).join("")}</div>`
       : `<div class="panel">${emptyState({ art: "box", title: t("No spare parts yet"),
         text: t("Add the parts you print often, or press \"Save as spare part\" on a finished request."),
         actions: `<button class="btn primary" data-first>${icon("plus")}${t("Add spare part")}</button>` })}</div>`) +
@@ -693,7 +693,7 @@ function declineModal(p) {
   $("[data-x]", box).onclick = closeModal;
   $("#ih-dec", box).onsubmit = async (e) => {
     e.preventDefault();
-    if (await act(() => api(`/api/inhouse/people/${p.id}/reject`, { method: "POST", body: { text: $("#dec-why", box).value.trim() } }), t("Declined"))) { closeModal(); refresh(); }
+    if (await act(() => api(`/api/inhouse/people/${p.id}/reject`, { method: "POST", body: { text: $("#dec-why", box).value.trim() } }), t("Account declined"))) { closeModal(); refresh(); }
   };
 }
 

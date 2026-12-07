@@ -2,6 +2,7 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
+  "What needs doing": "Hvad skal gøres",
   "1 day": "1 dag",
   "1 print": "1 print",
   "1 task added": "1 opgave tilføjet",
@@ -25,7 +26,7 @@ addTranslations("da", {
   "Delete": "Slet",
   "Deleted": "Slettet",
   "Done lately": "Udført for nylig",
-  "Done": "Udført",
+  "Done": "Færdig",
   "Done. The counter starts again.": "Udført. Tælleren starter forfra.",
   "Due in {what}": "Om {what}",
   "Due now": "Skal gøres nu",
@@ -82,7 +83,6 @@ addTranslations("da", {
   "To do": "Skal gøres",
   "Today": "I dag",
   "What are you doing?": "Hvad laver du?",
-  "What to do": "Hvad skal gøres",
   "When": "Hvornår",
   "Write your own": "Skriv din egen",
   "already added": "allerede tilføjet",

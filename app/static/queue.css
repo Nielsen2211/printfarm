@@ -205,6 +205,8 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .q-tl-inner { min-width: 720px; position: relative; }
 .q-tl-row { display: grid; grid-template-columns: 130px 1fr; align-items: center; height: 34px; }
 .q-tl-row .who { font-weight: 650; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .6rem; }
+/* on a phone the hours scroll sideways; the printer names stay */
+@media (max-width: 860px) { .q-tl-row .who { position: sticky; left: 0; z-index: 2; background: var(--panel); align-self: stretch; display: flex; align-items: center; } }
 .q-tl-row .lane { position: relative; height: 24px; background: var(--bg-2); border-radius: 7px; }
 .q-tl-axis { height: 24px; }
 .q-tl-axis .lane { background: none; }

@@ -19,7 +19,7 @@ addTranslations("da", {
   "Sent notifications": "Sendte beskeder",
   "The list of messages sent to your phone.": "Listen over beskeder sendt til din telefon.",
   "{n} print": "{n} print",
-  "{n} prints": "{n} prints",
+  "{n} prints": "{n} print",
   "{n} file ({size})": "{n} fil ({size})",
   "{n} files ({size})": "{n} filer ({size})",
   "{n} done job": "{n} færdigt job",

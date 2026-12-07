@@ -36,4 +36,12 @@ add_translations("da", {
     "The printer network is not available when PrintFarm runs in Docker. Use the Raspberry Pi image or the normal Linux install.":
         "Printernetværket findes ikke, når PrintFarm kører i Docker. Brug Raspberry Pi-billedet eller den almindelige Linux-installation.",
     "Something went wrong: {detail}": "Noget gik galt: {detail}",
+    "The Pi's Wi-Fi is the printers' network right now. Turn that off first.":
+        "Pi'ens wifi er printernes netværk lige nu. Slå det fra først.",
+    "The printers use their own router on the network cable right now. Stop that first.":
+        "Printerne bruger deres egen router på netværkskablet lige nu. Stop det først.",
+    "Plug the network cable into a LAN port on the printers' router (not its internet/WAN port) and wait until the Pi gets an address.":
+        "Sæt netværkskablet i en LAN-port på printernes router (ikke dens internet/WAN-port), og vent til Pi'en får en adresse.",
+    "Connect the Pi's Wi-Fi to your normal network first (Settings, Wi-Fi).":
+        "Forbind først Pi'ens wifi til jeres normale netværk (Indstillinger, Wifi).",
 })

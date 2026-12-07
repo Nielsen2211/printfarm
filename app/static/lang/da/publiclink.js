@@ -2,6 +2,7 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
+  "Finish setting up": "Gør det færdigt",
   "Open PrintFarm from anywhere": "Åbn PrintFarm hvor som helst",
   "Open PrintFarm from anywhere?": "Åbn PrintFarm hvor som helst?",
   "Get a link for your phone, also away from home. Pick one, or skip and do it later under Settings → Access.":
@@ -61,7 +62,6 @@ addTranslations("da", {
   "Your public link stopped: {why}": "Dit offentlige link stoppede: {why}",
   "Tailscale asks you to allow public links.": "Tailscale beder dig tillade offentlige links.",
   "Log in to {name} to finish your public link.": "Log ind hos {name} for at gøre dit offentlige link færdigt.",
-  "Finish": "Gør færdig",
   "New public link": "Nyt offentligt link",
   "When the temporary Cloudflare link changes after a restart.": "Når det midlertidige Cloudflare-link skifter efter en genstart.",
   // Settings → Access

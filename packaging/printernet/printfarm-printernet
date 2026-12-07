@@ -15,7 +15,17 @@ NetworkManager dispatcher script.
   printfarm-printernet firewall < json     {"internet": bool}: change internet access for the printers
   printfarm-printernet clients             devices on the printer network (JSON)
   printfarm-printernet down                turn it off; the Wi-Fi goes back to what it was before
+  printfarm-printernet router-on           printers on their own router behind the cable: the cable is only for
+                                           the printers, internet and DNS go over the Wi-Fi (the normal network)
+  printfarm-printernet router-off          the cable may carry internet again
   printfarm-printernet apply-rules         (dispatcher) put the firewall rules back from the saved settings
+
+Two ways to keep printers apart from the normal network:
+* "ap": the Pi's Wi-Fi is the printers' network (above), the cable goes to the normal network.
+* "router": the printers have their own router (often without internet) on the Pi's cable, and the Pi's Wi-Fi joins
+  the normal network. Such a router hands out a default route that leads nowhere, so we tell NetworkManager never to
+  use the cable for internet or DNS (ipv4/ipv6 never-default + ignore-auto-dns). The Pi does not pass traffic
+  between the two networks.
 
 Installed by install.sh as /usr/local/sbin/printfarm-printernet (root-owned) with a sudoers rule for the PrintFarm
 user that allows exactly this program. Every value it gets is checked here again: it never trusts its caller.
@@ -31,10 +41,11 @@ import subprocess
 import sys
 import uuid
 
-VERSION = 1
+VERSION = 2
 CON = "printfarm-printers"
 CONF_DIR = os.environ.get("PRINTERNET_CONF_DIR", "/etc/printfarm")
 CONF = os.path.join(CONF_DIR, "printernet.json")
+ROUTER_CONF = os.path.join(CONF_DIR, "printernet-router.json")
 NM_DIR = os.environ.get("PRINTERNET_NM_DIR", "/etc/NetworkManager")
 KEYFILE = os.path.join(NM_DIR, "system-connections", f"{CON}.nmconnection")
 DISPATCHERS = [os.path.join(NM_DIR, "dispatcher.d", "90-printfarm-printernet"),
@@ -194,12 +205,19 @@ def addrs(iface: str) -> list[str]:
     return [f"{a['local']}/{a['prefixlen']}" for d in data for a in d.get("addr_info", []) if a.get("family") == "inet"]
 
 
-def default_route() -> dict:
+def default_routes() -> list[dict]:
+    """Every IPv4 default route, best (lowest metric) first: [{dev, gateway, metric}]."""
     try:
         data = json.loads(run("ip", "-4", "-j", "route", "show", "default", check=False) or "[]")
     except ValueError:
-        return {}
-    return data[0] if data else {}
+        return []
+    out = [{"dev": r.get("dev", ""), "gateway": r.get("gateway", ""), "metric": int(r.get("metric") or 0)} for r in data]
+    return sorted(out, key=lambda r: r["metric"])
+
+
+def default_route() -> dict:
+    r = default_routes()
+    return r[0] if r else {}
 
 
 def carrier(iface: str) -> bool:
@@ -223,36 +241,102 @@ def model() -> str:
         return ""
 
 
-def saved() -> dict:
+def saved(path: str = CONF) -> dict:
     try:
-        with open(CONF) as f:
+        with open(path) as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def parse_iw_link(text: str) -> str:
+    """`iw dev wlan0 link` -> the SSID the Wi-Fi is joined to ("" when not connected)."""
+    m = re.search(r"^\s*SSID: (.*)$", text or "", re.M)
+    return m.group(1).strip() if m else ""
+
+
+def con_uuid(iface: str) -> str:
+    out = run("nmcli", "-g", "GENERAL.CON-UUID", "device", "show", iface, check=False).strip()
+    return out if re.match(r"^[0-9a-f-]{36}$", out) else ""
+
+
+def con_flag(uuid: str, key: str) -> bool:
+    return bool(uuid) and run("nmcli", "-g", key, "connection", "show", uuid, check=False).strip() == "yes"
+
+
+INTERNET_PROBES = [("1.1.1.1", 443), ("8.8.8.8", 443), ("9.9.9.9", 443)]
+
+
+def reaches_internet(iface: str, timeout: float = 1.5) -> bool:
+    """Can this one interface reach the internet? A TCP connect bound to it (SO_BINDTODEVICE, root only)."""
+    import socket
+    for host, port in INTERNET_PROBES:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_BINDTODEVICE", 25), iface.encode() + b"\0")
+            s.settimeout(timeout)
+            s.connect((host, port))
+            return True
+        except OSError:
+            continue
+        finally:
+            s.close()
+    return False
+
+
+def internet_checks(ifaces: list[str]) -> dict[str, bool]:
+    """reaches_internet for several interfaces at once (so a dead one costs ~1.5 s, not more)."""
+    from concurrent.futures import ThreadPoolExecutor
+    ifaces = [i for i in ifaces if i]
+    if not ifaces:
+        return {}
+    with ThreadPoolExecutor(len(ifaces)) as ex:
+        return dict(zip(ifaces, ex.map(reaches_internet, ifaces)))
 
 
 def status() -> dict:
     tools = {t: bool(shutil.which(t)) for t in ("nmcli", "nft", "iw")}
     devs = devices() if tools["nmcli"] else []
     wifi = next((d for d in devs if d["type"] == "wifi"), None)
-    route = default_route()
+    routes = default_routes()
+    route = routes[0] if routes else {}
+    gw = {r["dev"]: r["gateway"] for r in reversed(routes)}
     eths = [d for d in devs if d["type"] == "ethernet"]
     eth = next((d for d in eths if d["state"].startswith("connected")), eths[0] if eths else None)
     ap_on = bool(wifi and wifi["connection"] == CON)
     conf = saved()
+    rconf = saved(ROUTER_CONF)
+    w_addrs = addrs(wifi["device"]) if wifi else []
+    e_addrs = addrs(eth["device"]) if eth else []
+    e_conn = bool(eth and eth["state"].startswith("connected"))
+    w_conn = bool(wifi and wifi["state"].startswith("connected"))
+    # only interfaces with a default route of their own can reach the internet
+    probe = [d for d in ((wifi or {}).get("device"), (eth or {}).get("device")) if d and d in gw]
+    net = internet_checks(probe)
+    e_uuid = con_uuid(eth["device"]) if e_conn else ""
     return {
         "version": VERSION,
         "tools": tools,
         "model": model(),
         "country": country(),
         "wifi": {"iface": wifi["device"], "state": wifi["state"], "connection": wifi["connection"],
-                 "addresses": addrs(wifi["device"])} if wifi else None,
-        "ethernet": {"iface": eth["device"], "connected": eth["state"].startswith("connected"), "carrier": carrier(eth["device"]),
-                     "addresses": addrs(eth["device"]), "gateway": route.get("gateway", "") if route.get("dev") == eth["device"] else ""}
-                    if eth else None,
+                 "connected": w_conn, "mode": "ap" if ap_on else "client" if w_conn else "",
+                 "ssid": (parse_iw_link(run("iw", "dev", wifi["device"], "link", check=False)) if w_conn and not ap_on else "")
+                 or (conf.get("ssid", "") if ap_on else ""),
+                 "addresses": w_addrs, "gateway": gw.get(wifi["device"], ""),
+                 "internet": net.get(wifi["device"], False)} if wifi else None,
+        "ethernet": {"iface": eth["device"], "connected": e_conn, "carrier": carrier(eth["device"]),
+                     "connection": eth["connection"], "uuid": e_uuid,
+                     "addresses": e_addrs, "gateway": gw.get(eth["device"], ""),
+                     "router_gateway": rconf.get("gateway", "") if rconf.get("iface") == eth["device"] else "",
+                     "never_default": con_flag(e_uuid, "ipv4.never-default"),
+                     "internet": net.get(eth["device"], False)} if eth else None,
         "default_iface": route.get("dev", ""),
+        "routes": routes,
         "ap": {"active": ap_on, "configured": os.path.exists(KEYFILE), "subnet": conf.get("subnet", ""),
                "internet": bool(conf.get("internet")), "ssid": conf.get("ssid", "")},
+        "router": {"active": bool(rconf.get("iface")) and bool(eth) and rconf.get("iface") == eth["device"],
+                   "iface": rconf.get("iface", ""), "uuid": rconf.get("uuid", "")},
     }
 
 
@@ -300,6 +384,8 @@ def up(cfg: dict) -> dict:
         raise Fail("no_nft")
     if not st["wifi"]:
         raise Fail("no_wifi")
+    if st["router"]["active"]:
+        raise Fail("router_on")
     eth = st["ethernet"]
     if not eth or not eth["connected"] or not eth["addresses"]:
         raise Fail("no_ethernet")
@@ -372,6 +458,63 @@ def clients() -> dict:
     return {"clients": out}
 
 
+def _cable_settings(uuid: str, printers_only: bool):
+    v = "yes" if printers_only else "no"
+    run("nmcli", "connection", "modify", uuid, "ipv4.never-default", v, "ipv4.ignore-auto-dns", v,
+        "ipv6.never-default", v, "ipv6.ignore-auto-dns", v)
+
+
+def _reapply(iface: str, uuid: str):
+    """Use the changed settings now: reapply keeps the link up; a reconnect is the fallback."""
+    try:
+        run("nmcli", "device", "reapply", iface, timeout=30)
+    except Fail:
+        run("nmcli", "connection", "up", uuid, "ifname", iface, timeout=60)
+
+
+def router_on() -> dict:
+    st = status()
+    if not st["tools"]["nmcli"]:
+        raise Fail("no_networkmanager")
+    if st["ap"]["active"]:
+        raise Fail("ap_on")
+    eth = st["ethernet"]
+    if not eth or not eth["connected"] or not eth["addresses"] or not eth["uuid"]:
+        raise Fail("no_printer_router")
+    wifi = st["wifi"]
+    if not wifi or wifi["mode"] != "client" or not wifi["addresses"]:
+        raise Fail("no_wifi_uplink")
+    gateway = eth["gateway"] or eth.get("router_gateway", "")
+    _cable_settings(eth["uuid"], True)
+    write_private(ROUTER_CONF, json.dumps({"iface": eth["iface"], "uuid": eth["uuid"], "gateway": gateway}), 0o644)
+    _reapply(eth["iface"], eth["uuid"])
+    # a default route the reapply left behind (older NetworkManager) goes now; NetworkManager won't add it again
+    for r in default_routes():
+        if r["dev"] == eth["iface"]:
+            run("ip", "-4", "route", "del", "default", "dev", eth["iface"], check=False)
+    return status()
+
+
+def router_off() -> dict:
+    rconf = saved(ROUTER_CONF)
+    uuid = rconf.get("uuid", "")
+    if uuid:
+        try:
+            _cable_settings(uuid, False)
+        except Fail:
+            pass        # the connection is gone (e.g. deleted by hand): nothing to put back
+    try:
+        os.remove(ROUTER_CONF)
+    except FileNotFoundError:
+        pass
+    if uuid and rconf.get("iface"):
+        try:
+            _reapply(rconf["iface"], uuid)
+        except Fail:
+            pass
+    return status()
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "status"
     try:
@@ -390,6 +533,10 @@ def main(argv: list[str]) -> int:
             res = down()
         elif cmd == "clients":
             res = clients()
+        elif cmd == "router-on":
+            res = router_on()
+        elif cmd == "router-off":
+            res = router_off()
         elif cmd == "apply-rules":
             apply_rules()
             return 0

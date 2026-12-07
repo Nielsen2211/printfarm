@@ -2,6 +2,7 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
+  "Closed on": "Afsluttet",
   "Business": "Forretning",
   "To the overview": "Til overblikket",
   "Create your first product": "Opret dit første produkt",
@@ -129,7 +130,6 @@ addTranslations("da", {
   "Made": "Lavet",
   "Scrapped": "Kasseret",
   "Failed plates": "Fejlede plader",
-  "Closed": "Afsluttet",
   "Missing": "Mangler",
   "Done approx.": "Færdig ca.",
   "won't make it": "når det ikke",
@@ -324,7 +324,7 @@ addTranslations("da", {
   "Picked up": "Afhentet",
   "Denmark": "Danmark",
   "Low": "Lav",
-  "pcs": "stk",
+  "pcs": "stk.",
   "Record a finished plate ({n} pcs)": "Registrér en færdig plade ({n} stk.)",
   "Minutes": "Minutter",
   "Price per piece": "Pris pr. stk.",

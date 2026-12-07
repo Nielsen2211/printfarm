@@ -9,10 +9,14 @@ f = lambda n: os.path.join(d, n)
 if not os.path.exists(f("daemon")):
     print("failed to connect to local tailscaled"); sys.exit(1)
 logged = os.path.exists(f("loggedin"))
+offline = os.path.exists(f("offline"))   # can't reach the Tailscale servers: no login link ever comes
 if args[:1] == ["status"]:
     print(json.dumps({"BackendState": "Running" if logged else "NeedsLogin",
-                      "AuthURL": "" if logged else "https://login.tailscale.com/a/abc123",
+                      "AuthURL": "" if logged or offline else "https://login.tailscale.com/a/abc123",
                       "Self": {"DNSName": "printfarm.tail1234.ts.net." if logged else ""}}))
+elif args[:1] == ["up"] and offline:
+    while True:
+        time.sleep(0.2)
 elif args[:1] == ["up"]:
     print("To authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n", flush=True)
     while not os.path.exists(f("loggedin")):
@@ -29,6 +33,15 @@ elif args[:2] == ["funnel", "status"]:
 elif args[:2] == ["funnel", "reset"]:
     if os.path.exists(f("funnel")):
         os.remove(f("funnel"))
+elif args[:1] == ["funnel"] and args[-1] == "off":
+    if os.path.exists(f("funnel")):
+        os.remove(f("funnel"))
+    open(f("calls"), "a").write(" ".join(args) + "\n")
+elif args[:1] == ["serve"]:
+    open(f("calls"), "a").write(" ".join(args) + "\n")
+elif args[:1] == ["funnel"] and os.path.exists(f("denied")):
+    print("sending serve config: Access denied: serve config denied", flush=True)
+    sys.exit(1)
 elif args[:1] == ["funnel"]:
     if os.path.exists(f("need-approve")):
         print("Funnel is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/funnel?node=n123\n", flush=True)

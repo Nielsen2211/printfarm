@@ -26,6 +26,10 @@ class InternetIn(BaseModel):
     internet: bool
 
 
+class RouterIn(BaseModel):
+    on: bool
+
+
 def create_router(app, db, manager) -> APIRouter:
     svc = PrinterNet(db, manager, app.state.discovery, broadcast=manager.broadcast,
                      install_kind=os.environ.get("PRINTFARM_INSTALL", ""), system=platform.system())
@@ -92,6 +96,15 @@ def create_router(app, db, manager) -> APIRouter:
             fail(e)
         return view(request)
 
+    @r.post("/router")
+    async def router(body: RouterIn, request: Request):
+        """Printers on their own router behind the cable: the Pi keeps its internet on the Wi-Fi."""
+        try:
+            await (svc.router_on() if body.on else svc.router_off())
+        except PrinterNetError as e:
+            fail(e)
+        return view(request)
+
     @r.post("/dismiss")
     async def dismiss(request: Request):
         svc.dismiss()
@@ -102,6 +115,8 @@ def create_router(app, db, manager) -> APIRouter:
         await svc.status(force=True)
         if svc.subnet():
             await svc.tick()
+        elif svc.router_active() and svc.discovery:
+            await svc._scan()
         return view(request)
 
     return r

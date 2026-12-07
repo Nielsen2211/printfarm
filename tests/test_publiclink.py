@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.auth.routes import cross_site
 from app.main import create_app
 from app.publiclink import parse
+from app.publiclink import service as pl_service
 
 FAKE = Path(__file__).parent / "fake_tunnel"
 PW = "korrekt hest batteri"
@@ -16,6 +17,11 @@ PW = "korrekt hest batteri"
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PRINTFARM_PUBLICLINK_BIN", str(FAKE))
+
+    async def online(host, port=443, timeout=8):
+        return True
+    monkeypatch.setattr(pl_service, "reachable", online)
+    monkeypatch.setattr(pl_service, "SYSTEM_SOCK", str(tmp_path / "no-system-tailscale" / "tailscaled.sock"))
     app = create_app(tmp_path)
     with TestClient(app) as c:
         c.data = tmp_path
@@ -180,3 +186,54 @@ def test_reset_password_keeps_it_off_after_restart(client, tmp_path):
     with TestClient(create_app(tmp_path)) as c2:
         st = c2.get("/api/publiclink").json()
         assert st["phase"] == "off" and st["provider"] == ""
+
+
+# ------------------------------------------------------------------ when it can't work, it says why
+def test_no_internet_is_said_plainly(client, monkeypatch):
+    login_on(client)
+
+    async def offline(host, port=443, timeout=8):
+        return False
+    monkeypatch.setattr(pl_service, "reachable", offline)
+    client.post("/api/publiclink/start", json={"provider": "tailscale"})
+    st = wait(client, lambda s: s["phase"] == "error")
+    assert "no internet" in st["error"] and "controlplane.tailscale.com" in st["error"]
+    # the Pi's internet went to a printers' router without internet: say that, and where to fix it
+    pn = client.app.state.printernet
+    monkeypatch.setattr(pn, "needs_router_fix", lambda st: True)
+    client.post("/api/publiclink/start", json={"provider": "tailscale"})
+    st = wait(client, lambda s: s["phase"] == "error" and "printers' router" in s["error"])
+    assert "Printer network" in st["error"]
+
+
+def test_tailscale_that_cannot_reach_its_servers_says_so(client, monkeypatch):
+    monkeypatch.setattr(pl_service, "TS_NO_URL_S", 1)
+    login_on(client)
+    ts(client, "x").parent.mkdir(parents=True, exist_ok=True)
+    ts(client, "offline").write_text("1")
+    client.post("/api/publiclink/start", json={"provider": "tailscale"})
+    st = wait(client, lambda s: s["phase"] == "error")
+    assert "could not reach its servers" in st["error"]
+
+
+def test_uses_the_tailscale_already_on_the_computer(client, tmp_path, monkeypatch):
+    sysdir = tmp_path / "system-tailscale"
+    sysdir.mkdir()
+    (sysdir / "tailscaled.sock").write_text("")
+    (sysdir / "daemon").write_text("1")
+    (sysdir / "loggedin").write_text("1")
+    monkeypatch.setattr(pl_service, "SYSTEM_SOCK", str(sysdir / "tailscaled.sock"))
+    login_on(client)
+    client.post("/api/publiclink/start", json={"provider": "tailscale"})
+    st = wait(client, lambda s: s["phase"] == "on")
+    assert st["url"] == "https://printfarm.tail1234.ts.net" and st["tailscale"]["system"]
+    assert (sysdir / "funnel").exists() and not ts(client, "daemon").exists()  # no second Tailscale
+    client.post("/api/publiclink/stop")
+    assert not (sysdir / "funnel").exists() and (sysdir / "daemon").exists()   # only our address is taken off
+    assert "off" in (sysdir / "calls").read_text()
+
+    # the computer's Tailscale doesn't allow PrintFarm to change it: say the one command that fixes it
+    (sysdir / "denied").write_text("1")
+    client.post("/api/publiclink/start", json={"provider": "tailscale"})
+    st = wait(client, lambda s: s["phase"] == "error")
+    assert "tailscale set --operator=" in st["error"]

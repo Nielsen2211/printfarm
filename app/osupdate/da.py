@@ -2,10 +2,10 @@
 from ..i18n import add_translations
 
 add_translations("da", {
-    "System updates need a small helper. Run {cmd} again in the PrintFarm folder (it asks for your password once).":
-        "Systemopdateringer kræver et lille hjælpeprogram. Kør {cmd} igen i PrintFarm-mappen (den spørger om din adgangskode én gang).",
-    "PrintFarm is not allowed to run the update helper. Run {cmd} again in the PrintFarm folder.":
-        "PrintFarm må ikke køre opdateringsprogrammet. Kør {cmd} igen i PrintFarm-mappen.",
+    "System updates need a small helper. Run this once on the PrintFarm computer (it asks for your password):":
+        "Systemopdateringer kræver et lille hjælpeprogram. Kør dette én gang på PrintFarm-computeren (den spørger om din adgangskode):",
+    "PrintFarm is not allowed to run the update helper. Run this once on the PrintFarm computer:":
+        "PrintFarm må ikke køre opdateringsprogrammet. Kør dette én gang på PrintFarm-computeren:",
     "This computer's system cannot be updated from PrintFarm (no apt or dnf).":
         "Denne computers system kan ikke opdateres fra PrintFarm (hverken apt eller dnf findes).",
     "A system update is already running.": "Der kører allerede en systemopdatering.",

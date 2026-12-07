@@ -42,6 +42,8 @@ COUNTRIES = [("DK", "Danmark"), ("SE", "Sverige"), ("NO", "Norge"), ("DE", "Deut
 # ---------------------------------------------------------------------------------------------- language
 DA = {
     "Setup": "Opsætning",
+    "The printer network helper is older than PrintFarm. Run this once, then open this menu again:":
+        "Printernetværkets hjælpeprogram er ældre end PrintFarm. Kør dette én gang, og åbn så menuen igen:",
     "Wi-Fi": "Wifi",
     "Find networks nearby and connect": "Find netværk i nærheden og forbind",
     "Address & QR code": "Adresse og QR-kode",
@@ -142,6 +144,35 @@ DA = {
     "Give the printers their own Wi-Fi from this Pi. The Pi stays on your network by cable, and the printers are hidden behind it.":
         "Giv printerne deres eget wifi fra denne Pi. Pi'en bliver på dit netværk med kabel, og printerne gemmes bag den.",
     "On": "Til", "Off": "Fra",
+    "Keep the printers on a network of their own, apart from your normal network.":
+        "Hold printerne på deres eget netværk, adskilt fra jeres normale netværk.",
+    "Setup": "Opsætning",
+    "The printer network helper is older than PrintFarm. Run this once, then open this menu again:":
+        "Printernetværkets hjælpeprogram er ældre end PrintFarm. Kør dette én gang, og åbn så menuen igen:",
+    "Printers on their own router (cable)": "Printere på egen router (kabel)",
+    "The Pi's Wi-Fi is the printers' network": "Pi'ens wifi er printernes netværk",
+    "Not set up": "Ikke sat op",
+    "Internet goes over": "Internettet går via",
+    "the Wi-Fi": "wifi'en", "the cable": "kablet",
+    "nothing (no internet)": "intet (intet internet)",
+    "internet": "internet", "no internet": "intet internet",
+    "printers' network": "printernes netværk", "your network": "jeres netværk",
+    "router {ip}": "router {ip}",
+    "The Pi sends its internet to the printers' router, which has none. Choose 'Use the printers' router on the cable' to fix it.":
+        "Pi'en sender sit internet til printernes router, som ikke har noget. Vælg 'Brug printernes router på kablet' for at rette det.",
+    "Use the printers' router on the cable": "Brug printernes router på kablet",
+    "The cable goes to a separate router with the printers; the Pi's Wi-Fi stays on your normal network.":
+        "Kablet går til en separat router med printerne; Pi'ens wifi bliver på jeres normale netværk.",
+    "Make the Pi's Wi-Fi the printers' network": "Gør Pi'ens wifi til printernes netværk",
+    "The cable goes to your normal network.": "Kablet går til jeres normale netværk.",
+    "Stop using the printers' router": "Stop med at bruge printernes router",
+    "The cable may carry internet again.": "Kablet må bære internet igen.",
+    "Changing the network settings…": "Ændrer netværksindstillingerne…",
+    "Done. The Pi uses the Wi-Fi for internet and the cable only for the printers.":
+        "Færdig. Pi'en bruger wifi'en til internet og kablet kun til printerne.",
+    "Stopped. The cable may carry internet again.": "Stoppet. Kablet må bære internet igen.",
+    "Printers' router": "Printernes router",
+    "Internet goes to the printers' router, which has none. See 4.": "Internettet går til printernes router, som ikke har noget. Se 4.",
     "Network name": "Netværksnavn", "Printers on it": "Printere på det", "Internet for printers": "Internet til printerne",
     "Turn on": "Slå til", "Turn off": "Slå fra",
     "Printers may use the internet": "Printerne må bruge internettet",
@@ -1138,11 +1169,20 @@ class App:
             line(y, "", T("Wi-Fi"), T("Not connected"), c["dim"])
         y += 1
         eth = ws.get("ethernet")
+        pn = st.get("pn") or {}
+        cable = (pn.get("links") or {}).get("cable") or {}
         if eth:
             on = eth.get("connected") and eth.get("addresses")
-            line(y, "ok" if on else "", T("Network cable"), eth["addresses"][0].split("/")[0] if on else
-                 T("Plugged in, waiting for an address") if eth.get("carrier") else T("Not plugged in"), 0 if on else c["dim"])
+            text = eth["addresses"][0].split("/")[0] if on else \
+                T("Plugged in, waiting for an address") if eth.get("carrier") else T("Not plugged in")
+            if on and pn.get("mode") == "router":
+                text += "  " + T("Printers' router")
+            line(y, "ok" if on else "", T("Network cable"), text, 0 if on else c["dim"])
             y += 1
+            if on and not pn.get("mode") and cable.get("default") and not cable.get("internet") \
+                    and ((pn.get("links") or {}).get("wifi") or {}).get("internet"):
+                line(y, "warn", "", T("Internet goes to the printers' router, which has none. See 4."), c["warn"])
+                y += 1
         ui.put(y, 2, s["bar"] * (w - 4), c["dim"])
         return y + 2
 
@@ -1171,7 +1211,8 @@ class App:
                 (f"1  {T('Wi-Fi')}", T("Find networks nearby and connect"), dim),
                 (f"2  {T('Address & QR code')}", T("Open PrintFarm on your phone or computer"), dim),
                 (f"3  {T('Network cable')}", eth_text, dim),
-                (f"4  {T('Printer network')}", (T("On") if pn.get("on") else T("Off")) if pn else "", ok if pn.get("on") else dim),
+                (f"4  {T('Printer network')}", (T("Printers on their own router (cable)") if pn.get("mode") == "router" else
+                                               T("On") if pn.get("on") else T("Off")) if pn else "", ok if pn.get("mode") else dim),
                 (f"5  {T('Names')}", ((st.get("name") or {}).get("host") or f"{hostname()}.local"), dim),
                 (f"6  {T('Password')}", (T("Login is on") if auth.get("enabled") else T("No password yet")) if auth else "",
                  ok if auth.get("enabled") else warn),
@@ -1543,34 +1584,76 @@ class App:
             if not pn.get("supported"):
                 ui.show(title, [pn.get("reason_text") or "", pn.get("install_cmd", "") if pn.get("reason") in ("no_helper", "no_sudo") else ""], kind="warn")
                 return
+            if pn.get("helper_outdated"):
+                ui.show(title, [T("The printer network helper is older than PrintFarm. Run this once, then open this menu again:"),
+                                pn.get("install_cmd", "")], kind="warn")
+                return
             s = pn.get("settings") or {}
             on = pn.get("on")
+            mode = pn.get("mode") or ""
+            links = pn.get("links") or {}
             n_clients = len(pn.get("clients") or [])
-            rows = [(T("Status"), T("On") if on else T("Off")), (T("Network name"), s.get("ssid", "")),
-                    (T("Password"), s.get("password", ""))]
-            if on:
-                rows += [(T("Printers on it"), str(n_clients)), (T("Internet for printers"), T("On") if s.get("internet") else T("Off"))]
+            via = pn.get("internet_via")
+            rows = [(T("Setup"), T("Printers on their own router (cable)") if mode == "router"
+                     else T("The Pi's Wi-Fi is the printers' network") if mode == "ap" else T("Not set up"))]
+            for key, label in (("wifi", T("Wi-Fi")), ("cable", T("Network cable"))):
+                link = links.get(key)
+                if not link:
+                    continue
+                if not link.get("connected"):
+                    rows.append((label, T("Not connected") if key == "wifi" else T("Not plugged in")))
+                    continue
+                printers_net = (key == "cable" and mode == "router") or (key == "wifi" and mode == "ap")
+                name = link.get("name") or (T("router {ip}", ip=link["gateway"]) if key == "cable" and link.get("gateway") else "")
+                rows.append((label, " · ".join(x for x in (name, link.get("ip", ""), T("printers' network") if printers_net else T("your network"),
+                                                         T("internet") if link.get("internet") else T("no internet")) if x)))
+            rows.append((T("Internet goes over"), T("the Wi-Fi") if via == "wifi" else T("the cable") if via == "cable" else T("nothing (no internet)")))
+            if mode == "ap":
+                rows += [(T("Network name"), s.get("ssid", "")), (T("Password"), s.get("password", "")),
+                         (T("Printers on it"), str(n_clients)), (T("Internet for printers"), T("On") if s.get("internet") else T("Off"))]
+            cable = links.get("cable") or {}
+            stuck = not mode and cable.get("default") and not cable.get("internet") and (links.get("wifi") or {}).get("internet")
 
             def intro(y):
-                y = ui.wrap(y, 3, T("Give the printers their own Wi-Fi from this Pi. The Pi stays on your network by cable, and the printers are hidden behind it."), ui.c["dim"]) + 1
+                y = ui.wrap(y, 3, T("Keep the printers on a network of their own, apart from your normal network."), ui.c["dim"]) + 1
                 if pn.get("error"):
                     y = ui.wrap(y, 3, pn["error"], ui.c["warn"]) + 1
+                if stuck:
+                    y = ui.wrap(y, 3, T("The Pi sends its internet to the printers' router, which has none. Choose 'Use the printers' router on the cable' to fix it."), ui.c["warn"]) + 1
                 for k, v in rows:
                     ui.put(y, 3, k, ui.c["dim"])
                     ui.put(y, 26, v, curses.A_BOLD | (ui.c["ok"] if v == T("On") else 0))
                     y += 1
                 return y + 1
-            items = [(T("Turn off") if on else T("Turn on"), "", 0)]
-            if on:
-                items.append((T("Printers may use the internet"), T("on") if s.get("internet") else T("off"), ui.c["dim"]))
+            if mode == "router":
+                items = [(T("Stop using the printers' router"), T("The cable may carry internet again."), ui.c["dim"])]
+                acts = ["router_off"]
+            elif mode == "ap":
+                items = [(T("Turn off"), "", 0), (T("Printers may use the internet"), T("on") if s.get("internet") else T("off"), ui.c["dim"])]
+                acts = ["ap_off", "internet"]
+            else:
+                first = [(T("Use the printers' router on the cable"), T("The cable goes to a separate router with the printers; the Pi's Wi-Fi stays on your normal network."), ui.c["dim"]),
+                         (T("Make the Pi's Wi-Fi the printers' network"), T("The cable goes to your normal network."), ui.c["dim"])]
+                order = ["router_on", "ap_on"] if pn.get("suggested") != "ap" else ["ap_on", "router_on"]
+                items = first if order[0] == "router_on" else first[::-1]
+                acts = order
             try:
                 idx, _ = ui.menu(title, items, intro=intro)
             except Back:
                 return
+            act = acts[idx]
             try:
-                if idx == 1:
+                if act == "internet":
                     ui.busy(title, T("Please wait…"), self.api.put, "/api/printernet/internet", {"internet": not s.get("internet")}, timeout=60)
-                elif on:
+                elif act == "router_on":
+                    ui.busy(title, T("Changing the network settings…"), self.api.post, "/api/printernet/router", {"on": True}, timeout=150)
+                    ui.show(title, [T("Done. The Pi uses the Wi-Fi for internet and the cable only for the printers.")], kind="ok")
+                elif act == "router_off":
+                    if not ui.confirm(title, T("Stop using the printers' router") + "?", T("Stop using the printers' router"), danger=True):
+                        continue
+                    ui.busy(title, T("Changing the network settings…"), self.api.post, "/api/printernet/router", {"on": False}, timeout=150)
+                    ui.show(title, [T("Stopped. The cable may carry internet again.")], kind="ok")
+                elif act == "ap_off":
                     if not ui.confirm(title, T("Turn off") + "?", T("Turn off"), danger=True):
                         continue
                     ui.busy(title, T("Turning the printer network off…"), self.api.post, "/api/printernet/off", timeout=120)

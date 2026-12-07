@@ -17,6 +17,7 @@ from typing import Callable
 from ..i18n import tr
 from ..prefs import Prefs
 from . import helper
+from ..installcmd import install_command
 from .helper import HelperError
 
 log = logging.getLogger(__name__)
@@ -25,15 +26,15 @@ CHECK_EVERY_S = 24 * 3600
 FIRST_CHECK_S = 120          # first look a little after start, so a fresh Pi shows its updates soon
 POLL_S = 3                   # while installing
 BUSY = {"printing", "paused", "preparing"}
-INSTALL_CMD = "./install.sh"
+INSTALL_CMD = install_command()
 DEFAULTS = {"auto_check": True}
 STATE_FILE = ".osupdate.json"   # last check result; starts with a dot, so backups skip it
 EMPTY = {"last": None, "last_check_at": 0, "last_error": ""}
 
 # Helper error codes -> what the owner reads (English source, Danish in da.py)
 TEXTS = {
-    "no_helper": "System updates need a small helper. Run {cmd} again in the PrintFarm folder (it asks for your password once).",
-    "no_sudo": "PrintFarm is not allowed to run the update helper. Run {cmd} again in the PrintFarm folder.",
+    "no_helper": "System updates need a small helper. Run this once on the PrintFarm computer (it asks for your password):",
+    "no_sudo": "PrintFarm is not allowed to run the update helper. Run this once on the PrintFarm computer:",
     "no_manager": "This computer's system cannot be updated from PrintFarm (no apt or dnf).",
     "busy": "A system update is already running.",
     "refresh_failed": "The list of updates could not be downloaded. Check the internet connection and try again.",
@@ -230,6 +231,7 @@ class OsUpdates:
             "supported": self.supported,
             "reason": self.reason,
             "reason_text": self.text(self.reason) if self.reason not in (None, "not_linux", "docker") else "",
+            "install_cmd": INSTALL_CMD,
             "model": (self.status or {}).get("model") or "",
             "os": (self.status or {}).get("os") or "",
             "manager": (self.status or {}).get("manager"),

@@ -32,8 +32,15 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
             if not cur or cur == (data.get("old") or "").rstrip("/"):
                 notify.prefs.update({"app_url": data["url"]})
 
+    def why_offline() -> str:
+        pn = getattr(app.state, "printernet", None)
+        if pn is not None and pn.needs_router_fix(pn.st):
+            return ("The Pi sends its internet to the printers' router on the network cable, which has no internet. "
+                    "Open Settings, Printer network and choose 'Use this setup', then press the button again.")
+        return ""
+
     svc = PublicLink(db, data_dir, port, lambda: app.state.auth.enabled,
-                     broadcast=manager.broadcast, emit=on_event)
+                     broadcast=manager.broadcast, emit=on_event, why_offline=why_offline)
     app.state.publiclink = svc
 
     notify = getattr(app.state, "notify", None)
