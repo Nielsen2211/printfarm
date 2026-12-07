@@ -88,6 +88,18 @@ tests/               pytest; API tests drive simulated printers end to end
 ## Feature modules
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
+- Filament catalog (migration 14, Spoolman-level): `catalog.py` keeps makers (`filament_vendors`), filament types
+  (`filament_products`, colour/multi-colour, density, temps, weights), places (`filament_locations`) and the owner's own
+  fields (setting `filament.fields`, values in `extra` JSON). A spool keeps its own brand/material/colour and points to its
+  type (`filament_id`); typing a spool by hand finds or makes the type, editing a type updates its spools.
+  `externaldb.py` searches the community SpoolmanDB list (downloaded on first search into `<data>/filament_db/`, weekly,
+  memory let go when idle). `spoolman_api.py` serves Spoolman's API v1 shapes at `/spoolman/<api key>/api/v1` (key in the
+  address, for Moonraker/OctoPrint/Home Assistant; websocket included) and at `/api/v1/spool|filament|vendor...` (key in the
+  header). `svc.use()` takes usage reported live; during a print it replaces the file estimate for that spool (source
+  `live`). `klipper.py` tells Moonraker the active spool, only when its `[spoolman] server` points at us.
+  `transfer.py`: CSV/JSON export, import from a Spoolman server. UI: `static/filament-common.js`, `filament-catalog.js`
+  (types, makers, places with drag and drop, finder, own fields, connect/import), `filament-labels.js` (QR labels page
+  `#/filament/labels/<ids>`).
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
 - `app/notify/`: phone notifications (`push` = Web Push straight to the Spoolmill app, `webpush.py` with VAPID keys in settings `push.vapid`; Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist. The browser side is `static/push.js` (`pushState()`, `subscribePush(key)`) and the `push`/`notificationclick` handlers in `static/pwa/sw.js`; push needs an https address and, on iPhone, the app on the home screen. Colleagues on `/request` turn on their own phone (stored as `push:` JSON in `inhouse_people.ntfy_topic`). ntfy is no longer offered; old ntfy channels are switched off at start.
 - `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,

@@ -585,6 +585,53 @@ MIGRATIONS: list[str] = [
     ALTER TABLE inhouse_people ADD COLUMN signup_note TEXT NOT NULL DEFAULT '';       -- what they wrote when signing up
     ALTER TABLE inhouse_people ADD COLUMN decided_at REAL;
     CREATE INDEX IF NOT EXISTS inhouse_people_approval ON inhouse_people(approval);
+    """,    # 14: filament catalog (makers + filament types), places, own fields, lot numbers, first/last used
+    """
+    CREATE TABLE IF NOT EXISTS filament_vendors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        empty_spool_g REAL,                      -- default empty spool weight for this maker
+        note TEXT NOT NULL DEFAULT '',
+        external_id TEXT,
+        extra TEXT NOT NULL DEFAULT '{}',
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS filament_products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        vendor_id INTEGER REFERENCES filament_vendors(id) ON DELETE SET NULL,
+        name TEXT NOT NULL DEFAULT '',           -- e.g. "PLA Basic Jade White"
+        material TEXT NOT NULL,
+        color_name TEXT NOT NULL DEFAULT '',
+        color_hex TEXT NOT NULL DEFAULT '#888888',
+        color_hexes TEXT NOT NULL DEFAULT '',    -- multi-colour: "#aa0000,#00aa00"
+        multi_color TEXT NOT NULL DEFAULT '',    -- coaxial | longitudinal
+        density REAL,
+        diameter REAL NOT NULL DEFAULT 1.75,
+        net_weight_g REAL NOT NULL DEFAULT 1000,
+        empty_spool_g REAL,
+        price REAL NOT NULL DEFAULT 0,
+        extruder_temp INTEGER,
+        bed_temp INTEGER,
+        article_nr TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        external_id TEXT,
+        extra TEXT NOT NULL DEFAULT '{}',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS filament_products_vendor ON filament_products(vendor_id);
+    CREATE TABLE IF NOT EXISTS filament_locations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        position INTEGER NOT NULL DEFAULT 0
+    );
+    ALTER TABLE filament_spools ADD COLUMN filament_id INTEGER REFERENCES filament_products(id) ON DELETE SET NULL;
+    ALTER TABLE filament_spools ADD COLUMN color_hexes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE filament_spools ADD COLUMN lot_nr TEXT NOT NULL DEFAULT '';
+    ALTER TABLE filament_spools ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+    ALTER TABLE filament_spools ADD COLUMN first_used_at REAL;
+    ALTER TABLE filament_spools ADD COLUMN last_used_at REAL;
+    CREATE INDEX IF NOT EXISTS filament_spools_filament ON filament_spools(filament_id);
+    CREATE INDEX IF NOT EXISTS filament_usage_spool ON filament_usage(spool_id);
     """,
 ]
 

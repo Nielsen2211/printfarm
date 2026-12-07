@@ -4,11 +4,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import materials
+from . import klipper, materials, transfer
+from .externaldb import FilamentDB
 from .service import STATES, FilamentService
 from ..i18n import tr
 
@@ -17,8 +20,9 @@ TICK_S = 30
 
 
 class SpoolIn(BaseModel):
+    filament_id: int | None = None   # a known filament type: it fills in what is left out
     brand: str = Field("", max_length=60)
-    material: str = Field(min_length=1, max_length=30)
+    material: str = Field("", max_length=30)
     color_name: str = Field("", max_length=40)
     color_hex: str = Field("#888888", pattern=r"^#[0-9a-fA-F]{6}$")
     diameter: float = Field(1.75, gt=0, lt=5)
@@ -29,9 +33,16 @@ class SpoolIn(BaseModel):
     state: str = "sealed"
     location: str = Field("", max_length=60)
     note: str = Field("", max_length=500)
+    color_hexes: list[str] | None = None
+    lot_nr: str = Field("", max_length=60)
+    extra: dict | None = None
 
 
 class SpoolPatch(BaseModel):
+    filament_id: int | None = None
+    color_hexes: list[str] | None = None
+    lot_nr: str | None = Field(None, max_length=60)
+    extra: dict | None = None
     brand: str | None = Field(None, max_length=60)
     material: str | None = Field(None, min_length=1, max_length=30)
     color_name: str | None = Field(None, max_length=40)
@@ -68,6 +79,77 @@ class WeighIn(BaseModel):
     gross_g: float = Field(ge=0, le=50000)
 
 
+class UseIn(BaseModel):
+    grams: float | None = Field(None, ge=-50000, le=50000)
+    meters: float | None = Field(None, ge=-100000, le=100000)
+
+
+class VendorIn(BaseModel):
+    name: str | None = Field(None, max_length=60)
+    empty_spool_g: float | None = Field(None, ge=0, le=5000)
+    note: str | None = Field(None, max_length=500)
+    extra: dict | None = None
+
+
+class TypeIn(BaseModel):
+    vendor: str | None = Field(None, max_length=60)
+    name: str | None = Field(None, max_length=80)
+    material: str | None = Field(None, max_length=30)
+    color_name: str | None = Field(None, max_length=40)
+    color_hex: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    color_hexes: list[str] | None = None
+    multi_color: str | None = None
+    density: float | None = Field(None, gt=0, le=20)
+    diameter: float | None = Field(None, gt=0, lt=5)
+    net_weight_g: float | None = Field(None, gt=0, le=50000)
+    empty_spool_g: float | None = Field(None, ge=0, le=5000)
+    price: float | None = Field(None, ge=0)
+    extruder_temp: int | None = Field(None, ge=0, le=500)
+    bed_temp: int | None = Field(None, ge=0, le=200)
+    article_nr: str | None = Field(None, max_length=60)
+    note: str | None = Field(None, max_length=500)
+    extra: dict | None = None
+
+
+class FromDbIn(BaseModel):
+    id: str = Field(min_length=1, max_length=200)
+
+
+class PlaceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class RenamePlaceIn(BaseModel):
+    old: str = Field(max_length=60)
+    new: str = Field(min_length=1, max_length=60)
+
+
+class OrderIn(BaseModel):
+    names: list[str] = Field(max_length=200)
+
+
+class MoveIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    location: str = Field("", max_length=60)
+
+
+class FieldDef(BaseModel):
+    key: str | None = Field(None, max_length=40)
+    name: str = Field(max_length=40)
+    kind: str = "text"
+    entity: str = "spool"
+    unit: str = Field("", max_length=12)
+    choices: list[str] = Field(default_factory=list, max_length=30)
+
+
+class FieldsIn(BaseModel):
+    fields: list[FieldDef] = Field(max_length=30)
+
+
+class ImportIn(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
 class TargetIn(BaseModel):
     material: str = Field(min_length=1, max_length=30)
     color_name: str = Field("", max_length=40)
@@ -92,10 +174,12 @@ class SettingsIn(BaseModel):
     printer_watts: float | None = Field(None, ge=0, le=5000)
 
 
-def create_router(app, db, manager) -> APIRouter:
+def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
     svc = FilamentService(db, manager)
     app.state.filament = svc
     manager.events.subscribe(svc.on_event)
+    fdb = FilamentDB(Path(data_dir or "data"))
+    svc.filament_db = fdb
 
     async def ticker():
         while True:
@@ -142,17 +226,22 @@ def create_router(app, db, manager) -> APIRouter:
         return materials.as_list()
 
     @r.get("/spools")
-    def spools(include_empty: bool = False):
-        return svc.list_spools(include_empty)
+    def spools(include_empty: bool = False, only_empty: bool = False):
+        return svc.list_spools(include_empty, only_empty)
 
     @r.post("/spools", status_code=201)
     def add(s: AddIn):
         check_state(s.state)
-        data = s.model_dump(exclude={"count"})
+        if s.filament_id:
+            data = s.model_dump(exclude={"count"}, exclude_unset=True)
+        else:
+            data = s.model_dump(exclude={"count"})
+            data["material"] = data["material"].strip()
+            if not data["material"]:
+                raise HTTPException(400, tr("Choose a material"))
         if data.get("remaining_g") is None:
-            data.pop("remaining_g")
-        data["material"] = data["material"].strip()
-        ids = svc.add(data, s.count)
+            data.pop("remaining_g", None)
+        ids = guard(svc.add, data, s.count)
         return [svc.get(i) for i in ids]
 
     @r.get("/spools/{sid}")
@@ -173,14 +262,177 @@ def create_router(app, db, manager) -> APIRouter:
         svc.delete(sid)
 
     @r.post("/spools/{sid}/load")
-    def load(sid: int, b: LoadIn):
+    async def load(sid: int, b: LoadIn):
         guard(svc.load, sid, b.printer_id, b.slot)
-        return svc.get(sid)
+        out = svc.get(sid)
+        if not b.slot:  # Klipper's one active spool is the first tool
+            out["klipper"] = await klipper.set_active_spool(manager, b.printer_id, sid)
+        return out
 
     @r.post("/spools/{sid}/unload")
-    def unload(sid: int, b: UnloadIn):
+    async def unload(sid: int, b: UnloadIn):
+        before = svc.get(sid)
         guard(svc.unload, sid, b.location)
+        if before and before["printer_id"] and not before["slot"]:
+            await klipper.set_active_spool(manager, before["printer_id"], None)
         return svc.get(sid)
+
+    @r.get("/spools/{sid}/history")
+    def history(sid: int):
+        return svc.history(sid)
+
+    @r.post("/spools/{sid}/use")
+    def use(sid: int, b: UseIn):
+        if (b.grams is None) == (b.meters is None):
+            raise HTTPException(400, tr("Send grams or meters"))
+        guard(svc.use, sid, b.grams, None if b.meters is None else b.meters * 1000)
+        svc._changed()
+        return svc.get(sid)
+
+    @r.post("/spools/{sid}/restore")
+    def restore(sid: int):
+        guard(svc.restore, sid)
+        return svc.get(sid)
+
+    @r.post("/spools/move")
+    def move(b: MoveIn):
+        for sid in b.ids:
+            row = svc.get(sid)
+            if not row:
+                continue
+            if row["state"] == "loaded":
+                guard(svc.unload, sid, b.location.strip())
+            else:
+                guard(svc.update, sid, {"location": b.location.strip()})
+        if b.location.strip():
+            svc.catalog.add_location(b.location)
+        return {"ok": True}
+
+    # ---- catalog: makers, filament types, places, own fields --------------------
+    cat = svc.catalog
+
+    @r.get("/catalog")
+    def catalog():
+        return {"vendors": cat.vendors(), "types": cat.products(), "places": cat.locations(), "fields": cat.fields(),
+                "db": fdb.status()}
+
+    @r.post("/vendors", status_code=201)
+    def add_vendor(b: VendorIn):
+        return cat.vendor(guard(cat.save_vendor, None, b.model_dump(exclude_unset=True)))
+
+    @r.patch("/vendors/{vid}")
+    def patch_vendor(vid: int, b: VendorIn):
+        guard(cat.save_vendor, vid, b.model_dump(exclude_unset=True))
+        return cat.vendor(vid)
+
+    @r.delete("/vendors/{vid}", status_code=204)
+    def delete_vendor(vid: int):
+        cat.delete_vendor(vid)
+
+    def type_fields(b: TypeIn) -> dict:
+        d = b.model_dump(exclude_unset=True)
+        if "extra" in d:
+            d["extra"] = guard(cat.clean_extra, "filament", d["extra"])
+        return d
+
+    @r.post("/types", status_code=201)
+    def add_type(b: TypeIn):
+        return cat.product(guard(cat.save_product, None, type_fields(b)))
+
+    @r.patch("/types/{fid}")
+    def patch_type(fid: int, b: TypeIn):
+        guard(cat.save_product, fid, type_fields(b))
+        return cat.product(fid)
+
+    @r.delete("/types/{fid}", status_code=204)
+    def delete_type(fid: int):
+        cat.delete_product(fid)
+
+    @r.get("/search")
+    def search(q: str = "", diameter: float | None = None):
+        """Filament types for the add-spool form: your own first, then the community database."""
+        words = [w for w in q.lower().split() if w]
+        own = [p for p in cat.products() if words and all(
+            w in f"{p['vendor']} {p['name']} {p['material']} {p['color_name']} {p['article_nr']}".lower() for w in words)]
+        fdb.refresh_if_old()
+        known = {p["external_id"] for p in own if p.get("external_id")}
+        db_hits = [h for h in fdb.search(q, 30, diameter) if h["id"] not in known] if len(q.strip()) >= 2 else []
+        return {"own": own[:20], "db": db_hits, "db_status": fdb.status()}
+
+    @r.post("/types/from-db", status_code=201)
+    def type_from_db(b: FromDbIn):
+        r_ = db.one("SELECT id FROM filament_products WHERE external_id = ?", (b.id,))
+        if r_:
+            return cat.product(r_["id"])
+        item = fdb.get(b.id)
+        if not item:
+            raise HTTPException(404, tr("Filament type not found"))
+        vid = cat.vendor_id(item["maker"])
+        v = cat.vendor(vid) if vid else None
+        if v and v["empty_spool_g"] is None and item.get("spool_weight"):
+            cat.save_vendor(vid, {"empty_spool_g": item["spool_weight"]})
+        fid = cat.save_product(None, {
+            "vendor_id": vid, "material": item["material"] or "PLA", "color_name": item["name"],
+            "color_hex": item["color_hex"] or "#888888", "color_hexes": item["color_hexes"], "multi_color": item["multi_color"],
+            "density": item["density"], "diameter": item["diameter"], "net_weight_g": item["weight"] or 1000,
+            "empty_spool_g": item.get("spool_weight"), "extruder_temp": item.get("extruder_temp"),
+            "bed_temp": item.get("bed_temp"), "external_id": item["id"]})
+        return cat.product(fid)
+
+    @r.get("/places")
+    def places():
+        return cat.locations()
+
+    @r.post("/places", status_code=201)
+    def add_place(b: PlaceIn):
+        return guard(cat.add_location, b.name)
+
+    @r.put("/places/rename")
+    def rename_place(b: RenamePlaceIn):
+        guard(cat.rename_location, b.old, b.new)
+        return cat.locations()
+
+    @r.put("/places/order")
+    def order_places(b: OrderIn):
+        cat.order_locations([n for n in b.names if n.strip()])
+        return cat.locations()
+
+    @r.delete("/places")
+    def delete_place(name: str):
+        cat.delete_location(name)
+        return cat.locations()
+
+    @r.put("/fields")
+    def put_fields(b: FieldsIn):
+        return cat.save_fields([f.model_dump() for f in b.fields])
+
+    # ---- in and out ------------------------------------------------------------
+    @r.get("/export.csv")
+    def export_csv():
+        return Response(transfer.export_csv(svc), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="spools-{time.strftime("%Y-%m-%d")}.csv"'})
+
+    @r.get("/export.json")
+    def export_json():
+        return Response(transfer.json_dump(svc), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="filament-{time.strftime("%Y-%m-%d")}.json"'})
+
+    @r.post("/import/spoolman")
+    async def import_spoolman(b: ImportIn):
+        try:
+            data = await transfer.fetch_spoolman(b.url)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return guard(transfer.import_spoolman, svc, data)
+
+    @r.post("/connect")
+    def connect(request: Request):
+        """A key for Klipper/OctoPrint/Home Assistant, put in the address they use as their Spoolman."""
+        keys = getattr(app.state, "api_keys", None)
+        if keys is None:
+            raise HTTPException(404, tr("Not available"))
+        key = keys.create(tr("Spool sync (Klipper, OctoPrint)"), "write")
+        return {"key": key["key"], "path": f"/spoolman/{key['key']}", "key_id": key["id"]}
 
     @r.post("/spools/{sid}/dry")
     def dry(sid: int, b: DryIn):

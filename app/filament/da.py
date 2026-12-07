@@ -12,4 +12,18 @@ add_translations("da", {
     "the right filament": "det rigtige filament",
     "Not enough filament: {left} g left, the print needs {need} g": "For lidt filament: {left} g tilbage, printet skal bruge {need} g",
     "Print not found": "Printet findes ikke",
+    "Choose a material": "Vælg et materiale",
+    "Could not read Spoolman at {url}. Check the address, e.g. http://192.168.1.20:7912":
+        "Kunne ikke læse Spoolman på {url}. Tjek adressen, fx http://192.168.1.20:7912",
+    "Filament type not found": "Filamenttypen findes ikke",
+    "Give the maker a name": "Giv producenten et navn",
+    "Give the place a name": "Giv placeringen et navn",
+    "Maker not found": "Producenten findes ikke",
+    "Not available": "Ikke tilgængelig",
+    "Send grams or meters": "Send gram eller meter",
+    "Send use_weight or use_length": "Send use_weight eller use_length",
+    "Spool sync (Klipper, OctoPrint)": "Rulle-synk (Klipper, OctoPrint)",
+    "{name} is already there": "{name} findes allerede",
+    "{name} must be a number": "{name} skal være et tal",
+    "{name}: choose one of the options": "{name}: vælg en af mulighederne",
 })

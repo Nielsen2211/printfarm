@@ -137,3 +137,80 @@ button.kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: -2p
 .f-colrow #color_hex { flex: none; width: 52px; height: auto; min-height: 40px; padding: 3px; cursor: pointer; }
 .f-click { cursor: pointer; }
 .f-click:hover .title { color: var(--accent); }
+
+/* spool list: tick spools for labels / moving */
+.f-pick { width: 34px; }
+.f-pick input { width: 17px; height: 17px; cursor: pointer; }
+.f-bulk { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .55rem .9rem; margin-bottom: .7rem;
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.f-bulk[hidden] { display: none; }
+.f-hist { display: flex; gap: .7rem; align-items: baseline; padding: .3rem 0; border-top: 1px solid var(--line); }
+.f-hist:first-of-type { border-top: 0; }
+.f-hist > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-colrow .xcol { width: 40px; flex: none; height: auto; min-height: 40px; padding: 3px; cursor: pointer; }
+.f-colrow #more-cols, .f-colrow #t-more { display: contents; }
+
+/* find your filament */
+.f-finder { position: relative; }
+.f-hits { margin-top: .35rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); max-height: 280px; overflow-y: auto; }
+.f-hits[hidden] { display: none; }
+.f-hit { all: unset; box-sizing: border-box; display: flex; gap: .6rem; align-items: center; width: 100%; padding: .5rem .7rem; cursor: pointer; border-top: 1px solid var(--line); }
+.f-hit:first-child { border-top: 0; }
+.f-hit:hover, .f-hit:focus-visible { background: var(--bg-2); }
+.f-hit > span { min-width: 0; display: flex; flex-direction: column; }
+.f-hit small { color: var(--ink-3); }
+div.f-hit { cursor: default; }
+
+/* places: one column per shelf / dry box, drag spools between them */
+.f-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: .8rem; align-items: start; }
+.f-place { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); min-width: 0; }
+.f-place.over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.f-place-head { display: flex; align-items: center; gap: .5rem; padding: .55rem .5rem .55rem .9rem; border-bottom: 1px solid var(--line); }
+.f-place-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-drop { display: flex; flex-direction: column; gap: .15rem; padding: .4rem; min-height: 48px; }
+.f-drop > .hint { padding: .4rem .5rem; }
+.f-chip { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: .55rem; padding: .4rem .5rem; border-radius: 8px; cursor: grab; }
+.f-chip:hover { background: var(--bg-2); }
+.f-chip .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.f-chip .g { color: var(--ink-3); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+/* makers, own fields */
+.f-makers, #frows { display: flex; flex-direction: column; gap: .4rem; margin: .6rem 0; }
+.f-maker, .f-field { display: flex; gap: .5rem; align-items: center; }
+.f-maker input, .f-field input, .f-field select { padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 0; }
+.f-maker .mk-name, .f-field .ff-name { flex: 1 1 140px; }
+.f-unit { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink-3); }
+.f-unit input { width: 80px; }
+.f-field .ff-extra { flex: 1 1 120px; }
+.f-code { display: block; white-space: pre-wrap; word-break: break-all; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; font-size: .85rem; }
+@media (max-width: 560px) {
+  .f-field { flex-wrap: wrap; }
+}
+
+/* spool labels (print page) */
+body[data-page="filament-labels"] main { padding: 1.2rem; }
+.fl-bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.fl-bar .checkrow { padding: 0; align-items: center; }
+.fl-bar select, .fl-bar input[type=number] { padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.fl-sheet.roll { display: flex; flex-wrap: wrap; gap: 4mm; }
+.fl-sheet.a4 { width: 210mm; min-height: 297mm; background: #fff; padding: var(--mt) 0 0 var(--ml); box-sizing: border-box;
+  display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); column-gap: var(--gap); align-content: start; border: 1px solid #ccc; }
+.fl-label { width: var(--w); height: var(--h); box-sizing: border-box; background: #fff; color: #000; display: flex; gap: 2mm; padding: 2mm;
+  font-family: Arial, Helvetica, sans-serif; overflow: hidden; break-inside: avoid; }
+.fl-sheet.roll .fl-label { border: 1px solid #ccc; }
+.fl-label .qr { height: 100%; width: auto; aspect-ratio: 1; flex: none; }
+.fl-txt { display: flex; flex-direction: column; gap: .4mm; min-width: 0; font-size: 7pt; line-height: 1.15; }
+.fl-id { font-size: 13pt; font-weight: 800; display: flex; align-items: center; gap: 1.5mm; }
+.fl-id i { width: 3.5mm; height: 3.5mm; border-radius: 50%; border: .2mm solid #000; flex: none; }
+.fl-txt strong { font-size: 8.5pt; max-height: 2.4em; overflow: hidden; }
+.fl-txt small { font-size: 6.5pt; color: #333; }
+@media print {
+  body[data-page="filament-labels"] .fl-bar, .sidebar, .toasts, #drawer, #scrim { display: none !important; }
+  body[data-page="filament-labels"], body[data-page="filament-labels"] main { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  .fl-sheet.roll { display: block; }
+  .fl-sheet.roll .fl-label { border: 0; break-after: page; }
+  .fl-sheet.a4 { border: 0; }
+}
+.show-sm { display: none; }
+.btn.f-del { color: var(--failed); }
+@media (max-width: 760px) { .show-sm { display: block; } }

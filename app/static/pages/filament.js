@@ -6,32 +6,20 @@ import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, fmtDur, fmtWhen, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { onMessage } from "../store.js";
 import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "../modal.js";
+import { STATE_LABEL, STATE_PILL, MATERIALS, COLORS, WEIGHTS, sw, spoolName, spoolLong, fmtM, extraInputs, readExtra, extraRows } from "../filament-common.js";
+import { cat, loadCatalog, drawTypes, drawPlaces, filamentFinder, bindFinder, placeOptions, settingsExtras, typeDetail } from "../filament-catalog.js";
+import "../filament-labels.js";
 
-export const STATE_LABEL = {
-  sealed: t("Sealed"), opened: t("Opened"), drying: t("Drying now"), dried: t("Dried"), loaded: t("In printer"), empty: t("Empty"),
-};
-const STATE_PILL = { sealed: "idle", opened: "idle", drying: "printing", dried: "success", loaded: "printing", empty: "offline" };
-
-const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PLA-CF", "PETG-CF", "PA", "PC"];
-const COLORS = [
-  [t("Black"), "#1b1b1b"], [t("White"), "#f5f5f2"], [t("Grey"), "#8e9089"], [t("Silver"), "#a6a9aa"],
-  [t("Red"), "#c12e1f"], [t("Orange"), "#ff6a13"], [t("Yellow"), "#f4d02a"], [t("Green"), "#00ae42"],
-  [t("Blue"), "#0a2989"], [t("Light blue"), "#5fa8e8"], [t("Purple"), "#5e43b7"], [t("Pink"), "#f55a74"],
-  [t("Brown"), "#7d6556"], [t("Beige"), "#e8dbb7"], [t("Transparent"), "#dfe8ea"],
-];
-const WEIGHTS = [1000, 750, 500, 250, 2000];
-
-const TABS = [["", t("Overview")], ["spools", t("All spools")], ["printers", t("In the printers")], ["settings", t("Settings")]];
+const TABS = [["", t("Overview")], ["spools", t("Spools")], ["places", t("Places")], ["printers", t("In the printers")],
+  ["types", t("Filament types")], ["settings", t("Settings")]];
 
 let data = null;          // last /api/filament/overview
 let spools = [];          // all spools (not empty)
 let tab = "";
 let filter = { state: "all", q: "", group: null };
+const picked = new Set();  // spools ticked in the list (labels, move)
 let refreshTimer = null, tickTimer = null;
 
-const sw = (hex, cls = "") => `<span class="sw ${cls}" style="--c:${esc(hex || "#888")}"></span>`;
-const spoolName = (s) => [s.color_name, s.material].filter(Boolean).join(" ") || t("Spool");
-const spoolLong = (s) => `${[s.brand, s.material, s.color_name].filter(Boolean).join(" ")} · #${s.id}`;
 const cur = () => data?.settings?.currency || "kr";
 const isHere = () => location.hash.startsWith("#/filament");
 
@@ -62,11 +50,19 @@ async function render(main, sub = "") {
 }
 
 async function load() {
-  const [ov, list] = await Promise.all([act(() => api("/api/filament/overview")), act(() => api("/api/filament/spools"))]);
+  const [ov, list] = await Promise.all([act(() => api("/api/filament/overview")), act(() => api("/api/filament/spools")), loadCatalog()]);
   if (!ov || !list) return;
   data = ov; spools = list;
+  if (filter.state === "used") await loadUsed();
   if (isHere() && $("#fbody")) draw();
 }
+
+let used = [];  // used-up spools, fetched when that filter is picked
+async function loadUsed() { used = (await act(() => api("/api/filament/spools?only_empty=true"))) || []; }
+
+// what the catalog tabs need from this page
+const ctx = { get spools() { return spools; }, get data() { return data; }, reload: () => load(), spoolForm: (...a) => spoolForm(...a),
+  spoolDetail: (id) => spoolDetail(id), cur: () => cur() };
 
 function draw() {
   const body = $("#fbody");
@@ -74,6 +70,8 @@ function draw() {
   if (tab === "spools") return drawSpools(body);
   if (tab === "printers") return drawPrinters(body);
   if (tab === "settings") return drawSettings(body);
+  if (tab === "places") return drawPlaces(body, ctx);
+  if (tab === "types") return drawTypes(body, ctx);
   drawOverview(body);
 }
 
@@ -133,7 +131,7 @@ function fetchRow(f) {
     : f.reason === "empty" ? t("empty") : t("{left} left", { left: fmtG(s.remaining_g) });
   const where = r ? (r.location ? t("take #{id} from {loc}", { id: r.id, loc: r.location }) : t("take spool #{id}", { id: r.id }))
     + (r.state === "sealed" ? ` (${t("new spool")})` : "") : t("none in stock, buy a new one");
-  return `<div class="frow">${sw(s.color_hex)}<div class="main">
+  return `<div class="frow">${sw(s)}<div class="main">
       <div class="title">${esc(f.printer_name)}${f.slot_label ? ` · ${esc(f.slot_label)}` : ""}: ${esc(spoolName(s))}</div>
       <div class="meta"><span class="badge st-${f.reason === "low" ? "warn" : "bad"}">${esc(why)}</span> → ${esc(where)}</div></div>
     ${r ? `<button class="btn sm" data-swap="${r.id}:${f.printer_id}:${f.slot}" title="${t("Record that the new spool is in the printer")}">${t("Changed")}</button>` : ""}</div>`;
@@ -141,13 +139,13 @@ function fetchRow(f) {
 
 function dryingRow(s) {
   const done = s.drying_left_s === 0;
-  return `<div class="frow">${sw(s.color_hex)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Drying")}: ${esc(spoolLong(s))}</div>
+  return `<div class="frow">${sw(s)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Drying")}: ${esc(spoolLong(s))}</div>
     <div class="meta">${done ? t("complete") : t("{left} left", { left: fmtDur(s.drying_left_s) })} · ${s.dry_temp}°C${s.location ? ` · ${esc(s.location)}` : ""}</div></div>
     <button class="btn sm ${done ? "green" : ""}" data-drydone="${s.id}">${t("Dried")}</button></div>`;
 }
 
 function needDryRow(s) {
-  return `<div class="frow">${sw(s.color_hex)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Needs drying")}: ${esc(spoolLong(s))}</div>
+  return `<div class="frow">${sw(s)}<div class="main f-click" data-spool="${s.id}"><div class="title">${t("Needs drying")}: ${esc(spoolLong(s))}</div>
     <div class="meta">${t("open for {d} days ({m} handles about {max})", { d: Math.floor(s.days_open), m: s.material, max: s.dry_days })}${s.printer_name ? ` · ${t("is in")} ${esc(s.printer_name)}` : ""}</div></div>
     <button class="btn sm" data-dry="${s.id}">${t("Dry")}</button></div>`;
 }
@@ -171,7 +169,7 @@ function groupModal(g) {
     <div class="form"><div class="field"><label for="min">${t("How many spools do you always want in stock?")}</label>
       <div class="row"><input id="min" type="number" min="0" max="1000" value="${g.min_spools}" style="width:100px">
       <span class="hint">${t("Spools in the printers don't count. If you go below, the colour goes on the shopping list. 0 = no limit.")}</span></div></div></div>
-    ${list.length ? `<div class="section"><h3>${t("Spools")}</h3>${list.map((s) => `<div class="frow">${sw(s.color_hex, "sm")}<div class="main">
+    ${list.length ? `<div class="section"><h3>${t("Spools")}</h3>${list.map((s) => `<div class="frow">${sw(s, "sm")}<div class="main">
       <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
       <div class="meta">${fmtG(s.remaining_g)} ${t("left")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div>`).join("")}</div>` : ""}
     <div class="btn-row"><button class="btn" data-close>${t("Close")}</button><span class="spacer"></span>
@@ -191,24 +189,46 @@ function drawSpools(body) {
   spools.forEach((s) => counts[s.state] = (counts[s.state] || 0) + 1);
   counts.low = spools.filter((s) => s.low).length;
   counts.needs_drying = spools.filter((s) => s.needs_drying).length;
+  counts.used = filter.state === "used" ? used.length : 1;
   const chips = [["all", t("All")], ["sealed", STATE_LABEL.sealed], ["opened", STATE_LABEL.opened], ["dried", STATE_LABEL.dried],
-    ["drying", STATE_LABEL.drying], ["loaded", STATE_LABEL.loaded], ["low", t("Almost empty")], ["needs_drying", t("Needs drying")]];
+    ["drying", STATE_LABEL.drying], ["loaded", STATE_LABEL.loaded], ["low", t("Almost empty")], ["needs_drying", t("Needs drying")], ["used", t("Used up")]];
   const q = filter.q.toLowerCase();
-  const list = spools.filter((s) => (filter.state === "all" || s.state === filter.state || (filter.state === "low" && s.low) || (filter.state === "needs_drying" && s.needs_drying))
-    && (!q || `${s.id} ${s.brand} ${s.material} ${s.color_name} ${s.location} ${s.printer_name || ""}`.toLowerCase().includes(q)));
+  const fieldText = (s) => Object.values(s.extra || {}).join(" ");
+  const src = filter.state === "used" ? used : spools;
+  const list = src.filter((s) => (filter.state === "all" || filter.state === "used" || s.state === filter.state || (filter.state === "low" && s.low) || (filter.state === "needs_drying" && s.needs_drying))
+    && (!q || `${s.id} #${s.id} ${s.brand} ${s.material} ${s.color_name} ${s.location} ${s.printer_name || ""} ${s.lot_nr || ""} ${s.note || ""} ${fieldText(s)}`.toLowerCase().includes(q)));
+  for (const id of [...picked]) if (!src.some((s) => s.id === id)) picked.delete(id);
   body.innerHTML = `<div class="toolbar">${chips.filter(([k]) => k === "all" || counts[k]).map(([k, l]) =>
-      `<button class="chip" data-st="${k}" aria-pressed="${filter.state === k}">${l}<span class="n">${counts[k] || 0}</span></button>`).join("")}
+      `<button class="chip" data-st="${k}" aria-pressed="${filter.state === k}">${l}${k === "used" && filter.state !== "used" ? "" : `<span class="n">${counts[k] || 0}</span>`}</button>`).join("")}
       <span class="spacer"></span><div class="field" style="min-width:220px"><input id="q" type="search" placeholder="${t("Search colour, brand, place…")}" value="${esc(filter.q)}"></div></div>
-    <div class="panel table-wrap">${list.length ? `<table><thead><tr><th>${t("Spool")}</th><th>${t("Status")}</th><th>${t("Back")}</th><th>${t("Where")}</th><th>${t("Price/kg")}</th></tr></thead><tbody>
-      ${list.map((s) => `<tr class="click" data-id="${s.id}"><td><div style="display:flex;gap:.6rem;align-items:center">${sw(s.color_hex, "sm")}<div><strong>${esc(spoolName(s))}</strong>
-        <div class="hint">#${s.id}${s.brand ? ` · ${esc(s.brand)}` : ""}</div></div></div></td>
-        <td><span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>${s.needs_drying ? ` <span class="badge st-paused">${t("need drying")}</span>` : ""}</td>
-        <td style="min-width:130px"><div class="num"><strong>${fmtG(s.remaining_g)}</strong> <span class="hint">${s.percent ?? ""}%</span></div>
+    <div class="f-bulk" ${picked.size ? "" : "hidden"}><strong>${t("{n} chosen", { n: picked.size })}</strong><span class="spacer"></span>
+      <button class="btn sm" id="b-label">${icon("tag")}${t("Print labels")}</button><button class="btn sm" id="b-move">${icon("pin")}${t("Move")}</button>
+      <button class="btn sm ghost" id="b-none">${t("Clear")}</button></div>
+    <div class="panel table-wrap">${list.length ? `<table><thead><tr><th class="f-pick"><input type="checkbox" id="pick-all" aria-label="${t("Choose all")}" ${list.every((s) => picked.has(s.id)) ? "checked" : ""}></th><th>${t("Spool")}</th><th class="hide-sm">${t("Status")}</th><th>${t("Back")}</th><th class="hide-sm">${t("Where")}</th><th class="hide-sm">${t("Price/kg")}</th></tr></thead><tbody>
+      ${list.map((s) => `<tr class="click" data-id="${s.id}"><td class="f-pick"><input type="checkbox" data-pick="${s.id}" aria-label="#${s.id}" ${picked.has(s.id) ? "checked" : ""}></td><td><div style="display:flex;gap:.6rem;align-items:center">${sw(s, "sm")}<div><strong>${esc(spoolName(s))}</strong>
+        <div class="hint">#${s.id}${s.brand ? ` · ${esc(s.brand)}` : ""}${s.lot_nr ? ` · ${t("lot")} ${esc(s.lot_nr)}` : ""}</div>
+        <div class="hint show-sm">${esc(STATE_LABEL[s.state])}${s.printer_name ? ` · ${esc(s.printer_name)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div></td>
+        <td class="hide-sm"><span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>${s.needs_drying ? ` <span class="badge st-paused">${t("need drying")}</span>` : ""}</td>
+        <td style="min-width:130px"><div class="num"><strong>${fmtG(s.remaining_g)}</strong> <span class="hint">${fmtM(s.remaining_m)}</span></div>
           <div class="bar st-${s.low ? "paused" : "success"}"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></td>
-        <td>${s.printer_name ? `${esc(s.printer_name)} <span class="hint">${esc(s.slot_label)}</span>` : esc(s.location) || `<span class="hint">–</span>`}</td>
-        <td class="num">${s.price_per_g ? fmtMoney(s.price_per_g * 1000, cur()) : `<span class="hint">–</span>`}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty"><p>${spools.length ? t("No spools match.") : t("No spools yet.")}</p></div>`}</div>`;
-  body.querySelectorAll("[data-st]").forEach((c) => c.onclick = () => { filter.state = c.dataset.st; drawSpools(body); });
+        <td class="hide-sm">${s.printer_name ? `${esc(s.printer_name)} <span class="hint">${esc(s.slot_label)}</span>` : esc(s.location) || `<span class="hint">–</span>`}</td>
+        <td class="num hide-sm">${s.price_per_g ? fmtMoney(s.price_per_g * 1000, cur()) : `<span class="hint">–</span>`}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty"><p>${src.length ? t("No spools match.") : filter.state === "used" ? t("No used-up spools.") : t("No spools yet.")}</p></div>`}</div>`;
+  body.querySelectorAll("[data-st]").forEach((c) => c.onclick = async () => {
+    filter.state = c.dataset.st;
+    if (filter.state === "used") await loadUsed();
+    drawSpools(body);
+  });
+  body.querySelectorAll("[data-pick]").forEach((c) => {
+    c.onclick = (e) => e.stopPropagation();
+    c.onchange = () => { c.checked ? picked.add(+c.dataset.pick) : picked.delete(+c.dataset.pick); drawSpools(body); };
+  });
+  body.querySelectorAll("td.f-pick").forEach((td) => td.onclick = (e) => e.stopPropagation());
+  const all = $("#pick-all");
+  if (all) all.onchange = () => { list.forEach((s) => all.checked ? picked.add(s.id) : picked.delete(s.id)); drawSpools(body); };
+  $("#b-none").onclick = () => { picked.clear(); drawSpools(body); };
+  $("#b-label").onclick = () => printLabels([...picked]);
+  $("#b-move").onclick = () => moveForm([...picked]);
   const qi = $("#q");
   qi.oninput = () => { filter.q = qi.value; drawSpools(body); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   body.querySelectorAll("tr[data-id]").forEach((r) => r.onclick = () => spoolDetail(+r.dataset.id));
@@ -234,7 +254,7 @@ function drawPrinters(body) {
       const used = new Set(p.spools.map((s) => s.slot));
       const amsOnly = p.ams.filter((a) => !used.has(a.global_slot));
       return `<div class="printer-row"><div class="pname">${esc(p.name)}<small>${esc(p.group || "")}</small></div><div class="slots">
-        ${p.spools.map((s) => `<button class="slot" data-spool="${s.id}">${sw(s.color_hex, "sm")}<span><span class="l">${esc(s.slot_label)}</span>
+        ${p.spools.map((s) => `<button class="slot" data-spool="${s.id}">${sw(s, "sm")}<span><span class="l">${esc(s.slot_label)}</span>
           <span class="v">${esc(spoolName(s))}</span> <span class="hint">${fmtG(s.remaining_g)}</span></span></button>`).join("")}
         ${amsOnly.map((a) => `<button class="slot empty" data-load="${p.id}" data-slot="${a.global_slot}" data-mat="${esc(a.type)}" data-hex="${esc(a.color)}">${sw(a.color, "sm")}<span><span class="l">${esc(a.label)}</span>
           <span class="v">${esc(a.type)}${a.remain >= 0 ? ` ${a.remain}%` : ""}</span> <span class="hint">${t("choose spool")}</span></span></button>`).join("")}
@@ -259,7 +279,9 @@ function drawSettings(body) {
       <div class="field"><label for="w">${t("Printer power use (watts)")}</label><input id="w" type="number" min="0" value="${s.printer_watts}"><span class="hint">${t("Average while printing. Typically 100-150 W for PLA, 200-350 W for ABS/ASA with a hot bed.")}</span></div>
     </div>
     <div class="field"><label for="low">${t("Warn when a spool in a printer has less than (grams)")}</label><input id="low" type="number" min="0" value="${s.low_g}" style="max-width:160px"></div>
-    <div class="btn-row"><span class="spacer"></span><button class="btn primary" type="submit">${t("Save")}</button></div></form>`;
+    <div class="btn-row"><span class="spacer"></span><button class="btn primary" type="submit">${t("Save")}</button></div></form>
+    <div id="f-extras" style="max-width:640px;margin-top:1.2rem"></div>`;
+  settingsExtras($("#f-extras"), ctx);
   $("#fs").onsubmit = async (e) => {
     e.preventDefault();
     const r = await act(() => api("/api/filament/settings", { method: "PUT", body: {
@@ -271,41 +293,59 @@ function drawSettings(body) {
 
 // ---------------------------------------------------------------- spool detail
 async function spoolDetail(id) {
-  let s = spools.find((x) => x.id === id) || await act(() => api(`/api/filament/spools/${id}`));
+  let s = spools.find((x) => x.id === id) || used.find((x) => x.id === id) || await act(() => api(`/api/filament/spools/${id}`));
   if (!s) return;
+  const day = (ts) => ts ? new Date(ts * 1000).toLocaleDateString() : "";
   const rows = [
-    [t("Brand"), esc(s.brand) || "–"], [t("Material"), esc(s.material)],
-    [t("Back"), `${fmtG(s.remaining_g)} ${t("of")} ${fmtG(s.net_weight_g)} (${s.percent}%)`],
+    [t("Brand"), esc(s.brand) || "–"], [t("Material"), esc(s.material) + (s.filament_id ? ` <a href="javascript:void 0" data-type="${s.filament_id}" class="hint">${t("filament type")}</a>` : "")],
+    [t("Back"), `${fmtG(s.remaining_g)} ${t("of")} ${fmtG(s.net_weight_g)} (${s.percent}%) · ${fmtM(s.remaining_m)}`],
     [t("Price"), s.price ? `${fmtMoney(s.price, cur())} · ${fmtMoney(s.price_per_g * 1000, cur())}/kg` : "–"],
     [t("Where"), s.printer_name ? `${esc(s.printer_name)} · ${esc(s.slot_label)}` : esc(s.location) || "–"],
+    s.extruder_temp || s.bed_temp ? [t("Temperatures"), [s.extruder_temp ? `${t("nozzle")} ${s.extruder_temp}°C` : "", s.bed_temp ? `${t("bed")} ${s.bed_temp}°C` : ""].filter(Boolean).join(" · ")] : null,
     s.days_open != null ? [s.dried_at ? t("Dried") : t("Opened"), s.days_open < 1 ? t("today") : `${Math.floor(s.days_open)} ${Math.floor(s.days_open) === 1 ? t("day ago") : t("days ago")}`] : null,
-    [t("Drying"), `${s.dry_temp_default}°C ${t("for")} ${s.dry_hours_default} ${t("hours")}`],
+    s.first_used_at ? [t("Used"), `${day(s.first_used_at)}${s.last_used_at && day(s.last_used_at) !== day(s.first_used_at) ? ` – ${day(s.last_used_at)}` : ""}`] : null,
+    s.state !== "empty" ? [t("Drying"), `${s.dry_temp_default}°C ${t("for")} ${s.dry_hours_default} ${t("hours")}`] : null,
+    s.lot_nr ? [t("Lot number"), esc(s.lot_nr)] : null,
+    ...extraRows(cat.fields, "spool", s.extra),
     s.note ? [t("Note"), esc(s.note)] : null,
   ].filter(Boolean);
-  const m = openModal(`<div class="spool-hero">${sw(s.color_hex)}<div><h2>${esc(spoolName(s))}</h2>
+  const m = openModal(`<div class="spool-hero">${sw(s)}<div><h2>${esc(spoolName(s))}</h2>
       <div class="sub">#${s.id} · <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>
       ${s.state === "drying" ? ` ${t("done in")} ${fmtDur(s.drying_left_s)}` : ""}${s.needs_drying ? ` <span class="badge st-paused">${t("need drying")}</span>` : ""}</div></div></div>
     <div class="bar st-${s.low ? "paused" : "success"}" style="margin-bottom:1rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div>
     <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <div id="hist"></div>
     <div class="action-grid">
       ${s.state !== "loaded" && s.state !== "empty" ? `<button class="btn primary" data-a="load">${t("Put in printer")}</button>` : ""}
+      ${s.state === "empty" ? `<button class="btn primary" data-a="restore">${t("Put back in stock")}</button>` : ""}
       ${s.state === "loaded" ? `<button class="btn" data-a="unload">${t("Take out of printer")}</button>` : ""}
       ${s.state === "drying" ? `<button class="btn success" data-a="drydone">${t("Done drying")}</button>` : s.state !== "empty" ? `<button class="btn" data-a="dry">${t("Dry the spool")}</button>` : ""}
       ${s.state === "sealed" ? `<button class="btn" data-a="open">${t("Open the spool")}</button>` : ""}
       ${s.state !== "empty" ? `<button class="btn" data-a="weigh">${t("Weigh the spool")}</button>` : ""}
+      ${s.state !== "empty" && s.state !== "loaded" ? `<button class="btn" data-a="move">${t("Move")}</button>` : ""}
       <button class="btn" data-a="edit">${t("Edit")}</button>
-      <button class="btn" data-a="copy">${t("Add one like it")}</button>
       ${s.state !== "empty" ? `<button class="btn danger-ghost" data-a="empty">${t("The spool is empty")}</button>` : ""}
-      <button class="btn danger-ghost" data-a="delete">${t("Delete")}</button>
     </div>
-    <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`);
+    <div class="btn-row"><button class="btn sm ghost" data-a="label">${icon("tag")}${t("Print label")}</button><button class="btn sm ghost" data-a="copy">${t("Add one like it")}</button>
+      <button class="btn sm ghost f-del" data-a="delete">${t("Delete")}</button><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`);
   m.querySelector("[data-close]").onclick = closeModal;
+  m.querySelectorAll("[data-type]").forEach((a) => a.onclick = () => typeDetail(+a.dataset.type, ctx));
+  api(`/api/filament/spools/${s.id}/history`).then((h) => {
+    const el = m.querySelector("#hist");
+    if (!el || !h.length) return;
+    el.innerHTML = `<div class="section"><h3>${t("Used in")}</h3>${h.slice(0, 5).map((u) => `<div class="f-hist"><span>${esc(u.name || t("Print"))}</span>
+      <span class="hint">${esc(u.printer_name || "")} · ${new Date(u.started_at * 1000).toLocaleDateString()}</span><span class="num">${fmtG(u.grams)}</span></div>`).join("")}
+      ${h.length > 5 ? `<div class="hint">${t("{n} prints in all", { n: h.length })}</div>` : ""}</div>`;
+  }).catch(() => {});
   const done = async (p, msg) => { const r = await act(p, msg); if (r !== undefined) { closeModal(); await load(); } return r; };
   m.querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => {
     const a = b.dataset.a;
     if (a === "load") loadForm(s);
     if (a === "unload") unloadForm(s);
     if (a === "dry") dryForm(s);
+    if (a === "move") moveForm([s.id]);
+    if (a === "label") printLabels([s.id]);
+    if (a === "restore") done(() => api(`/api/filament/spools/${s.id}/restore`, { method: "POST" }), t("The spool is back in stock"));
     if (a === "drydone") done(() => api(`/api/filament/spools/${s.id}/dry-done`, { method: "POST" }), t("Marked as dried"));
     if (a === "open") done(() => api(`/api/filament/spools/${s.id}`, { method: "PATCH", body: { state: "opened" } }), t("The spool is opened"));
     if (a === "weigh") weighForm(s);
@@ -322,6 +362,25 @@ async function spoolDetail(id) {
         done(() => api(`/api/filament/spools/${s.id}`, { method: "DELETE" }).then(() => true), t("The spool was deleted"));
     }
   });
+}
+
+function printLabels(ids) {
+  if (!ids.length) return;
+  window.open(`#/filament/labels/${ids.join(",")}`, "_blank", "noopener");
+}
+
+function moveForm(ids) {
+  const m = openModal(`<h2>${ids.length === 1 ? t("Move spool #{id}", { id: ids[0] }) : t("Move {n} spools", { n: ids.length })}</h2>
+    <form class="form" id="mf"><div class="field"><label for="mloc">${t("Place")}</label>
+      <input id="mloc" list="mplaces" maxlength="60" placeholder="${t("e.g. Shelf A, Dry box 1")}" autocomplete="off">${placeOptions("mplaces")}</div>
+      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Move")}</button></div></form>`);
+  m.querySelector("[data-close]").onclick = closeModal;
+  m.querySelector("#mloc").focus();
+  m.querySelector("#mf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await act(() => api("/api/filament/spools/move", { method: "POST", body: { ids, location: m.querySelector("#mloc").value.trim() } }), t("Moved"));
+    if (r) { closeModal(); picked.clear(); load(); }
+  };
 }
 
 function loadForm(spool, printerId = null, slot = null, hint = null) {
@@ -369,7 +428,7 @@ function loadForm(spool, printerId = null, slot = null, hint = null) {
 
 function unloadForm(s) {
   const m = openModal(`<h2>${t("Take {name} out", { name: spoolName(s) })}</h2><form class="form" id="uf">
-    <div class="field"><label for="loc">${t("Where are you putting it?")} <span class="hint">(${t("optional")})</span></label><input id="loc" value="${esc(s.location)}" placeholder="${t("e.g. Dry box 1, Shelf A")}"></div>
+    <div class="field"><label for="loc">${t("Where are you putting it?")} <span class="hint">(${t("optional")})</span></label><input id="loc" value="${esc(s.location)}" placeholder="${t("e.g. Dry box 1, Shelf A")}" list="uplaces" autocomplete="off">${placeOptions("uplaces")}</div>
     <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Take out")}</button></div></form>`);
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelector("#uf").onsubmit = async (e) => {
@@ -413,14 +472,19 @@ function weighForm(s) {
 // ---------------------------------------------------------------- add / edit
 function spoolForm(spool = null, preset = {}) {
   const v = { material: "PLA", color_name: "", color_hex: "#888888", brand: "", net_weight_g: 1000, empty_spool_g: 250, price: 0,
-    state: "sealed", location: "", note: "", diameter: 1.75, ...preset, ...(spool || {}) };
+    state: "sealed", location: "", note: "", diameter: 1.75, lot_nr: "", color_hexes: [], extra: {}, filament_id: null, ...preset, ...(spool || {}) };
   const isEdit = !!spool;
+  let linked = v.filament_id || null;  // the filament type this spool is; dropped when brand/material/colour are changed by hand
+  const more = (v.color_hexes || []).slice(1);
   const m = openModal(`<h2>${isEdit ? t("Edit spool #{id}", { id: spool.id }) : t("Add spools")}</h2>
     <form class="form" id="sf">
+      ${isEdit ? "" : `<div class="field"><label for="find">${t("Find your filament")}</label>${filamentFinder()}</div>`}
       <div class="field"><label>${t("Material")}</label><div class="picks" id="mats">${MATERIALS.map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.material}">${x}</button>`).join("")}</div>
         <input id="material" value="${esc(v.material)}" maxlength="30" required placeholder="${t("or type your own, e.g. PLA Matte")}"></div>
       <div class="field"><label>${t("Colour")}</label><div class="swatches" id="cols">${COLORS.map(([n, h]) => `<button type="button" title="${n}" aria-label="${n}" data-n="${n}" data-h="${h}" style="background:${h}" aria-pressed="${n === v.color_name}"></button>`).join("")}</div>
-        <div class="f-colrow"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Colour name, e.g. Jade White")}"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Pick the exact colour")}" aria-label="${t("Pick the exact colour")}"></div></div>
+        <div class="f-colrow"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Colour name, e.g. Jade White")}"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Pick the exact colour")}" aria-label="${t("Pick the exact colour")}">
+          <span id="more-cols">${more.map((h) => `<input type="color" class="xcol" value="${esc(h)}" aria-label="${t("Colour")}">`).join("")}</span>
+          <button type="button" class="btn ghost sm" id="add-col" title="${t("Several colours on one spool")}">+</button></div></div>
       <div class="two">
         <div class="field"><label for="brand">${t("Brand")} <span class="hint">(${t("optional")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="Bambu, Prusament, eSun …" list="brands"></div>
         <div class="field"><label for="price">${t("Price per spool")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0">
@@ -431,26 +495,36 @@ function spoolForm(spool = null, preset = {}) {
       ${isEdit ? `<div class="field"><label for="remaining">${t("Left (grams)")}</label><input id="remaining" type="number" min="0" value="${Math.round(v.remaining_g)}" style="max-width:180px"></div>` :
       `<div class="two"><div class="field"><label>${t("State")}</label><div class="picks" id="sts">${["sealed", "opened", "dried"].map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.state}">${STATE_LABEL[x]}</button>`).join("")}</div></div>
         <div class="field"><label for="count">${t("Number of spools")}</label><input id="count" type="number" min="1" max="100" value="1" style="max-width:110px"></div></div>`}
-      <div class="field"><label for="location">${t("Placement")} <span class="hint">(${t("optional")})</span></label><input id="location" value="${esc(v.location)}" maxlength="60" placeholder="${t("e.g. Shelf A, Dry box 1")}"></div>
+      <div class="field"><label for="location">${t("Placement")} <span class="hint">(${t("optional")})</span></label><input id="location" value="${esc(v.location)}" maxlength="60" placeholder="${t("e.g. Shelf A, Dry box 1")}" list="fplaces" autocomplete="off">${placeOptions("fplaces")}</div>
       <details class="more"><summary>${t("More settings")}</summary><div class="form" style="margin-top:.6rem">
         <div class="two"><div class="field"><label for="empty">${t("Empty spool weighs (g)")}</label><input id="empty" type="number" min="0" value="${v.empty_spool_g}"><span class="hint">${t("Used when you weigh the spool. Plastic spools usually weigh 200-260 g, cardboard 140-180 g.")}</span></div>
         <div class="field"><label for="dia">${t("Diameter (mm)")}</label><select id="dia"><option ${v.diameter == 1.75 ? "selected" : ""}>1.75</option><option ${v.diameter == 2.85 ? "selected" : ""}>2.85</option></select></div></div>
+        <div class="field"><label for="lot">${t("Lot number")}</label><input id="lot" value="${esc(v.lot_nr || "")}" maxlength="60" style="max-width:240px"></div>
+        ${extraInputs(cat.fields, "spool", v.extra)}
         <div class="field"><label for="note">${t("Note")}</label><textarea id="note" maxlength="500">${esc(v.note)}</textarea></div></div></details>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${isEdit ? t("Save") : t("Add")}</button></div>
-    </form><datalist id="brands">${[...new Set(spools.map((s) => s.brand).filter(Boolean))].map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`, { wide: true });
+    </form><datalist id="brands">${[...new Set([...cat.vendors.map((x) => x.name), ...spools.map((s) => s.brand)].filter(Boolean))].map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`, { wide: true });
 
   const press = (box, btn) => box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
   const mats = m.querySelector("#mats"), mat = m.querySelector("#material");
-  mats.querySelectorAll("button").forEach((b) => b.onclick = () => { mat.value = b.dataset.v; press(mats, b); });
-  mat.oninput = () => press(mats, [...mats.querySelectorAll("button")].find((b) => b.dataset.v === mat.value.trim().toUpperCase()));
   const cols = m.querySelector("#cols"), cn = m.querySelector("#color_name"), ch = m.querySelector("#color_hex");
-  cols.querySelectorAll("button").forEach((b) => b.onclick = () => { cn.value = b.dataset.n; ch.value = b.dataset.h; press(cols, b); });
   const wts = m.querySelector("#wts"), net = m.querySelector("#net");
+  const price = m.querySelector("#price"), perkg = m.querySelector("#perkg"), brand = m.querySelector("#brand");
+  const moreCols = m.querySelector("#more-cols");
+  const unlink = () => { linked = null; };
+  mats.querySelectorAll("button").forEach((b) => b.onclick = () => { mat.value = b.dataset.v; press(mats, b); unlink(); });
+  mat.oninput = () => { press(mats, [...mats.querySelectorAll("button")].find((b) => b.dataset.v === mat.value.trim().toUpperCase())); unlink(); };
+  cols.querySelectorAll("button").forEach((b) => b.onclick = () => { cn.value = b.dataset.n; ch.value = b.dataset.h; press(cols, b); unlink(); });
+  cn.addEventListener("input", unlink);
+  brand.addEventListener("input", unlink);
+  m.querySelector("#add-col").onclick = () => {
+    if (moreCols.children.length >= 3) return;
+    moreCols.insertAdjacentHTML("beforeend", `<input type="color" class="xcol" value="#ffffff" aria-label="${t("Colour")}">`);
+  };
   wts.querySelectorAll("button").forEach((b) => b.onclick = () => { net.value = b.dataset.v; press(wts, b); });
   net.oninput = () => press(wts, [...wts.querySelectorAll("button")].find((b) => b.dataset.v === net.value));
   // price per spool: filled in from the last spool of the same material (and brand), else from the default price per kg,
   // until you type your own. The hint shows what that is per kg, so spools of different sizes compare.
-  const price = m.querySelector("#price"), perkg = m.querySelector("#perkg"), brand = m.querySelector("#brand");
   let priceTyped = isEdit || !!v.price;
   const guessPrice = () => {
     const mt = mat.value.trim().toUpperCase(), br = brand.value.trim().toLowerCase();
@@ -471,17 +545,38 @@ function spoolForm(spool = null, preset = {}) {
   mats.querySelectorAll("button").forEach((b) => b.addEventListener("click", refreshPrice));
   wts.querySelectorAll("button").forEach((b) => b.addEventListener("click", refreshPrice));
   refreshPrice();
+  // picking a filament from the finder fills in the form
+  const finder = m.querySelector(".f-finder");
+  if (finder) bindFinder(finder);
+  if (finder) finder.addEventListener("pick", (e) => {
+    const p = e.detail;
+    linked = p.id;
+    mat.value = p.material; press(mats, [...mats.querySelectorAll("button")].find((b) => b.dataset.v === p.material.toUpperCase()));
+    cn.value = p.color_name || p.name || ""; ch.value = p.color_hex || "#888888"; press(cols, null);
+    const hx = (p.color_hexes || "").split(",").filter(Boolean);
+    moreCols.innerHTML = hx.slice(1).map((h) => `<input type="color" class="xcol" value="${esc(h)}" aria-label="${t("Colour")}">`).join("");
+    brand.value = p.vendor || "";
+    net.value = p.net_weight_g || 1000; press(wts, [...wts.querySelectorAll("button")].find((b) => b.dataset.v === String(net.value)));
+    if (p.empty_spool_g != null) m.querySelector("#empty").value = p.empty_spool_g;
+    else if (p.vendor_empty_g != null) m.querySelector("#empty").value = p.vendor_empty_g;
+    m.querySelector("#dia").value = p.diameter == 2.85 ? "2.85" : "1.75";
+    if (p.price) { price.value = p.price; priceTyped = true; } else if (!priceTyped) refreshPrice();
+    showPerKg();
+  });
   let state = v.state;
   const sts = m.querySelector("#sts");
   if (sts) sts.querySelectorAll("button").forEach((b) => b.onclick = () => { state = b.dataset.v; press(sts, b); });
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelector("#sf").onsubmit = async (e) => {
     e.preventDefault();
+    const hexes = [ch.value, ...[...moreCols.querySelectorAll(".xcol")].map((x) => x.value)];
     const body = {
-      material: mat.value.trim(), color_name: cn.value.trim(), color_hex: ch.value, brand: m.querySelector("#brand").value.trim(),
-      price: +m.querySelector("#price").value || 0, net_weight_g: +net.value || 1000, empty_spool_g: +m.querySelector("#empty").value || 0,
+      material: mat.value.trim(), color_name: cn.value.trim(), color_hex: ch.value, brand: brand.value.trim(),
+      price: +price.value || 0, net_weight_g: +net.value || 1000, empty_spool_g: +m.querySelector("#empty").value || 0,
       diameter: +m.querySelector("#dia").value, location: m.querySelector("#location").value.trim(), note: m.querySelector("#note").value,
+      lot_nr: m.querySelector("#lot").value.trim(), color_hexes: hexes.length > 1 ? hexes : [], extra: readExtra(m),
     };
+    if (linked) body.filament_id = linked;
     let r;
     if (isEdit) {
       body.remaining_g = +m.querySelector("#remaining").value;
@@ -533,11 +628,11 @@ registerDashboardSection({
       el.innerHTML = `<div class="section-head"><h2>${icon("spool")} ${t("Filament")}</h2><span class="meta">${n}</span><span class="spacer"></span>
           <a class="btn sm ghost" href="#/filament">${t("Open filament")}${icon("chevron")}</a></div>
         <div class="panel todo">
-        ${fetch.map((f) => `<div class="todo-item st-${f.reason === "low" ? "paused" : "failed"}"><span class="ti">${sw(f.spool.color_hex)}</span>
+        ${fetch.map((f) => `<div class="todo-item st-${f.reason === "low" ? "paused" : "failed"}"><span class="ti">${sw(f.spool)}</span>
           <div class="txt" data-fp="${f.printer_id}"><strong>${t("Fetch {what} for {printer}", { what: spoolName(f.spool), printer: f.printer_name })}${f.slot_label ? ` · ${esc(f.slot_label)}` : ""}</strong>
           <span>${esc(fetchWhy(f))} · ${esc(fetchWhere(f))}</span></div>
           ${f.replacement ? `<button class="btn" data-swap="${f.replacement.id}:${f.printer_id}:${f.slot}">${icon("check")}${t("Changed")}</button>` : `<a class="btn" href="#/filament">${t("See stock")}</a>`}</div>`).join("")}
-        ${drying.map((s) => `<div class="todo-item st-${s.drying_left_s ? "printing" : "success"}"><span class="ti">${sw(s.color_hex)}</span>
+        ${drying.map((s) => `<div class="todo-item st-${s.drying_left_s ? "printing" : "success"}"><span class="ti">${sw(s)}</span>
           <div class="txt" data-fs="${s.id}"><strong>${t("{what} is drying", { what: spoolName(s) })}</strong>
           <span>${s.drying_left_s ? t("done {when}", { when: fmtWhen(s.drying_left_s) }) : t("done now, take it out")} · ${s.dry_temp}°C${s.location ? ` · ${esc(s.location)}` : ""}</span></div>
           ${s.drying_left_s ? "" : `<button class="btn" data-dried="${s.id}">${icon("check")}${t("Dried")}</button>`}</div>`).join("")}
@@ -575,7 +670,7 @@ registerPrinterSection({
     const warn = shared.ov.to_fetch.filter((f) => f.printer_id === p.id);
     return `<div class="dsec"><h3>${t("Filament")}</h3>
       ${warn.map((f) => `<div class="alert ${f.reason === "low" ? "warn" : ""}" style="margin-bottom:.7rem">${icon("alert")}<span>${esc(spoolName(f.spool))}: ${esc(fetchWhy(f))}. ${esc(cap(fetchWhere(f)))}.</span></div>`).join("")}
-      ${info.spools.length ? info.spools.map((s) => `<div class="row" style="gap:.7rem;margin-bottom:.6rem">${sw(s.color_hex)}
+      ${info.spools.length ? info.spools.map((s) => `<div class="row" style="gap:.7rem;margin-bottom:.6rem">${sw(s)}
           <div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><strong>${esc(spoolName(s))}</strong><span class="num">${fmtG(s.remaining_g)}</span></div>
           <div class="faint" style="font-size:.84rem">${esc([s.slot_label, s.brand, `#${s.id}`].filter(Boolean).join(" · "))}</div>
           <div class="bar st-${s.low ? "paused" : "success"}" style="margin-top:.3rem"><i style="width:${Math.min(100, s.percent || 0)}%"></i></div></div></div>`).join("")
