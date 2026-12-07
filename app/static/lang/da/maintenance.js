@@ -150,4 +150,6 @@ addTranslations("da", {
   "Show": "Vis",
   "Maintenance due": "Tid til vedligehold",
   "When a printer needs cleaning, oil or a check.": "Når en printer skal renses, smøres eller tjekkes.",
+  "Reminders to clean, oil and check your printers.": "Påmindelser om at rense, smøre og tjekke dine printere.",
+  "all up to date": "alt er i orden",
 });

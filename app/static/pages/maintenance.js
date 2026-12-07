@@ -6,7 +6,7 @@ import { registerDashboardSection, registerPrinterCardNote, registerPrinterSecti
 import { LOCALE, t } from "../i18n.js";
 import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast } from "../ui.js";
 import { onMessage, store, subscribe } from "../store.js";
-import { closeModal, openModal, statTile } from "../modal.js";
+import { closeModal, openModal } from "../modal.js";
 import { EVENT_LABEL } from "./notify.js";
 
 EVENT_LABEL.maintenance_due = [t("Maintenance due"), t("When a printer needs cleaning, oil or a check.")];
@@ -206,7 +206,7 @@ registerPage({
   render(main, [pid]) {
     view.printer = pid ? +pid : null;
     showAll = false;
-    main.innerHTML = pageHead(t("Maintenance"), t("Spoolmill counts print hours and prints on every printer, and tells you when it is time to clean, oil or check something."))
+    main.innerHTML = pageHead(t("Maintenance"), t("Reminders to clean, oil and check your printers."))
       + `<div id="mbody"><div class="empty"><span class="spinner"></span></div></div>`;
     const draw = () => { if ($("#mbody")) drawPage($("#mbody")); };
     listeners.add(draw);
@@ -232,23 +232,17 @@ function modeButton(p) {
     : `<button class="btn sm" data-mode="${p.printer_id}">${icon("wrench")}${t("Start maintenance")}</button>`;
 }
 
-function printerCard(p) {
-  const top = p.task_list.slice(0, 3);
+function printerRow(p) {
   const state = p.mode ? "offline" : p.due ? "failed" : p.soon ? "paused" : "success";
   const label = p.mode ? t("In maintenance") : p.due ? (p.due === 1 ? t("1 task due") : t("{n} tasks due", { n: p.due }))
     : p.soon ? t("Soon") : t("All good");
-  return `<article class="card m-card st-${state}">
-    <div class="m-head"><div style="min-width:0"><a class="pname" href="#/maintenance/${p.printer_id}">${esc(p.name)}</a>
-      <div class="faint">${esc([p.model, t("{n} print hours", { n: num(p.hours_total) })].filter(Boolean).join(" · "))}</div></div>
-      <span class="badge st-${state}">${icon(p.mode ? "wrench" : p.due ? "alert" : p.soon ? "clock" : "check")}${esc(label)}</span></div>
-    ${p.mode && p.mode_note ? `<p class="muted" style="margin:.2rem 0 .6rem">${esc(p.mode_note)}</p>` : ""}
-    <div class="m-list">${top.length ? top.map((x) => `<div class="m-row st-${ST[x.status]}" data-edit="${x.id}" title="${esc(t("Edit"))}">
-        <div class="row" style="justify-content:space-between;gap:.6rem"><span class="m-name">${esc(t(x.name))}</span><span class="faint m-when">${esc(whenText(x))}</span></div>
-        <div class="bar"><i style="width:${pct(x)}%"></i></div></div>`).join("")
-      : `<p class="muted" style="margin:0">${t("No reminders for this printer.")}</p>`}</div>
-    <div class="btn-row" style="margin-top:.9rem">${modeButton(p)}<span class="spacer"></span>
-      <a class="btn sm ghost" href="#/maintenance/${p.printer_id}">${p.task_list.length ? t("All {n} tasks", { n: p.task_list.length }) : t("Add tasks")}${icon("chevron")}</a></div>
-  </article>`;
+  const nx = p.task_list[0];
+  return `<tr class="link" data-goto="${p.printer_id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="faint">${esc(p.model)}</span>` : ""}
+      ${p.mode && p.mode_note ? `<div class="hint">${esc(p.mode_note)}</div>` : ""}</td>
+    <td class="hide-sm">${nx ? `${esc(t(nx.name))} <span class="faint">· ${esc(whenText(nx))}</span>` : `<span class="faint">${t("No reminders for this printer.")}</span>`}</td>
+    <td class="num hide-sm">${num(p.hours_total)}</td>
+    <td><span class="badge st-${state}">${icon(p.mode ? "wrench" : p.due ? "alert" : p.soon ? "clock" : "check")}${esc(label)}</span></td>
+    <td class="num">${icon("chevron")}</td></tr>`;
 }
 
 function printerDetail(p) {
@@ -270,8 +264,6 @@ function drawPage(el) {
       actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` });
     return;
   }
-  const c = ov.counts;
-  const hours = ps.reduce((a, p) => a + p.hours_total, 0);
   const todo = ps.flatMap((p) => p.task_list.filter((x) => x.status !== "ok").map((x) => ({ x, p })))
     .sort((a, b) => b.x.progress - a.x.progress);
   const one = view.printer ? ps.find((p) => p.printer_id === view.printer) : null;
@@ -279,23 +271,20 @@ function drawPage(el) {
   const MAX = 8;
   el.innerHTML = `
     ${one ? `<div class="btn-row" style="margin-bottom:1rem"><a class="btn sm ghost" href="#/maintenance">${icon("back")}${t("All printers")}</a></div>` : ""}
-    ${one ? "" : `<div class="stats">
-      ${statTile(c.due ? "failed" : "success", c.due ? "alert" : "check", c.due, t("Due now"))}
-      ${statTile(c.soon ? "paused" : "idle", "clock", c.soon, t("Due soon"))}
-      ${statTile(c.mode ? "offline" : "idle", "wrench", c.mode, t("In maintenance"))}
-      ${statTile("printing", "printer", num(hours), t("Print hours in total"))}
-    </div>`}
     ${one ? printerDetail(one) : `
     ${todo.length ? `<div class="section-head"><h2>${t("To do")}</h2><span class="meta">${todo.length}</span></div>
-      <div class="panel todo">${todoShown.slice(0, showAll ? 999 : MAX).map(({ x, p }) => `<div class="todo-item st-${ST[x.status]}">
+      <div class="panel todo m-todo">${todoShown.slice(0, showAll ? 999 : MAX).map(({ x, p }) => `<div class="todo-item st-${ST[x.status]}">
         <span class="ti">${icon("wrench")}</span>
         <div class="txt" data-how="${x.id}"><strong>${esc(t(x.name))} · ${esc(p.name)}</strong><span>${esc(whenText(x))}${x.how ? ` · ${esc(t(x.how))}` : ""}</span></div>
         <button class="btn sm success" data-done="${x.id}">${icon("check")}${t("Done")}</button></div>`).join("")}
         ${todo.length > MAX && !showAll ? `<div class="todo-item"><div class="txt"><span>${t("{n} more", { n: todo.length - MAX })}</span></div><button class="btn sm" id="mall">${t("See all")}</button></div>` : ""}</div>`
-    : `<div class="alert ok" style="margin-top:1.2rem">${icon("check")}<span>${t("All printers are up to date. Nice!")}</span></div>`}
-    <div class="section-head" style="margin-top:1.8rem"><h2>${t("Printers")}</h2><span class="meta">${ps.length}</span></div>
-    <div class="m-grid">${ps.map(printerCard).join("")}</div>`}
-    ${one ? "" : `<div class="section-head" style="margin-top:2rem"><h2>${t("Settings")}</h2></div>
+    : ""}
+    <div class="section-head" ${todo.length ? 'style="margin-top:1.8rem"' : ""}><h2>${t("Printers")}</h2>
+      <span class="meta">${todo.length ? ps.length : `${ps.length} · ${t("all up to date")}`}</span></div>
+    <div class="panel table-wrap"><table><thead><tr><th>${t("Printer")}</th><th class="hide-sm">${t("Next")}</th><th class="num hide-sm">${t("Print hours")}</th><th>${t("Status")}</th><th></th></tr></thead>
+      <tbody>${ps.map(printerRow).join("")}</tbody></table></div>`}
+    <div id="mlog"></div>
+    ${one ? "" : `<details class="more m-settings"><summary>${t("Settings")}</summary>
     <div class="panel toggle-list">
       <label class="toggle-row"><span class="ti">${icon("layers")}</span><div><strong>${t("Pause the queue on a printer while maintenance is overdue")}</strong>
         <p>${t("Off: you only get a reminder. On: the printer takes no new prints until you mark the task done.")}</p></div>
@@ -304,8 +293,8 @@ function drawPage(el) {
         <p>${t("Based on the printer model (Bambu Lab, Prusa, Klipper/Voron and others).")}</p></div>
         <span class="switch"><input type="checkbox" data-set="auto_add" ${ov.settings.auto_add ? "checked" : ""}><span></span></span></label>
     </div>
-    <p class="hint" style="margin-top:.8rem">${t("Intervals are suggestions from the makers' maintenance guides for a printer that prints most days. Click a task to change it.")}</p>`}
-    <div id="mlog"></div>`;
+    <p class="hint" style="margin-top:.8rem">${t("Intervals are suggestions from the makers' maintenance guides for a printer that prints most days. Click a task to change it.")}</p></details>`}`;
+
   const byId = new Map(ps.flatMap((p) => p.task_list.map((x) => [x.id, { x, p }])));
   $$("[data-done]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const r = byId.get(+b.dataset.done); markDone(r.x, r.p.name); });
   $$("[data-edit]", el).forEach((b) => b.onclick = () => { const r = byId.get(+b.dataset.edit); editTask(r.p.printer_id, r.x); });
@@ -314,13 +303,14 @@ function drawPage(el) {
   $$("[data-mode]", el).forEach((b) => b.onclick = () => { const p = ps.find((x) => x.printer_id === +b.dataset.mode); startMode(p.printer_id, p.name); });
   $$("[data-fin]", el).forEach((b) => b.onclick = () => { const p = ps.find((x) => x.printer_id === +b.dataset.fin); finishMode(p.printer_id, p.name); });
   $$("[data-hours]", el).forEach((b) => b.onclick = () => hoursBefore(ps.find((x) => x.printer_id === +b.dataset.hours)));
+  $$("[data-goto]", el).forEach((r) => r.onclick = () => { location.hash = `#/maintenance/${r.dataset.goto}`; });
   $("#mall", el)?.addEventListener("click", () => { showAll = true; drawPage(el); });
   $$("[data-set]", el).forEach((i) => i.onchange = () => act(() => api("/api/maintenance/settings", { method: "PUT", body: { [i.dataset.set]: i.checked } }), t("Saved")).then(load));
   drawLog($("#mlog", el));
 }
 
 async function drawLog(el) {
-  const rows = await api(`/api/maintenance/log?limit=15${view.printer ? `&printer_id=${view.printer}` : ""}`).catch(() => []);
+  const rows = await api(`/api/maintenance/log?limit=${view.printer ? 15 : 5}${view.printer ? `&printer_id=${view.printer}` : ""}`).catch(() => []);
   if (!el.isConnected || !rows.length) return;
   el.innerHTML = `<div class="section-head" style="margin-top:2rem"><h2>${t("Done lately")}</h2></div>
     <div class="panel"><div class="table-wrap"><table><thead><tr><th>${t("When")}</th><th>${t("Printer")}</th><th>${t("Task")}</th><th>${t("Note")}</th><th class="num">${t("Print hours")}</th></tr></thead>
@@ -386,15 +376,13 @@ registerPrinterSection({
     const m = p.maintenance;
     if (!m) return "";
     const nx = m.next;
-    return `<div class="dsec"><h3>${t("Maintenance")}</h3>
+    return `<div class="dsec"><div class="dsec-head"><h3>${t("Maintenance")}</h3><a class="btn sm ghost" href="#/maintenance/${p.id}">${t("All tasks")}${icon("chevron")}</a></div>
       ${m.mode ? `<div class="alert info" style="margin-bottom:.7rem">${icon("wrench")}<span><b>${t("In maintenance")}</b>${m.mode_note ? `: ${esc(m.mode_note)}` : ""}. ${t("Takes no new prints until you finish.")}</span></div>` : ""}
       ${(m.due_tasks || []).map((x) => `<div class="row" style="gap:.6rem;margin-bottom:.5rem"><span class="badge st-failed">${icon("wrench")}${t("Due")}</span>
         <strong style="flex:1;min-width:0">${esc(t(x.name))}</strong><button class="btn sm success" data-mdone="${x.id}">${icon("check")}${t("Done")}</button></div>`).join("")}
-      ${!m.due && nx ? `<p class="muted" style="margin:0 0 .7rem">${t("Next")}: <b>${esc(t(nx.name))}</b> · ${esc(whenText(nx))}</p>` : ""}
-      <p class="faint" style="margin:0 0 .7rem">${t("{n} print hours in total", { n: num(m.hours_total) })}</p>
-      <div class="btn-row">${m.mode ? `<button class="btn sm success" data-mfin>${icon("check")}${t("Finish maintenance")}</button>`
-        : `<button class="btn sm" data-mstart>${icon("wrench")}${t("Start maintenance")}</button>`}
-        <a class="btn sm ghost" href="#/maintenance/${p.id}">${t("All tasks")}${icon("chevron")}</a></div></div>`;
+      <div class="dsec-row"><span class="muted" style="min-width:0">${!m.due && nx ? `${t("Next")}: <b>${esc(t(nx.name))}</b> · ${esc(whenText(nx))}` : ""}</span>
+        ${m.mode ? `<button class="btn sm success" data-mfin>${icon("check")}${t("Finish maintenance")}</button>`
+        : `<button class="btn sm ghost" data-mstart title="${esc(t("{n} print hours in total", { n: num(m.hours_total) }))}">${icon("wrench")}${t("Start maintenance")}</button>`}</div></div>`;
   },
   bind(el, p) {
     $$("[data-mdone]", el).forEach((b) => b.onclick = () => quickDone(+b.dataset.mdone));

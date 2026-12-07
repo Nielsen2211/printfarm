@@ -29,7 +29,7 @@
 .cam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1rem; }
 .cam-card { padding: .55rem; display: grid; gap: .1rem; }
 .cam-card .cap-wrap { padding: .55rem .35rem .1rem; }
-.cam-card-tools { display: flex; gap: .3rem; padding: 0 .1rem; }
+
 .cam-cap .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cam-cap .sub { font-size: .85rem; margin-top: .15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cam-cap .bar { margin-top: .45rem; }
@@ -66,3 +66,7 @@
   .cam-modes .choice p { display: none; }
   .hide-sm { display: none; }
 }
+.cam-foot { display: flex; align-items: flex-start; gap: .3rem; }
+.cam-foot .cap-wrap { flex: 1; min-width: 0; cursor: pointer; border-radius: 8px; }
+.cam-foot .cap-wrap:hover .nm { color: var(--accent); }
+.cam-foot .btn { margin-top: .4rem; }
