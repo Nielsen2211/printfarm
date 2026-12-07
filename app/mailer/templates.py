@@ -36,7 +36,7 @@ def fmt_date(ts: float) -> str:
 def render(brand: dict, heading: str, sections: list[tuple[str, list[dict]]], *, intro: str = "",
            button: tuple[str, str] | None = None, footer: str = "", show_times: bool = False) -> tuple[str, str]:
     """-> (text, html). sections: [(title or "", [{title, body, at, url}])]."""
-    name = brand.get("name") or "PrintFarm"
+    name = brand.get("name") or "Spoolmill"
     accent = _accent(brand.get("accent"))
 
     # ---- plain text

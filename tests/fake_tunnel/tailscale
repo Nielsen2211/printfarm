@@ -13,7 +13,7 @@ offline = os.path.exists(f("offline"))   # can't reach the Tailscale servers: no
 if args[:1] == ["status"]:
     print(json.dumps({"BackendState": "Running" if logged else "NeedsLogin",
                       "AuthURL": "" if logged or offline else "https://login.tailscale.com/a/abc123",
-                      "Self": {"DNSName": "printfarm.tail1234.ts.net." if logged else ""}}))
+                      "Self": {"DNSName": "spoolmill.tail1234.ts.net." if logged else ""}}))
 elif args[:1] == ["up"] and offline:
     while True:
         time.sleep(0.2)
@@ -25,7 +25,7 @@ elif args[:1] == ["up"]:
 elif args[:2] == ["funnel", "status"]:
     if os.path.exists(f("funnel")):
         port = open(f("funnel")).read().strip()
-        h = "printfarm.tail1234.ts.net:443"
+        h = "spoolmill.tail1234.ts.net:443"
         print(json.dumps({"TCP": {"443": {"HTTPS": True}}, "Web": {h: {"Handlers": {"/": {"Proxy": f"http://127.0.0.1:{port}"}}}},
                           "AllowFunnel": {h: True}}))
     else:
@@ -48,6 +48,6 @@ elif args[:1] == ["funnel"]:
         while not os.path.exists(f("approved")):
             time.sleep(0.2)
     open(f("funnel"), "w").write(args[-1].rsplit(":", 1)[-1])
-    print("Available on the internet:\nhttps://printfarm.tail1234.ts.net/")
+    print("Available on the internet:\nhttps://spoolmill.tail1234.ts.net/")
 else:
     sys.exit(2)

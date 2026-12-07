@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""PrintFarm setup menu: a simple screen for the terminal, shown when you log in to the Raspberry Pi over SSH.
+"""Spoolmill setup menu: a simple screen for the terminal, shown when you log in to the Raspberry Pi over SSH.
 
-  printfarm-setup            open the menu (asks sudo for the parts that change the computer)
-  printfarm-setup --login    the same, started by /etc/profile.d/printfarm-setup.sh at an SSH login
+  spoolmill-setup            open the menu (asks sudo for the parts that change the computer)
+  spoolmill-setup --login    the same, started by /etc/profile.d/spoolmill-setup.sh at an SSH login
 
 Wi-Fi (networks nearby, password, forget, setup Wi-Fi), the address with a QR code for a phone, the network cable,
-the printer network, names, the PrintFarm password, updates, backups, status and logs, restart and shut down.
-"Open the command line" (or Q) leaves the menu for the normal shell; type printfarm-setup to come back.
+the printer network, names, the Spoolmill password, updates, backups, status and logs, restart and shut down.
+"Open the command line" (or Q) leaves the menu for the normal shell; type spoolmill-setup to come back.
 
 Plain Python (curses, no extra packages), English and Danish (L switches). Wi-Fi changes go through the root helper
-printfarm-wifi; everything about PrintFarm itself goes through PrintFarm's own API on this computer, with the local
+printfarm-wifi; everything about Spoolmill itself goes through Spoolmill's own API on this computer, with the local
 admin key in <data>/.local-admin (app/auth/local.py), so the menu and the web page always agree.
 """
 from __future__ import annotations
@@ -30,11 +30,12 @@ import urllib.error
 import urllib.request
 
 VERSION = 1
-SERVICE = "printfarm"
+# Spoolmill was called PrintFarm before: until install.sh runs again, the service has the old name
+SERVICE = "printfarm" if os.path.exists("/etc/systemd/system/printfarm.service") else "spoolmill"  # legacy-name
 HERE = os.path.dirname(os.path.realpath(__file__))
 HELPERS = ["/usr/local/sbin/printfarm-wifi", "/usr/lib/printfarm/printfarm-wifi", os.path.join(HERE, "printfarm-wifi")]
 OWN_NAME = "The Pi's own name on the network (also for ssh)."
-HUSH = ".hushprintfarm"          # in the user's home folder: don't open the menu at login
+HUSH = ".hushspoolmill"          # in the user's home folder: don't open the menu at login
 COUNTRIES = [("DK", "Danmark"), ("SE", "Sverige"), ("NO", "Norge"), ("DE", "Deutschland"), ("NL", "Nederland"),
              ("GB", "United Kingdom"), ("IE", "Ireland"), ("FI", "Suomi"), ("PL", "Polska"), ("FR", "France"),
              ("ES", "España"), ("IT", "Italia"), ("US", "United States"), ("CA", "Canada"), ("AU", "Australia")]
@@ -42,12 +43,12 @@ COUNTRIES = [("DK", "Danmark"), ("SE", "Sverige"), ("NO", "Norge"), ("DE", "Deut
 # ---------------------------------------------------------------------------------------------- language
 DA = {
     "Setup": "Opsætning",
-    "The printer network helper is older than PrintFarm. Run this once, then open this menu again:":
-        "Printernetværkets hjælpeprogram er ældre end PrintFarm. Kør dette én gang, og åbn så menuen igen:",
+    "The printer network helper is older than Spoolmill. Run this once, then open this menu again:":
+        "Printernetværkets hjælpeprogram er ældre end Spoolmill. Kør dette én gang, og åbn så menuen igen:",
     "Wi-Fi": "Wifi",
     "Find networks nearby and connect": "Find netværk i nærheden og forbind",
     "Address & QR code": "Adresse og QR-kode",
-    "Open PrintFarm on your phone or computer": "Åbn PrintFarm på din telefon eller computer",
+    "Open Spoolmill on your phone or computer": "Åbn Spoolmill på din telefon eller computer",
     "Network cable": "Netværkskabel",
     "Printer network": "Printernetværk",
     "Names": "Navne",
@@ -58,14 +59,14 @@ DA = {
     "Restart & shut down": "Genstart og sluk",
     "Show this menu when I log in": "Vis denne menu, når jeg logger ind",
     "Open the command line": "Åbn kommandolinjen",
-    "Leave the menu (type printfarm-setup to come back)": "Forlad menuen (skriv printfarm-setup for at komme tilbage)",
+    "Leave the menu (type spoolmill-setup to come back)": "Forlad menuen (skriv spoolmill-setup for at komme tilbage)",
     "choose": "vælg", "open": "åbn", "back": "tilbage", "command line": "kommandolinje", "search again": "søg igen",
     "hidden network": "skjult netværk", "saved networks": "gemte netværk", "country": "land", "setup Wi-Fi": "opsætnings-wifi",
     "show password": "vis adgangskode", "OK": "OK", "cancel": "annullér", "next address": "næste adresse",
     "refresh": "opdatér", "on": "til", "off": "fra", "yes": "ja", "no": "nej",
-    "PrintFarm is running": "PrintFarm kører",
-    "PrintFarm is starting…": "PrintFarm starter…",
-    "PrintFarm is not running": "PrintFarm kører ikke",
+    "Spoolmill is running": "Spoolmill kører",
+    "Spoolmill is starting…": "Spoolmill starter…",
+    "Spoolmill is not running": "Spoolmill kører ikke",
     "Not connected": "Ikke forbundet",
     "Connected to {ssid}": "Forbundet til {ssid}",
     "Not plugged in": "Ikke sat i",
@@ -87,7 +88,7 @@ DA = {
     "Forget this network": "Glem dette netværk",
     "Connecting to {ssid}…": "Forbinder til {ssid}…",
     "Connected to {ssid}.": "Forbundet til {ssid}.",
-    "Open PrintFarm at:": "Åbn PrintFarm på:",
+    "Open Spoolmill at:": "Åbn Spoolmill på:",
     "Could not connect": "Kunne ikke forbinde",
     "The password looks wrong. Check it and try again (it is case-sensitive).":
         "Adgangskoden ser forkert ud. Tjek den og prøv igen (der er forskel på store og små bogstaver).",
@@ -147,8 +148,8 @@ DA = {
     "Keep the printers on a network of their own, apart from your normal network.":
         "Hold printerne på deres eget netværk, adskilt fra jeres normale netværk.",
     "Setup": "Opsætning",
-    "The printer network helper is older than PrintFarm. Run this once, then open this menu again:":
-        "Printernetværkets hjælpeprogram er ældre end PrintFarm. Kør dette én gang, og åbn så menuen igen:",
+    "The printer network helper is older than Spoolmill. Run this once, then open this menu again:":
+        "Printernetværkets hjælpeprogram er ældre end Spoolmill. Kør dette én gang, og åbn så menuen igen:",
     "Printers on their own router (cable)": "Printere på egen router (kabel)",
     "The Pi's Wi-Fi is the printers' network": "Pi'ens wifi er printernes netværk",
     "Not set up": "Ikke sat op",
@@ -183,31 +184,31 @@ DA = {
     "The printer network is off. The Wi-Fi is back to how it was.": "Printernetværket er slukket. Wifi'en er som før.",
     "You are logged in over the Wi-Fi. Log in over the cable instead, or you would lose the connection.":
         "Du er logget ind over wifi. Log ind over kablet i stedet, ellers mister du forbindelsen.",
-    "PrintFarm is not running. Start it under Status & logs.": "PrintFarm kører ikke. Start den under Status og log.",
-    "PrintFarm address": "PrintFarm-adresse",
+    "Spoolmill is not running. Start it under Status & logs.": "Spoolmill kører ikke. Start den under Status og log.",
+    "Spoolmill address": "Spoolmill-adresse",
     "Computer name": "Computerens navn",
-    "The name phones and computers use to open PrintFarm.": "Navnet telefoner og computere bruger til at åbne PrintFarm.",
+    "The name phones and computers use to open Spoolmill.": "Navnet telefoner og computere bruger til at åbne Spoolmill.",
     "The Pi's own name on the network (also for ssh).": "Pi'ens eget navn på netværket (også til ssh).",
     "New name (letters, digits and dashes)": "Nyt navn (bogstaver, tal og bindestreger)",
     "Use letters a-z, digits and dashes (max 63).": "Brug bogstaverne a-z, tal og bindestreger (højst 63).",
-    "Saved. PrintFarm is now at {url}": "Gemt. PrintFarm er nu på {url}",
+    "Saved. Spoolmill is now at {url}": "Gemt. Spoolmill er nu på {url}",
     "Saved. Log in with: ssh {user}@{name}.local": "Gemt. Log ind med: ssh {user}@{name}.local",
     "Login is on": "Login er slået til",
     "No password yet": "Ingen adgangskode endnu",
     "Set a password": "Vælg en adgangskode",
     "Change the password": "Skift adgangskoden",
     "Turn login off": "Slå login fra",
-    "Anyone on your network can open PrintFarm until you set a password.":
-        "Alle på dit netværk kan åbne PrintFarm, indtil du vælger en adgangskode.",
-    "PrintFarm asks for this password in the browser. Forgot it? Choose a new one here.":
-        "PrintFarm spørger efter denne adgangskode i browseren. Glemt den? Vælg en ny her.",
+    "Anyone on your network can open Spoolmill until you set a password.":
+        "Alle på dit netværk kan åbne Spoolmill, indtil du vælger en adgangskode.",
+    "Spoolmill asks for this password in the browser. Forgot it? Choose a new one here.":
+        "Spoolmill spørger efter denne adgangskode i browseren. Glemt den? Vælg en ny her.",
     "New password (at least 8 characters)": "Ny adgangskode (mindst 8 tegn)",
     "The same password again": "Den samme adgangskode igen",
     "The two passwords are not the same.": "De to adgangskoder er ikke ens.",
     "Password saved. Every device logs in again with the new password.":
         "Adgangskoden er gemt. Alle enheder logger ind igen med den nye adgangskode.",
-    "Turn login off? Anyone on your network can then open PrintFarm.":
-        "Slå login fra? Så kan alle på dit netværk åbne PrintFarm.",
+    "Turn login off? Anyone on your network can then open Spoolmill.":
+        "Slå login fra? Så kan alle på dit netværk åbne Spoolmill.",
     "Login is off.": "Login er slået fra.",
     "Version {v}": "Version {v}",
     "Checking for a new version…": "Leder efter en ny version…",
@@ -217,15 +218,15 @@ DA = {
     "Check again": "Tjek igen",
     "Check for updates": "Se efter opdateringer",
     "Update the Raspberry Pi system": "Opdatér Raspberry Pi-systemet",
-    "Updating PrintFarm… A backup is made first.": "Opdaterer PrintFarm… Der tages en backup først.",
-    "Updated. PrintFarm is starting again.": "Opdateret. PrintFarm starter igen.",
+    "Updating Spoolmill… A backup is made first.": "Opdaterer Spoolmill… Der tages en backup først.",
+    "Updated. Spoolmill is starting again.": "Opdateret. Spoolmill starter igen.",
     "The update did not work. Nothing changed: {error}": "Opdateringen virkede ikke. Intet er ændret: {error}",
     "Security fixes and new programs for the Pi itself. Takes a few minutes.":
         "Sikkerhedsrettelser og nye programmer til selve Pi'en. Tager et par minutter.",
     "Press Enter to go back to the menu.": "Tryk Enter for at gå tilbage til menuen.",
     "Make a backup now": "Tag backup nu",
     "Last: {when}": "Seneste: {when}",
-    "PrintFarm or the whole Pi": "PrintFarm eller hele Pi'en",
+    "Spoolmill or the whole Pi": "Spoolmill eller hele Pi'en",
     "Making a backup…": "Tager backup…",
     "Backup saved: {name}": "Backup gemt: {name}",
     "No backups yet.": "Ingen backups endnu.",
@@ -235,31 +236,31 @@ DA = {
     "Temperature": "Temperatur", "Memory": "Hukommelse", "Disk": "Disk", "Computer": "Computer", "Uptime": "Oppe i",
     "{free} free of {total}": "{free} ledig af {total}",
     "Show the live log": "Vis loggen live",
-    "Start PrintFarm": "Start PrintFarm",
-    "Restart PrintFarm": "Genstart PrintFarm",
+    "Start Spoolmill": "Start Spoolmill",
+    "Restart Spoolmill": "Genstart Spoolmill",
     "Restart the Pi": "Genstart Pi'en",
     "Shut down the Pi": "Sluk Pi'en",
     "Press Ctrl+C to stop.": "Tryk Ctrl+C for at stoppe.",
-    "Restarting PrintFarm…": "Genstarter PrintFarm…",
-    "Starting PrintFarm…": "Starter PrintFarm…",
-    "Restart the Pi now? Prints keep going on the printers, PrintFarm is back in about a minute.":
-        "Genstart Pi'en nu? Print fortsætter på printerne, PrintFarm er tilbage om cirka et minut.",
+    "Restarting Spoolmill…": "Genstarter Spoolmill…",
+    "Starting Spoolmill…": "Starter Spoolmill…",
+    "Restart the Pi now? Prints keep going on the printers, Spoolmill is back in about a minute.":
+        "Genstart Pi'en nu? Print fortsætter på printerne, Spoolmill er tilbage om cirka et minut.",
     "Shut down the Pi now? Wait until the green light stops blinking before you pull the power.":
         "Sluk Pi'en nu? Vent til det grønne lys holder op med at blinke, før du tager strømmen.",
     "The Pi restarts. Log in again in about a minute.": "Pi'en genstarter. Log ind igen om cirka et minut.",
     "The Pi shuts down. Bye!": "Pi'en slukker. Farvel!",
     "This needs sudo (administrator rights).": "Dette kræver sudo (administratorrettigheder).",
     "Something went wrong: {detail}": "Noget gik galt: {detail}",
-    "The Wi-Fi helper is missing. Run the PrintFarm installer again: sudo {dir}/install.sh":
-        "Wifi-hjælpeprogrammet mangler. Kør PrintFarms installationsprogram igen: sudo {dir}/install.sh",
+    "The Wi-Fi helper is missing. Run the Spoolmill installer again: sudo {dir}/install.sh":
+        "Wifi-hjælpeprogrammet mangler. Kør Spoolmills installationsprogram igen: sudo {dir}/install.sh",
     "This computer does not use NetworkManager, which the Wi-Fi settings need.":
         "Denne computer bruger ikke NetworkManager, som wifi-indstillingerne skal bruge.",
     "Welcome! The menu opens when you log in. Use the arrow keys and Enter.":
         "Velkommen! Menuen åbner, når du logger ind. Brug piletasterne og Enter.",
     "The menu opens when you log in.": "Menuen åbner, når du logger ind.",
-    "The menu no longer opens by itself. Type printfarm-setup to open it.":
-        "Menuen åbner ikke længere af sig selv. Skriv printfarm-setup for at åbne den.",
-    "Type printfarm-setup to open the menu again.": "Skriv printfarm-setup for at åbne menuen igen.",
+    "The menu no longer opens by itself. Type spoolmill-setup to open it.":
+        "Menuen åbner ikke længere af sig selv. Skriv spoolmill-setup for at åbne den.",
+    "Type spoolmill-setup to open the menu again.": "Skriv spoolmill-setup for at åbne menuen igen.",
     "Please wait…": "Vent venligst…",
     "Dansk": "English",
 }
@@ -524,9 +525,9 @@ def is_root() -> bool:
 
 
 def find_install() -> dict:
-    """Where PrintFarm lives (folder, data folder, port) from its systemd service, or from the environment."""
-    out = {"dir": "", "data": os.environ.get("PRINTFARM_SETUP_DATA", ""), "port": 0,
-           "url": os.environ.get("PRINTFARM_SETUP_URL", "")}
+    """Where Spoolmill lives (folder, data folder, port) from its systemd service, or from the environment."""
+    out = {"dir": "", "data": os.environ.get("SPOOLMILL_SETUP_DATA", ""), "port": 0,
+           "url": os.environ.get("SPOOLMILL_SETUP_URL", "")}
     code, text = run("systemctl", "show", SERVICE, "-p", "WorkingDirectory", "-p", "ExecStart", "-p", "LoadState")
     if code == 0 and "LoadState=loaded" in text:
         wd = re.search(r"^WorkingDirectory=(.*)$", text, re.M)
@@ -541,7 +542,7 @@ def find_install() -> dict:
         elif out["data"] and not os.path.isabs(out["data"]):
             out["data"] = os.path.join(out["dir"], out["data"])
     if not out["dir"]:
-        out["dir"] = os.path.dirname(os.path.dirname(HERE)) if HERE.endswith("packaging/setup") else "/opt/printfarm"
+        out["dir"] = os.path.dirname(os.path.dirname(HERE)) if HERE.endswith("packaging/setup") else "/opt/spoolmill"
     out["data"] = out["data"] or os.path.join(out["dir"], "data")
     try:
         with open(os.path.join(out["data"], ".port")) as f:
@@ -560,7 +561,7 @@ class ApiError(Exception):
 
 
 class Api:
-    """PrintFarm's own API on this computer, as the owner (local admin key, see app/auth/local.py)."""
+    """Spoolmill's own API on this computer, as the owner (local admin key, see app/auth/local.py)."""
 
     def __init__(self, inst: dict):
         self.base = inst["url"].rstrip("/")
@@ -576,7 +577,7 @@ class Api:
     def call(self, method: str, path: str, body: dict | None = None, timeout: float = 15):
         req = urllib.request.Request(self.base + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None)
-        req.add_header("X-PrintFarm-Local", self.token())
+        req.add_header("X-Spoolmill-Local", self.token())
         req.add_header("X-Lang", LANG[0])
         if body is not None:
             req.add_header("Content-Type", "application/json")
@@ -593,7 +594,7 @@ class Api:
                 detail = "; ".join(str(d.get("msg", d)) for d in detail)
             raise ApiError(str(detail or e.reason), e.code)
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise ApiError(T("PrintFarm is not running. Start it under Status & logs."), 0) from e
+            raise ApiError(T("Spoolmill is not running. Start it under Status & logs."), 0) from e
 
     def get(self, path, **kw):
         return self.call("GET", path, **kw)
@@ -619,7 +620,7 @@ class HelperError(Exception):
 
 
 def helper_cmd() -> list[str] | None:
-    fake = os.environ.get("PRINTFARM_WIFI_HELPER")
+    fake = os.environ.get("SPOOLMILL_WIFI_HELPER")
     if fake:
         return [sys.executable, fake] if fake.endswith(".py") else [fake]
     path = next((p for p in HELPERS if os.path.exists(p)), None)
@@ -659,8 +660,8 @@ def wifi_error(e: HelperError, ssid: str = "", inst: dict | None = None) -> str:
         "unsupported_security": T("This network uses a company login (802.1X) or old WEP security, which the menu can't set up."),
         "bad_password": T("A Wi-Fi password has 8 to 63 characters."),
         "printer_network_on": T("The Wi-Fi is the printers' own network right now. Turn the printer network off first."),
-        "no_helper": T("The Wi-Fi helper is missing. Run the PrintFarm installer again: sudo {dir}/install.sh",
-                       dir=(inst or {}).get("dir", "/opt/printfarm")),
+        "no_helper": T("The Wi-Fi helper is missing. Run the Spoolmill installer again: sudo {dir}/install.sh",
+                       dir=(inst or {}).get("dir", "/opt/spoolmill")),
         "no_sudo": T("This needs sudo (administrator rights)."),
         "not_root": T("This needs sudo (administrator rights)."),
         "no_networkmanager": T("This computer does not use NetworkManager, which the Wi-Fi settings need."),
@@ -828,7 +829,7 @@ class Screen:
         self.s.erase()
         h, w = self.size()
         self.put(0, 0, " " * w, self.c["head"])
-        self.put(0, 1, f"{self.sym['logo']} PrintFarm", self.c["head"] | curses.A_BOLD)
+        self.put(0, 1, f"{self.sym['logo']} Spoolmill", self.c["head"] | curses.A_BOLD)
         self.put(0, 13, f"· {T('Setup')}", self.c["head"])
         right = f"{hostname()}  {time.strftime('%H:%M')} "
         self.put(0, max(24, w - len(right)), right, self.c["head"])
@@ -1127,7 +1128,7 @@ class App:
         if not st:
             ui.put(y, 3, T("Please wait…"), c["dim"])
             return y + 4
-        labels = ["PrintFarm", T("Wi-Fi"), T("Network cable")]
+        labels = ["Spoolmill", T("Wi-Fi"), T("Network cable")]
         vx = 5 + max(len(x) for x in labels) + 3
 
         def line(y, state, label, value="", vattr=0):
@@ -1138,11 +1139,11 @@ class App:
                 ui.put(y, vx, value, vattr)
         svc = st.get("service")
         if st.get("alive"):
-            line(y, "ok", "PrintFarm", self.url(), c["accent"] | curses.A_BOLD)
+            line(y, "ok", "Spoolmill", self.url(), c["accent"] | curses.A_BOLD)
         elif svc in ("activating", "active"):
-            line(y, "warn", "PrintFarm", T("PrintFarm is starting…"), c["warn"])
+            line(y, "warn", "Spoolmill", T("Spoolmill is starting…"), c["warn"])
         else:
-            line(y, "err", "PrintFarm", T("PrintFarm is not running"), c["err"])
+            line(y, "err", "Spoolmill", T("Spoolmill is not running"), c["err"])
         y += 1
         ws = st.get("wifi") or {}
         wf = ws.get("wifi")
@@ -1209,7 +1210,7 @@ class App:
                                                  T("Uptime") + " " + fmt_dur(info["uptime"]) if "uptime" in info else "") if x)
             items = [
                 (f"1  {T('Wi-Fi')}", T("Find networks nearby and connect"), dim),
-                (f"2  {T('Address & QR code')}", T("Open PrintFarm on your phone or computer"), dim),
+                (f"2  {T('Address & QR code')}", T("Open Spoolmill on your phone or computer"), dim),
                 (f"3  {T('Network cable')}", eth_text, dim),
                 (f"4  {T('Printer network')}", (T("Printers on their own router (cable)") if pn.get("mode") == "router" else
                                                T("On") if pn.get("on") else T("Off")) if pn else "", ok if pn.get("mode") else dim),
@@ -1220,7 +1221,7 @@ class App:
                 (f"8  {T('Backup')}", T("Last: {when}", when=time.strftime("%Y-%m-%d %H:%M", time.localtime(last["created_at"])))
                  if last else T("No backups yet."), dim),
                 (f"9  {T('Status & logs')}", status_text, dim),
-                (f"0  {T('Restart & shut down')}", T("PrintFarm or the whole Pi"), dim),
+                (f"0  {T('Restart & shut down')}", T("Spoolmill or the whole Pi"), dim),
                 None,
                 (f"   {T('Menu at login')}", T("off") if hush else T("on"), dim),
                 (f"Q  {T('Open the command line')}", "", dim),
@@ -1396,7 +1397,7 @@ class App:
         self.refresh(wait=True)
         wf = (self.st.get("wifi") or {}).get("wifi") or {}
         ip = (wf.get("addresses") or [""])[0].split("/")[0]
-        lines = [T("Connected to {ssid}.", ssid=ssid), "", T("Open PrintFarm at:"), (f"  {self.url()}", self.ui.c["accent"] | curses.A_BOLD)]
+        lines = [T("Connected to {ssid}.", ssid=ssid), "", T("Open Spoolmill at:"), (f"  {self.url()}", self.ui.c["accent"] | curses.A_BOLD)]
         if ip:
             lines.append((f"  http://{ip}" + ("" if int(self.inst.get("port") or 80) == 80 else f":{self.inst['port']}"), self.ui.c["dim"]))
         ui.show(T("Wi-Fi"), lines, kind="ok")
@@ -1472,7 +1473,7 @@ class App:
             def intro(y):
                 y = ui.wrap(y, 3, T("When the Pi finds no network after starting, it opens its own Wi-Fi so you can set it up without a cable or screen.")) + 1
                 y = ui.wrap(y, 3, T("Join {ssid} (password {password}) with a phone and open {url}, or log in here with ssh.",
-                                    ssid=hs.get("ssid", "PrintFarm-Setup"), password=hs.get("password", "printfarm"),
+                                    ssid=hs.get("ssid", "Spoolmill-Setup"), password=hs.get("password", "spoolmill"),
                                     url=f"http://{hs.get('address', '192.168.4.1')}"), ui.c["accent"]) + 1
                 return y
             try:
@@ -1567,7 +1568,7 @@ class App:
     def need_app(self, title) -> bool:
         if self.api.alive():
             return True
-        self.ui.show(title, [T("PrintFarm is not running. Start it under Status & logs.")], kind="warn")
+        self.ui.show(title, [T("Spoolmill is not running. Start it under Status & logs.")], kind="warn")
         return False
 
     def printer_network(self):
@@ -1585,7 +1586,7 @@ class App:
                 ui.show(title, [pn.get("reason_text") or "", pn.get("install_cmd", "") if pn.get("reason") in ("no_helper", "no_sudo") else ""], kind="warn")
                 return
             if pn.get("helper_outdated"):
-                ui.show(title, [T("The printer network helper is older than PrintFarm. Run this once, then open this menu again:"),
+                ui.show(title, [T("The printer network helper is older than Spoolmill. Run this once, then open this menu again:"),
                                 pn.get("install_cmd", "")], kind="warn")
                 return
             s = pn.get("settings") or {}
@@ -1676,16 +1677,16 @@ class App:
         while True:
             self.refresh(wait=True)
             n = self.st.get("name") or {}
-            items = [(T("PrintFarm address"), n.get("host") or "–", ui.c["accent"]), (T("Computer name"), f"{hostname()}.local", ui.c["dim"])]
+            items = [(T("Spoolmill address"), n.get("host") or "–", ui.c["accent"]), (T("Computer name"), f"{hostname()}.local", ui.c["dim"])]
 
             def intro(y):
-                y = ui.wrap(y, 3, f"{T('PrintFarm address')}: {T('The name phones and computers use to open PrintFarm.')}", ui.c["dim"])
+                y = ui.wrap(y, 3, f"{T('Spoolmill address')}: {T('The name phones and computers use to open Spoolmill.')}", ui.c["dim"])
                 return ui.wrap(y, 3, f"{T('Computer name')}: {T(OWN_NAME)}", ui.c["dim"]) + 1
             try:
                 idx, _ = ui.menu(T("Names"), items, intro=intro)
             except Back:
                 return
-            current = (n.get("name") or "printfarm") if idx == 0 else hostname()
+            current = (n.get("name") or "spoolmill") if idx == 0 else hostname()
             try:
                 new = ui.ask(items[idx][0], T("New name (letters, digits and dashes)"), initial=current, maxlen=63).strip().lower()
             except Back:
@@ -1700,7 +1701,7 @@ class App:
                     res = ui.busy(T("Names"), T("Please wait…"), self.api.put, "/api/localname", {"enabled": True, "name": new}, timeout=30)
                     time.sleep(1)
                     res = self.api.get("/api/localname")
-                    ui.show(T("Names"), [T("Saved. PrintFarm is now at {url}", url=res.get("url") or f"http://{new}.local")], kind="ok")
+                    ui.show(T("Names"), [T("Saved. Spoolmill is now at {url}", url=res.get("url") or f"http://{new}.local")], kind="ok")
                 except ApiError as e:
                     ui.show(T("Names"), [str(e)], kind="err")
             else:
@@ -1743,15 +1744,15 @@ class App:
             def intro(y):
                 ui.put(y, 3, ui.sym["dot"], (ui.c["ok"] if on else ui.c["warn"]) | curses.A_BOLD)
                 ui.put(y, 5, T("Login is on") if on else T("No password yet"), curses.A_BOLD)
-                return ui.wrap(y + 2, 3, T("PrintFarm asks for this password in the browser. Forgot it? Choose a new one here.") if on
-                               else T("Anyone on your network can open PrintFarm until you set a password."), ui.c["dim"]) + 1
+                return ui.wrap(y + 2, 3, T("Spoolmill asks for this password in the browser. Forgot it? Choose a new one here.") if on
+                               else T("Anyone on your network can open Spoolmill until you set a password."), ui.c["dim"]) + 1
             try:
                 idx, _ = ui.menu(title, items, intro=intro)
             except Back:
                 return
             try:
                 if idx == 1:
-                    if ui.confirm(title, T("Turn login off? Anyone on your network can then open PrintFarm."), T("Turn login off"), danger=True):
+                    if ui.confirm(title, T("Turn login off? Anyone on your network can then open Spoolmill."), T("Turn login off"), danger=True):
                         self.api.post("/api/auth/password/remove", {"current": ""})
                         ui.show(title, [T("Login is off.")], kind="ok")
                     continue
@@ -1783,7 +1784,7 @@ class App:
             git = sysv.get("install") == "git"
 
             def intro(y):
-                ui.put(y, 3, "PrintFarm", curses.A_BOLD)
+                ui.put(y, 3, "Spoolmill", curses.A_BOLD)
                 ui.put(y, 14, T("Version {v}", v=sysv.get("version", "?")), ui.c["dim"])
                 y += 2
                 if check:
@@ -1818,11 +1819,11 @@ class App:
             try:
                 if check and check.get("available") and not check.get("blocked"):
                     self.api.post("/api/system/update")
-                    st = ui.busy(title, T("Updating PrintFarm… A backup is made first."), self.wait_update, timeout=None)
+                    st = ui.busy(title, T("Updating Spoolmill… A backup is made first."), self.wait_update, timeout=None)
                     if st.get("state") == "failed":
                         ui.show(title, [T("The update did not work. Nothing changed: {error}", error=st.get("error", ""))], kind="err")
                     else:
-                        ui.show(title, [T("Updated. PrintFarm is starting again.")], kind="ok")
+                        ui.show(title, [T("Updated. Spoolmill is starting again.")], kind="ok")
                     check = None
                 else:
                     check = ui.busy(title, T("Checking for a new version…"), self.api.post, "/api/system/update/check", timeout=90)
@@ -1896,8 +1897,8 @@ class App:
             svc = self.st.get("service", "unknown")
             alive = self.st.get("alive")
             version = (self.st.get("system") or {}).get("version", "")
-            rows = [("PrintFarm", (T("PrintFarm is running") + (f" ({version})" if version else "")) if alive else
-                     T("PrintFarm is starting…") if svc == "activating" else T("PrintFarm is not running"))]
+            rows = [("Spoolmill", (T("Spoolmill is running") + (f" ({version})" if version else "")) if alive else
+                     T("Spoolmill is starting…") if svc == "activating" else T("Spoolmill is not running"))]
             if info.get("model"):
                 rows.append((T("Computer"), info["model"]))
             if "uptime" in info:
@@ -1913,7 +1914,7 @@ class App:
                 for k, v in rows:
                     ui.put(y, 3, k, ui.c["dim"])
                     attr = curses.A_BOLD
-                    if k == "PrintFarm":
+                    if k == "Spoolmill":
                         attr |= ui.c["ok"] if alive else ui.c["err"]
                     if k == T("Temperature") and info.get("temp", 0) >= 75:
                         attr |= ui.c["warn"]
@@ -1921,7 +1922,7 @@ class App:
                     y += 1
                 return y + 1
             items = [(T("Show the live log"), "journalctl", ui.c["dim"]),
-                     (T("Restart PrintFarm") if alive or svc == "active" else T("Start PrintFarm"), "", 0)]
+                     (T("Restart Spoolmill") if alive or svc == "active" else T("Start Spoolmill"), "", 0)]
             try:
                 idx, _ = ui.menu(title, items, intro=intro)
             except Back:
@@ -1935,7 +1936,7 @@ class App:
     def restart_service(self):
         ui = self.ui
         if not is_root():
-            ui.show(T("Restart PrintFarm"), [T("This needs sudo (administrator rights).")], kind="warn")
+            ui.show(T("Restart Spoolmill"), [T("This needs sudo (administrator rights).")], kind="warn")
             return
 
         def go():
@@ -1945,13 +1946,13 @@ class App:
                 if self.api.alive():
                     return True
             return False
-        ok = ui.busy(T("Restart PrintFarm"), T("Restarting PrintFarm…"), go)
-        ui.show(T("Restart PrintFarm"), [T("PrintFarm is running") if ok else T("PrintFarm is not running")], kind="ok" if ok else "err")
+        ok = ui.busy(T("Restart Spoolmill"), T("Restarting Spoolmill…"), go)
+        ui.show(T("Restart Spoolmill"), [T("Spoolmill is running") if ok else T("Spoolmill is not running")], kind="ok" if ok else "err")
 
     def power(self):
         ui = self.ui
         title = T("Restart & shut down")
-        items = [(T("Restart PrintFarm"), "", 0), (T("Restart the Pi"), "", 0), (T("Shut down the Pi"), "", ui.c["warn"])]
+        items = [(T("Restart Spoolmill"), "", 0), (T("Restart the Pi"), "", 0), (T("Shut down the Pi"), "", ui.c["warn"])]
         try:
             idx, _ = ui.menu(title, items)
         except Back:
@@ -1962,7 +1963,7 @@ class App:
         if not is_root():
             ui.show(title, [T("This needs sudo (administrator rights).")], kind="warn")
             return
-        if idx == 1 and ui.confirm(title, T("Restart the Pi now? Prints keep going on the printers, PrintFarm is back in about a minute."), T("Restart the Pi")):
+        if idx == 1 and ui.confirm(title, T("Restart the Pi now? Prints keep going on the printers, Spoolmill is back in about a minute."), T("Restart the Pi")):
             ui.show(title, [T("The Pi restarts. Log in again in about a minute.")], kind="ok", wait=False)
             run("systemctl", "reboot")
             time.sleep(30)
@@ -1989,7 +1990,7 @@ class App:
             except OSError as e:
                 self.ui.show(T("Show this menu when I log in"), [str(e)], kind="err")
                 return
-            self.ui.show(T("Show this menu when I log in"), [T("The menu no longer opens by itself. Type printfarm-setup to open it.")], kind="ok")
+            self.ui.show(T("Show this menu when I log in"), [T("The menu no longer opens by itself. Type spoolmill-setup to open it.")], kind="ok")
 
 
 def pick_language(inst: dict, arg: str) -> str:
@@ -2007,22 +2008,22 @@ def pick_language(inst: dict, arg: str) -> str:
 
 def main(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="printfarm-setup", description="PrintFarm setup menu")
+    ap = argparse.ArgumentParser(prog="spoolmill-setup", description="Spoolmill setup menu")
     ap.add_argument("--login", action="store_true", help="started at an SSH login")
     ap.add_argument("--lang", default="", help="en or da")
     ap.add_argument("--ssh", default=os.environ.get("SSH_CONNECTION", ""), help=argparse.SUPPRESS)
     ap.add_argument("--no-sudo", action="store_true", help="don't ask for sudo (only look, change nothing)")
     a = ap.parse_args(argv[1:])
-    if not is_root() and not a.no_sudo and shutil.which("sudo") and not os.environ.get("PRINTFARM_WIFI_HELPER"):
+    if not is_root() and not a.no_sudo and shutil.which("sudo") and not os.environ.get("SPOOLMILL_WIFI_HELPER"):
         # Changing Wi-Fi, names and the service needs root. Pass what sudo would drop as arguments.
         args = ["sudo", sys.executable, os.path.realpath(__file__), "--ssh", a.ssh, "--lang", a.lang or ""]
         if a.login:
             args.append("--login")
         if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0:
-            print("PrintFarm: sudo …")
+            print("Spoolmill: sudo …")
         os.execvp("sudo", args)
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("printfarm-setup needs a terminal (log in with ssh, then type printfarm-setup).")
+        print("spoolmill-setup needs a terminal (log in with ssh, then type spoolmill-setup).")
         return 1
     try:
         locale.setlocale(locale.LC_ALL, "")
@@ -2045,7 +2046,7 @@ def main(argv: list[str]) -> int:
         curses.wrapper(body)
     except KeyboardInterrupt:
         pass
-    print(f"\n  {T('Type printfarm-setup to open the menu again.')}\n")
+    print(f"\n  {T('Type spoolmill-setup to open the menu again.')}\n")
     return 0
 
 

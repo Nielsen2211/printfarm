@@ -645,7 +645,7 @@ function nextStep(d) {
       `<button class="btn primary" data-act="send">${icon("upload")}${t("Mark as sent")}</button>`);
     if (s === "sent" || s === "expired") return box(s === "expired" ? "paused" : "printing",
       s === "expired" ? t("The quote expired on {d}", { d: fmtDay(d.due_date) }) : t("Waiting for the customer's answer"),
-      s === "expired" ? t("Still interested? Change the date and send it again.") : t("When they say yes, PrintFarm can make the order and the invoice."),
+      s === "expired" ? t("Still interested? Change the date and send it again.") : t("When they say yes, Spoolmill can make the order and the invoice."),
       `<button class="btn" data-act="decline">${t("They said no")}</button><button class="btn success" data-act="accept">${icon("check")}${t("They said yes")}</button>`);
     if (s === "accepted") {
       const inv = d.made.find((m) => m.kind === "invoice");
@@ -706,7 +706,7 @@ async function acceptForm(d, save) {
   await save();
   const prod = await api(`/api/business/docs/${d.id}/producible`);
   formModal(t("The customer said yes"), `
-    <p>${t("Great! What should PrintFarm do now?")}</p>
+    <p>${t("Great! What should Spoolmill do now?")}</p>
     <div class="toggle-list">
       <label class="toggle-row"><span class="ti">${icon("box")}</span><span><strong>${t("Make an order")}</strong>
         <span class="hint">${prod.lines.length ? t("Then you can produce it, pack it and ship it like any other order. Lines that aren't products yet become products.") : t("None of the lines can be produced, so no order is needed.")}</span>

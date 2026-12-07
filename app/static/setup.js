@@ -52,7 +52,7 @@ function draw(main) {
   const step = list[index];
   const isFirst = index === 0, isLast = index === list.length - 1;
   main.innerHTML = `<div class="wizard">
-    <div class="wz-top"><span class="brand" style="padding:0"><span class="logo">${icon("printer")}</span><span>PrintFarm</span></span>
+    <div class="wz-top"><span class="brand" style="padding:0"><span class="logo">${icon("printer")}</span><span>Spoolmill</span></span>
       <div class="wz-steps" aria-label="${t("Step {a} of {b}", { a: index + 1, b: list.length })}">${list.map((_, i) => `<i class="${i === index ? "on" : i < index ? "done" : ""}"></i>`).join("")}</div></div>
     <div class="wz-body" id="wz-body"></div>
     ${step.hideFooter ? "<div></div>" : `<div class="wz-foot">
@@ -86,7 +86,7 @@ registerSetupStep({
   id: "welcome", order: 0, hideFooter: true,
   render(el, d, nav) {
     el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div><div class="logo">${icon("printer")}</div>
-      <h1>${t("Welcome to PrintFarm")}</h1>
+      <h1>${t("Welcome to Spoolmill")}</h1>
       <p class="lead" style="max-width:520px">${t("Control all your 3D printers in one place. We'll ask a few questions and set up the app to suit you. It takes about two minutes.")}</p>
       <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>
       ${store.settings["setup.done"] ? `<p style="margin-top:1.2rem"><a href="#/" class="faint">${t("Close the guide")}</a></p>` : ""}</div>`;
@@ -97,7 +97,7 @@ registerSetupStep({
 
 registerSetupStep({
   id: "profile", order: 10,
-  title: "What will you use PrintFarm for?",
+  title: "What will you use Spoolmill for?",
   lead: "Then we show what matters to you and hide the rest. You can always change it later.",
   render(el, d) {
     const drawIt = () => {
@@ -182,7 +182,7 @@ registerSetupStep({
   render(el, d) {
     const ps = printersList();
     const on = store.modules.filter((m) => d.modules[m.id]);
-    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how PrintFarm is set up for you:")}</p>
+    el.innerHTML = `<p class="lead" style="color:var(--ink-2);font-size:1.08rem;margin:0 0 1.4rem">${t("This is how Spoolmill is set up for you:")}</p>
       <div class="panel toggle-list">
         <div class="toggle-row" style="cursor:default"><span class="ti">${icon(PROFILES[d.profile].icon)}</span><div><strong>${PROFILES[d.profile].label}</strong><p>${PROFILES[d.profile].text}</p></div></div>
         <div class="toggle-row" style="cursor:default"><span class="ti">${icon("printer")}</span><div><strong>${ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length })}</strong>

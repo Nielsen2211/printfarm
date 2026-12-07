@@ -1,9 +1,9 @@
 #!/usr/bin/python3 -I
-"""PrintFarm Wi-Fi helper: runs as root (sudo), so PrintFarm itself never needs root.
+"""Spoolmill Wi-Fi helper: runs as root (sudo), so Spoolmill itself never needs root.
 
 Lets the owner put the computer (a Raspberry Pi) on a Wi-Fi network without a screen or a cable: from the SSH menu
-(printfarm-setup) or from the web page (Settings → Wi-Fi). When the computer finds no network at all after starting,
-it opens its own setup Wi-Fi "PrintFarm-Setup" (password "printfarm"): join it with a phone, open
+(spoolmill-setup) or from the web page (Settings → Wi-Fi). When the computer finds no network at all after starting,
+it opens its own setup Wi-Fi "Spoolmill-Setup" (password "spoolmill"): join it with a phone, open
 http://192.168.4.1 and pick your Wi-Fi.
 
 Built on NetworkManager (Raspberry Pi OS Bookworm/Trixie, Ubuntu, Fedora).
@@ -16,7 +16,7 @@ Built on NetworkManager (Raspberry Pi OS Bookworm/Trixie, Ubuntu, Fedora).
   printfarm-wifi hotspot-on | hotspot-off
   printfarm-wifi auto                   (service) open the setup Wi-Fi when there is no network after starting
 
-Installed by install.sh as /usr/local/sbin/printfarm-wifi (root-owned) with a sudoers rule for the PrintFarm user that
+Installed by install.sh as /usr/local/sbin/printfarm-wifi (root-owned) with a sudoers rule for the Spoolmill user that
 allows exactly this program. Every value it gets is checked here again: it never trusts its caller.
 """
 from __future__ import annotations
@@ -33,15 +33,15 @@ import time
 import uuid
 
 VERSION = 1
-HOTSPOT = "printfarm-setup"                 # NetworkManager connection name of the setup Wi-Fi
-HOTSPOT_SSID = "PrintFarm-Setup"
-HOTSPOT_PASSWORD = "printfarm"              # printed in the guide, on the Imager page and in the menu
+HOTSPOT = "printfarm-setup"                 # NetworkManager connection name of the setup Wi-Fi (legacy-name: kept so an existing one is replaced)
+HOTSPOT_SSID = "Spoolmill-Setup"
+HOTSPOT_PASSWORD = "spoolmill"              # printed in the guide, on the Imager page and in the menu
 HOTSPOT_ADDRESS = "192.168.4.1"
 PRINTERNET = "printfarm-printers"           # the printer network (packaging/printernet): never touched here
-CONF_DIR = os.environ.get("PRINTFARM_WIFI_CONF_DIR", "/etc/printfarm")
+CONF_DIR = os.environ.get("SPOOLMILL_WIFI_CONF_DIR", "/etc/printfarm")
 CONF = os.path.join(CONF_DIR, "wifi.json")  # {"hotspot": true} — the owner can turn the automatic setup Wi-Fi off
-RUN_DIR = os.environ.get("PRINTFARM_WIFI_RUN_DIR", "/run/printfarm-wifi")
-NM_DIR = os.environ.get("PRINTFARM_WIFI_NM_DIR", "/etc/NetworkManager")
+RUN_DIR = os.environ.get("SPOOLMILL_WIFI_RUN_DIR", "/run/printfarm-wifi")
+NM_DIR = os.environ.get("SPOOLMILL_WIFI_NM_DIR", "/etc/NetworkManager")
 CONN_DIR = os.path.join(NM_DIR, "system-connections")
 BOOT_GRACE_S = 90        # after starting: how long to wait for a network before opening the setup Wi-Fi
 OFFLINE_S = 180          # later: how long without any network before opening it
@@ -637,7 +637,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if os.geteuid() != 0 and "PRINTFARM_WIFI_CONF_DIR" not in os.environ:
+    if os.geteuid() != 0 and "SPOOLMILL_WIFI_CONF_DIR" not in os.environ:
         print(json.dumps({"error": "not_root", "detail": "run with sudo"}))
         sys.exit(1)
     sys.exit(main(sys.argv))

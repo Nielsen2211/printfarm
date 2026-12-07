@@ -5,7 +5,7 @@ addTranslations("da", {
   "Firmware update available": "Ny firmware klar",
   "When a printer has newer firmware.": "Når en printer har nyere firmware.",
   "Firmware update finished": "Firmwareopdatering færdig",
-  "When PrintFarm has updated a printer, or the update failed.": "Når PrintFarm har opdateret en printer, eller opdateringen mislykkedes.",
+  "When Spoolmill has updated a printer, or the update failed.": "Når Spoolmill har opdateret en printer, eller opdateringen mislykkedes.",
   "Demo printer": "Demo-printer",
   "never": "aldrig",
   "just now": "lige nu",

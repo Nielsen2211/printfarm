@@ -1,6 +1,6 @@
 """E-mail notifications.
 
-- One mail server for the whole PrintFarm (``mail.*`` settings, secrets encrypted, never returned by /api/settings).
+- One mail server for the whole Spoolmill (``mail.*`` settings, secrets encrypted, never returned by /api/settings).
 - Print-room people are notify channels of kind ``email``: each person picks which events they get and how
   (right away, important now + the rest in a daily summary, or only the summary). Mails are bundled and throttled so
   a busy farm doesn't flood anybody's inbox. See ``enqueue`` and ``flush``.
@@ -148,7 +148,7 @@ class MailService:
         """Name, colour and logo from the request page's look (Requests -> Request page), else the farm name."""
         get = lambda k: (self.db.one("SELECT value FROM settings WHERE key = ?", (k,)) or {}).get("value")  # noqa: E731
         val = lambda k: json.loads(get(k)) if get(k) else ""  # noqa: E731
-        name = val("inhouse.portal_name") or val("farm_name") or "PrintFarm"
+        name = val("inhouse.portal_name") or val("farm_name") or "Spoolmill"
         logo = None
         inhouse = getattr(self.state, "inhouse", None)
         p = inhouse.logo_path() if inhouse else None
@@ -202,10 +202,10 @@ class MailService:
         addrs = valid_addresses(to)
         if not addrs:
             raise ValueError(tr("Type an e-mail address"))
-        await self.send_rendered(addrs, tr("Test from PrintFarm"), tr("It works"), [],
-                                 intro=tr("PrintFarm can send e-mail. You'll get mails about your printers the way each "
+        await self.send_rendered(addrs, tr("Test from Spoolmill"), tr("It works"), [],
+                                 intro=tr("Spoolmill can send e-mail. You'll get mails about your printers the way each "
                                           "person chose under Notifications."),
-                                 footer=tr("Sent by PrintFarm."))
+                                 footer=tr("Sent by Spoolmill."))
 
     # ------------------------------------------------------------------ notify channel kind "email"
     def validate(self, cfg: dict) -> None:
@@ -224,7 +224,7 @@ class MailService:
             item = {"title": msg["title"] if msg.get("event") != "test" else tr("Test message"), "body": msg["body"],
                     "url": msg.get("url")}
             await self.send_rendered(valid_addresses(cfg["to"]), item["title"], item["title"], [("", [item])],
-                                     button=(tr("Open PrintFarm"), msg["url"]) if msg.get("url") else None,
+                                     button=(tr("Open Spoolmill"), msg["url"]) if msg.get("url") else None,
                                      footer=self._footer(cfg))
         except (ValueError, MailError) as e:
             from ..notify.channels import SendError
@@ -319,14 +319,14 @@ class MailService:
             items = [{"title": r["title"], "body": r["body"], "url": r["url"], "at": r["created_at"], "event": r["event"]}
                      for r in batch]
             url = self.app_url()
-            button = (tr("Open PrintFarm"), url + "/") if url else None
+            button = (tr("Open Spoolmill"), url + "/") if url else None
             if len(items) == 1 and not digest:
                 it = items[0]
                 subject = it["title"]
                 sections = [("", items)]
                 heading, intro = it["title"], ""
                 if it["url"]:
-                    button = (tr("Open PrintFarm"), it["url"])
+                    button = (tr("Open Spoolmill"), it["url"])
             else:
                 if digest:
                     subject = tr("Daily summary from {name}, {date}", name=name, date=templates.fmt_date(now))
@@ -375,7 +375,7 @@ class MailService:
         return ", ".join(parts) + "."
 
     def _footer(self, cfg: dict) -> str:
-        return tr("Sent by PrintFarm to {to}. Change what you get under Notifications.", to=cfg.get("to", ""))
+        return tr("Sent by Spoolmill to {to}. Change what you get under Notifications.", to=cfg.get("to", ""))
 
     # ------------------------------------------------------------------ colleagues (in-house request page)
     def _email_col(self) -> bool:

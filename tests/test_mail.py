@@ -94,7 +94,7 @@ def test_test_mail(client, outbox):
     r = client.post("/api/mail/test", json={"to": "ole@firma.dk"})
     assert r.status_code == 200, r.text
     m = outbox[-1]
-    assert m["to"] == ["ole@firma.dk"] and m["subject"] == "Test from PrintFarm"
+    assert m["to"] == ["ole@firma.dk"] and m["subject"] == "Test from Spoolmill"
     assert "Fabrikken" in m["html"] and "It works" in m["text"]
 
 

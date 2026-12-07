@@ -2,8 +2,8 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
-  "or click to choose. PrintFarm takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.":
-    "eller klik for at vælge. PrintFarm tager slicede .gcode-, .bgcode- og .3mf-filer fra Bambu Studio, OrcaSlicer, PrusaSlicer og Cura og læser selv printtid, filament og billede.",
+  "or click to choose. Spoolmill takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.":
+    "eller klik for at vælge. Spoolmill tager slicede .gcode-, .bgcode- og .3mf-filer fra Bambu Studio, OrcaSlicer, PrusaSlicer og Cura og læser selv printtid, filament og billede.",
   "3D models (.stl, .step, .obj) must be sliced first.": "3D-modeller (.stl, .step, .obj) skal slices først.",
   "Folders and filters": "Mapper og filtre",
   "Show files": "Vis filer",

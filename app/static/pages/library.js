@@ -77,7 +77,7 @@ registerPage({
 
 function drawEmpty() {
   $("#lib-root").innerHTML = `<label class="drop q-bigdrop" for="lib-file">${icon("upload", "lg")}<strong>${t("Drag your print files here")}</strong>
-    <span>${t("or click to choose. PrintFarm takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.")}</span>
+    <span>${t("or click to choose. Spoolmill takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.")}</span>
     <span class="hint">${t("3D models (.stl, .step, .obj) must be sliced first.")}</span></label>`;
 }
 

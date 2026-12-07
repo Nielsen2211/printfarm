@@ -16,13 +16,13 @@ export const EVENT_LABEL = {
   filament_low: [t("Filament almost empty"), t("A spool in a printer has less than your limit left.")],
   drying_done: [t("Drying done"), t("A spool is done in the dryer.")],
   print_stopped: [t("Print stopped"), t("When a print is stopped without failing.")],
-  printer_offline: [t("Printer offline"), t("When PrintFarm loses the connection to a printer.")],
+  printer_offline: [t("Printer offline"), t("When Spoolmill loses the connection to a printer.")],
   filament_reorder: [t("Time to order filament"), t("When you have fewer spare spools of a filament than you wanted (Filament → stock).")],
 };
 
 const SERVICES = {
   push: {
-    name: t("PrintFarm app"), badge: t("Recommended"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
+    name: t("Spoolmill app"), badge: t("Recommended"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
     fields: [],
   },
   telegram: {
@@ -50,7 +50,7 @@ const SERVICES = {
   },
   webhook: {
     name: t("Webhook"), blurb: t("For Home Assistant, Node-RED and the like. We send JSON with title, text and event."),
-    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/printfarm" }],
+    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/spoolmill" }],
   },
 };
 
@@ -103,7 +103,7 @@ function draw() {
         <button class="btn sm" data-test="${c.id}">${t("Send test")}</button><button class="btn sm" data-edit="${c.id}">${t("Edit")}</button></div>`).join("")}
       ${pushHere()}</section>`
     : `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Where do you want the messages?")}</h2></div>
-      <p class="hint" style="margin-top:0">${t("If in doubt, take the PrintFarm app: open this page on your phone and turn messages on. No extra app and no account.")}</p>${serviceCards()}</section>`}
+      <p class="hint" style="margin-top:0">${t("If in doubt, take the Spoolmill app: open this page on your phone and turn messages on. No extra app and no account.")}</p>${serviceCards()}</section>`}
     <div id="mailcard"></div>
     <div class="cols">
       <form class="card form" id="ns"><div class="card-head"><h2>${t("Quiet hours")}</h2></div>
@@ -111,7 +111,7 @@ function draw() {
           <span class="switch"><input type="checkbox" id="qe" ${st.quiet_enabled ? "checked" : ""}><span></span></span></label>
         <div class="two"><div class="field"><label for="qs">${t("From")}</label><input id="qs" type="time" value="${esc(st.quiet_start)}"></div>
           <div class="field"><label for="qend">${t("To")}</label><input id="qend" type="time" value="${esc(st.quiet_end)}"></div></div>
-        <div class="field"><label for="url">${t("PrintFarm's address")} <span class="hint">(${t("optional")})</span></label>
+        <div class="field"><label for="url">${t("Spoolmill's address")} <span class="hint">(${t("optional")})</span></label>
           <input id="url" value="${esc(st.app_url)}" placeholder="${esc(location.origin)}">
           <span class="hint">${t("Then you can tap the message and go straight to the printer.")} <a href="javascript:void 0" id="use-here">${t("Use this address")}</a></span></div>
         <div class="btn-row"><span class="spacer"></span><button class="btn primary">${t("Save")}</button></div></form>
@@ -217,13 +217,13 @@ function channelForm(kind, ch = null) {
   };
 }
 
-// ---------------------------------------------------------------- the PrintFarm app on this device (Web Push)
+// ---------------------------------------------------------------- the Spoolmill app on this device (Web Push)
 // A line under the recipients: turn messages on for the device you are looking at, or what to do first.
 function pushHere() {
   if (here && chans.some((c) => c.kind === "push" && c.config.endpoint === here)) return "";
   const st = pushState();
   return `<div class="frow"><div class="main"><div class="title">${t("Messages on this device")}</div>
-    <div class="meta">${st === "ok" ? t("Get the messages here in the PrintFarm app, also when the page is closed.") : pushHelp(st)}</div></div>
+    <div class="meta">${st === "ok" ? t("Get the messages here in the Spoolmill app, also when the page is closed.") : pushHelp(st)}</div></div>
     ${st === "ok" ? `<button class="btn sm primary" id="push-here">${icon("bell")}${t("Turn on")}</button>` : ""}</div>`;
 }
 
@@ -258,13 +258,13 @@ async function enablePush(name, key = info?.push_key) {
 registerSetupStep({
   id: "notify", order: 60,
   title: "Do you want messages on your phone?",
-  lead: "When a print is done or fails, you get a message from PrintFarm. No extra app and no account.",
+  lead: "When a print is done or fails, you get a message from Spoolmill. No extra app and no account.",
   render(el, d) {
     const st = pushState();
     const phone = /iPhone|Android/.test(navigator.userAgent);
     el.innerHTML = `<div class="card pad-lg">
       ${st === "ok" ? `<p style="margin-top:0">${phone ? t("Press the button and allow messages. A test message arrives right away.")
-          : t("Press the button to get the messages on this computer. For your phone: open PrintFarm on the phone later and turn messages on under Notifications.")}</p>
+          : t("Press the button to get the messages on this computer. For your phone: open Spoolmill on the phone later and turn messages on under Notifications.")}</p>
         <button class="btn primary" id="wz-push">${icon("bell")}${phone ? t("Turn on messages on this phone") : t("Turn on messages here")}</button> <span class="hint" id="wz-res"></span>`
       : `<p style="margin-top:0">${pushHelp(st)}</p><p class="hint">${t("You can do it any time under Notifications, on the phone itself.")}</p>`}
       </div>`;

@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import re
 
-DEFAULT_NAME = "printfarm"
+DEFAULT_NAME = "spoolmill"
+# Spoolmill was called PrintFarm before: installs from then also keep answering on this name
+LEGACY_NAME = "printfarm"  # legacy-name
 _LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def clean_name(raw: str) -> str:
-    """'PrintFarm Værksted' -> 'printfarm-vaerksted'. Empty if nothing usable is left."""
+    """'Spoolmill Værksted' -> 'spoolmill-vaerksted'. Empty if nothing usable is left."""
     s = (raw or "").strip().lower()
     if s.endswith(".local"):
         s = s[:-6]
@@ -24,7 +26,7 @@ def valid_name(name: str) -> bool:
 
 
 def candidates(name: str, count: int = 9):
-    """printfarm, printfarm-2, printfarm-3 ... (a second PrintFarm on the same network gets the next free one)."""
+    """spoolmill, spoolmill-2, spoolmill-3 ... (a second Spoolmill on the same network gets the next free one)."""
     yield name
     for i in range(2, count + 2):
         yield f"{name[:60]}-{i}"

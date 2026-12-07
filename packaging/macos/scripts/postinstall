@@ -1,13 +1,13 @@
 #!/bin/sh
-# After installing: pick the Python for this Mac's chip, start PrintFarm now and at every start-up, open the browser.
+# After installing: pick the Python for this Mac's chip, start Spoolmill now and at every start-up, open the browser.
 set -u
-DATA="/Library/Application Support/PrintFarm"
+DATA="/Library/Application Support/Spoolmill"
 PLIST=/Library/LaunchDaemons/dk.printfarm.server.plist
-LOG=/Library/Logs/PrintFarm.log
+LOG=/Library/Logs/Spoolmill.log
 
 if [ "$(uname -m)" = arm64 ]; then KEEP=python-arm64; DROP=python-x86_64; else KEEP=python-x86_64; DROP=python-arm64; fi
-rm -rf "/Library/PrintFarm/${DROP:?}" /Library/PrintFarm/python
-mv "/Library/PrintFarm/${KEEP:?}" /Library/PrintFarm/python
+rm -rf "/Library/Spoolmill/${DROP:?}" /Library/Spoolmill/python
+mv "/Library/Spoolmill/${KEEP:?}" /Library/Spoolmill/python
 
 # Run as the person who installed it (not as root); the data folder is theirs.
 RUN_USER="$(stat -f%Su /dev/console 2>/dev/null)"
@@ -23,7 +23,7 @@ cat > "$PLIST" <<PL
 <plist version="1.0">
 <dict>
   <key>Label</key><string>dk.printfarm.server</string>
-  <key>ProgramArguments</key><array><string>/bin/sh</string><string>/Library/PrintFarm/start.sh</string></array>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>/Library/Spoolmill/start.sh</string></array>
   <key>UserName</key><string>$RUN_USER</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -35,9 +35,9 @@ cat > "$PLIST" <<PL
 PL
 chown root:wheel "$PLIST"; chmod 644 "$PLIST"
 
-# If the Mac's firewall is on, let PrintFarm accept connections from phones and other computers
+# If the Mac's firewall is on, let Spoolmill accept connections from phones and other computers
 FW=/usr/libexec/ApplicationFirewall/socketfilterfw
-for py in /Library/PrintFarm/python/bin/python3.*; do
+for py in /Library/Spoolmill/python/bin/python3.*; do
   case "$py" in *config) continue;; esac
   [ -x "$py" ] && "$FW" --add "$py" >/dev/null 2>&1 && "$FW" --unblockapp "$py" >/dev/null 2>&1
 done
@@ -51,6 +51,6 @@ if [ "$RUN_USER" != root ] && [ "${COMMAND_LINE_INSTALL:-0}" != 1 ]; then
   i=0
   while [ $i -lt 40 ] && [ ! -f "$DATA/.port" ]; do sleep 0.5; i=$((i + 1)); done
   sleep 1
-  launchctl asuser "$(id -u "$RUN_USER")" sudo -u "$RUN_USER" /Applications/PrintFarm.app/Contents/MacOS/PrintFarm >/dev/null 2>&1 &
+  launchctl asuser "$(id -u "$RUN_USER")" sudo -u "$RUN_USER" /Applications/Spoolmill.app/Contents/MacOS/Spoolmill >/dev/null 2>&1 &
 fi
 exit 0

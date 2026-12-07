@@ -13,7 +13,7 @@ async function copy(text) {
   catch { toast(t("Select the text and copy it by hand"), "err"); }
 }
 
-// The examples use this PrintFarm's own address, so they work when pasted.
+// The examples use this Spoolmill's own address, so they work when pasted.
 function examples(base, key) {
   const k = key || "pf_YOUR_KEY";
   return {

@@ -1,8 +1,8 @@
-"""Web Push: messages straight to the PrintFarm app on a phone or computer, with no extra app or account.
+"""Web Push: messages straight to the Spoolmill app on a phone or computer, with no extra app or account.
 
 The browser subscribes with our public VAPID key and gives us an address at its push service (Apple, Google,
 Mozilla). We encrypt each message for that one browser (RFC 8291, aes128gcm) and sign the request with our
-private key (RFC 8292, VAPID), so only this PrintFarm can send to it. Needs only `cryptography`.
+private key (RFC 8292, VAPID), so only this Spoolmill can send to it. Needs only `cryptography`.
 
 The key pair is made once and kept in the settings table (private key encrypted by the vault). Restoring a backup
 onto another computer keeps the public key; if the private key cannot be read, a new pair is made and the phones
@@ -99,7 +99,7 @@ def vapid_header(db, endpoint: str, now: float | None = None) -> str:
 
 
 # Push services of the browsers that support Web Push. Anything else is refused, so a subscription can never
-# make PrintFarm post to an address on the local network.
+# make Spoolmill post to an address on the local network.
 PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", ".push.apple.com", ".push.services.mozilla.com",
               ".notify.windows.com")
 
@@ -139,7 +139,7 @@ def _path(msg: dict) -> str:
 
 
 def payload(msg: dict) -> bytes:
-    data = {"title": msg.get("title") or "PrintFarm", "body": msg.get("body") or "", "url": _path(msg),
+    data = {"title": msg.get("title") or "Spoolmill", "body": msg.get("body") or "", "url": _path(msg),
             "tag": f"{msg.get('event', '')}-{msg.get('printer_id') or ''}", "urgent": msg.get("priority") == "high"}
     raw = json.dumps(data, ensure_ascii=False).encode()
     while len(raw) > MAX_PAYLOAD and data["body"]:

@@ -5,7 +5,7 @@ import { esc, icon } from "./ui.js";
 import { t } from "./i18n.js";
 
 export const DEFAULT_WELCOME = "Order 3D printed parts and tools from the print room.";
-// A few plain colours to pick from; "" is PrintFarm's own.
+// A few plain colours to pick from; "" is Spoolmill's own.
 export const SWATCHES = ["", "#1f6feb", "#0f766e", "#15803d", "#b45309", "#c2410c", "#be123c", "#7e22ce", "#334155"];
 
 // ---------------------------------------------------------------- colour maths
@@ -38,7 +38,7 @@ export function accentVars(hex, dark = false) {
 
 const varsCss = (v) => Object.entries(v).map(([k, x]) => `${k}:${x}`).join(";");
 
-/** CSS for the whole page (light and dark). Empty for PrintFarm's own colour. */
+/** CSS for the whole page (light and dark). Empty for Spoolmill's own colour. */
 export function brandCss(hex) {
   const light = accentVars(hex), dark = accentVars(hex, true);
   if (!light) return "";

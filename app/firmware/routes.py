@@ -46,14 +46,14 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
     notify = getattr(app.state, "notify", None)
     if notify is not None:
         def render_available(pid, d):
-            return (tr("{name}: firmware update", name=d.get("name") or "PrintFarm"),
-                    tr("{what} {latest} is out (you have {version}). Open Firmware in PrintFarm to update.",
+            return (tr("{name}: firmware update", name=d.get("name") or "Spoolmill"),
+                    tr("{what} {latest} is out (you have {version}). Open Firmware in Spoolmill to update.",
                        what=tr(d.get("component") or "Printer"), latest=d.get("latest", ""), version=d.get("version") or "?"))
 
         def render_done(pid, d):
             if d.get("ok"):
-                return (tr("{name} is updated", name=d.get("name") or "PrintFarm"), tr("{what} was updated.", what=d.get("what", "")))
-            return (tr("{name}: the update didn't finish", name=d.get("name") or "PrintFarm"),
+                return (tr("{name} is updated", name=d.get("name") or "Spoolmill"), tr("{what} was updated.", what=d.get("what", "")))
+            return (tr("{name}: the update didn't finish", name=d.get("name") or "Spoolmill"),
                     d.get("message") or tr("Check the printer."))
         notify.register_event("firmware_available", urgent=False, default=True, render=render_available, tags=["arrow_up"])
         notify.register_event("firmware_updated", urgent=False, default=True, render=render_done, tags=["arrow_up"])

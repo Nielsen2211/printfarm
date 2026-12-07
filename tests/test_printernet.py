@@ -32,8 +32,8 @@ H = load_helper()
 
 # ------------------------------------------------------------------ the root helper (pure parts)
 def test_helper_checks_every_value():
-    ok = H.check_settings({"ssid": "PrintFarm-Printers", "password": "nozzle-spool-4821", "country": "dk", "channel": 6})
-    assert ok == {"ssid": "PrintFarm-Printers", "password": "nozzle-spool-4821", "country": "DK", "channel": 6, "internet": False}
+    ok = H.check_settings({"ssid": "Spoolmill-Printers", "password": "nozzle-spool-4821", "country": "dk", "channel": 6})
+    assert ok == {"ssid": "Spoolmill-Printers", "password": "nozzle-spool-4821", "country": "DK", "channel": 6, "internet": False}
     for bad in ({"ssid": "", "password": "x" * 10}, {"ssid": "a\nb", "password": "x" * 10},
                 {"ssid": "x" * 33, "password": "x" * 10}, {"ssid": "Bad;name", "password": "x" * 10},
                 {"ssid": "Printers", "password": "short"}, {"ssid": "Printers", "password": "x" * 64},
@@ -106,9 +106,9 @@ def test_discovery_searches_every_network_the_pi_is_on():
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     state = tmp_path / "fake-machine.json"
-    monkeypatch.setenv("PRINTFARM_PRINTERNET_HELPER", str(FAKE))
+    monkeypatch.setenv("SPOOLMILL_PRINTERNET_HELPER", str(FAKE))
     monkeypatch.setenv("PRINTERNET_FAKE", str(state))
-    monkeypatch.delenv("PRINTFARM_INSTALL", raising=False)
+    monkeypatch.delenv("SPOOLMILL_INSTALL", raising=False)
     monkeypatch.setattr(pn_service, "LOOP_S", 3600)
     monkeypatch.setattr(pn_service, "AUTO_S", 3600)
 
@@ -136,7 +136,7 @@ def client(tmp_path, monkeypatch):
 def test_off_by_default_with_a_ready_suggestion(client):
     st = client.get("/api/printernet").json()
     assert st["supported"] and not st["on"] and not st["enabled"]
-    assert st["settings"]["ssid"] == "PrintFarm-Printers"
+    assert st["settings"]["ssid"] == "Spoolmill-Printers"
     assert len(st["settings"]["password"]) >= 8 and st["settings"]["country"] == "DK"
     assert st["checks"] == {"cable": True, "internet_on_cable": True, "via_cable": True, "uplink_ok": True}
     assert st["capacity"] == 8
@@ -149,7 +149,7 @@ def test_turn_on_confirm_and_off(client):
     assert st["address"] == "10.42.0.1" and st["subnet"] == "10.42.0.0/24"
     m = client.machine()
     assert m["ap"] and m["ssid"] == "Printers" and m["internet"] is False
-    # discovery also searches the printer network; its address is kept out of QR codes and printfarm.local
+    # discovery also searches the printer network; its address is kept out of QR codes and spoolmill.local
     assert "10.42.0.0/24" in [str(n) for n in discovery.extra_networks()]
     assert remote.HIDDEN_NETWORKS == {"10.42.0.0/24"}
     st = client.post("/api/printernet/confirm").json()
@@ -218,9 +218,9 @@ def test_printers_that_move_over_are_followed(client):
 
 
 def test_not_offered_in_docker(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRINTFARM_PRINTERNET_HELPER", str(FAKE))
+    monkeypatch.setenv("SPOOLMILL_PRINTERNET_HELPER", str(FAKE))
     monkeypatch.setenv("PRINTERNET_FAKE", str(tmp_path / "m.json"))
-    monkeypatch.setenv("PRINTFARM_INSTALL", "docker")
+    monkeypatch.setenv("SPOOLMILL_INSTALL", "docker")
     with TestClient(create_app(tmp_path)) as c:
         st = c.get("/api/printernet").json()
         assert not st["supported"] and st["reason"] == "docker" and "Docker" in st["reason_text"]
@@ -228,8 +228,8 @@ def test_not_offered_in_docker(tmp_path, monkeypatch):
 
 
 def test_without_the_helper_it_says_what_to_run(tmp_path, monkeypatch):
-    monkeypatch.delenv("PRINTFARM_PRINTERNET_HELPER", raising=False)
-    monkeypatch.delenv("PRINTFARM_INSTALL", raising=False)
+    monkeypatch.delenv("SPOOLMILL_PRINTERNET_HELPER", raising=False)
+    monkeypatch.delenv("SPOOLMILL_INSTALL", raising=False)
     monkeypatch.setattr("app.printernet.helper.INSTALLED", tmp_path / "missing")
     monkeypatch.setattr("app.printernet.helper.PACKAGED", tmp_path / "missing2")
     with TestClient(create_app(tmp_path)) as c:
@@ -267,7 +267,7 @@ def test_printers_router_is_recognised_and_fixed_by_itself(client):
     assert st["mode"] == "router" and st["notice"] == "auto_router" and st["internet_via"] == "wifi"
     assert st["links"]["cable"]["role"] == "printers" and st["links"]["cable"]["gateway"] == "192.168.18.1"
     assert st["router"]["active"] and st["router"]["gateway"] == "192.168.18.1"
-    # PrintFarm searches the printers' router network, and keeps its address out of QR codes and printfarm.local
+    # Spoolmill searches the printers' router network, and keeps its address out of QR codes and spoolmill.local
     assert "192.168.18.0/24" in [str(n) for n in discovery.extra_networks()]
     assert remote.HIDDEN_NETWORKS == {"192.168.18.0/24"}
     assert c.get("/api/gettingstarted").json()["printer_network"]["on"] is True

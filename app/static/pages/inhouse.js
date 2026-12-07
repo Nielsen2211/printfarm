@@ -687,7 +687,7 @@ function pendingHtml(pending, depts) {
 
 function declineModal(p) {
   const box = openModal(`<h2>${t("Decline {name}?", { name: esc(p.name) })}</h2>
-    <p class="muted">${t("They can't log in. If PrintFarm can send e-mail, they get a short message.")}</p>
+    <p class="muted">${t("They can't log in. If Spoolmill can send e-mail, they get a short message.")}</p>
     <form class="form" id="ih-dec">${field("dec-why", t("Reason") + optional(), `<textarea id="dec-why" rows="3" maxlength="1000" placeholder="${esc(t("E.g. Only for employees at the factory."))}"></textarea>`)}
       <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn danger" type="submit">${t("Decline")}</button></div></form>`);
   $("[data-x]", box).onclick = closeModal;
@@ -891,7 +891,7 @@ function bindTips(el) {
 export function portalSwitchHtml(on, id = "ih-portal") {
   return `<div class="ih-switch-card"><div><h2>${t("Request page for colleagues")}</h2>
       <p class="muted">${on ? t("On. Colleagues log in on their own page and send requests. They never see the printers or settings.")
-        : t("Off. Only the print room uses PrintFarm. You add requests yourself, and the request page and its links are closed.")}</p></div>
+        : t("Off. Only the print room uses Spoolmill. You add requests yourself, and the request page and its links are closed.")}</p></div>
     <label class="switch" title="${esc(on ? t("Turn off") : t("Turn on"))}"><input type="checkbox" id="${id}" ${on ? "checked" : ""} aria-label="${esc(t("Request page for colleagues"))}"><span></span></label></div>`;
 }
 export async function setPortal(on) {
@@ -912,7 +912,7 @@ async function renderShare(el) {
       <section class="card pad-lg ih-share"><h2>${icon("qr")} ${t("Share it")}</h2>
         <div class="ih-invite">${qrSvg(url, { label: t("QR code") })}<div class="grow">
           <div class="field"><label>${t("Address")}</label><input readonly value="${esc(url)}" id="ih-url"></div>
-          ${local ? `<div class="alert warn">${icon("alert")}<span>${t("This address only works on this computer. Open PrintFarm with its network address, or set the address under Notifications → Link in messages.")}</span></div>` : ""}
+          ${local ? `<div class="alert warn">${icon("alert")}<span>${t("This address only works on this computer. Open Spoolmill with its network address, or set the address under Notifications → Link in messages.")}</span></div>` : ""}
           <div class="btn-row"><button class="btn" id="ih-copyurl">${icon("copy")}${t("Copy link")}</button>
             <a class="btn primary" href="#/inhouse/print/poster" target="_blank" rel="noopener">${icon("download")}${t("Print poster")}</a>
             <a class="btn" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open")}</a></div>
@@ -994,7 +994,7 @@ async function renderShare(el) {
 // ---------------------------------------------------------------- printable label and poster
 async function renderPrint(main, kind, id) {
   let sheet = "", page = "";
-  const name = store.settings.farm_name || "PrintFarm";
+  const name = store.settings.farm_name || "Spoolmill";
   if (kind === "label") {
     const r = await api(`/api/inhouse/requests/${id}`);
     const url = `${portalUrl()}#/scan/${r.token}`;
@@ -1119,7 +1119,7 @@ registerSetupStep({
   id: "inhouse-portal", order: 46,
   when: (draft) => draft.modules.inhouse,
   title: "A request page for your colleagues?",
-  lead: "Colleagues can order parts on their own simple page, from their phone. Or keep PrintFarm for the print room only. You can change this any time under Settings.",
+  lead: "Colleagues can order parts on their own simple page, from their phone. Or keep Spoolmill for the print room only. You can change this any time under Settings.",
   render(el, draft) {
     if (draft.portal === undefined) draft.portal = portalOn();
     const drawIt = () => {

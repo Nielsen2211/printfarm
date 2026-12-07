@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fake Wi-Fi helper (packaging/setup/printfarm-wifi) for tests and screenshots. Machine state in the JSON file
-$PRINTFARM_WIFI_FAKE; calls are logged there too."""
+$SPOOLMILL_WIFI_FAKE; calls are logged there too."""
 import json, os, sys, time
-path = os.environ["PRINTFARM_WIFI_FAKE"]
+path = os.environ["SPOOLMILL_WIFI_FAKE"]
 st = json.load(open(path)) if os.path.exists(path) else {}
 st.setdefault("ssid", "Hjemme-WiFi"); st.setdefault("cable", False); st.setdefault("hotspot", False)
 st.setdefault("country", "DK"); st.setdefault("blocked", False); st.setdefault("auto", True); st.setdefault("calls", [])
@@ -21,7 +21,7 @@ def status():
     sig = next((n[1] for n in NETS if n[0] == st["ssid"]), 70)
     return {"version": 1, "tools": {"nmcli": True, "iw": True, "rfkill": True}, "country": st["country"], "blocked": st["blocked"],
             "wifi": {"iface": "wlan0", "state": "connected" if on or st["hotspot"] else "disconnected", "connected": on or st["hotspot"],
-                     "connection": "printfarm-setup" if st["hotspot"] else (st["ssid"] or ""),
+                     "connection": "printfarm-setup" if st["hotspot"] else (st["ssid"] or ""),  # legacy-name
                      "mode": "hotspot" if st["hotspot"] else "client", "ssid": st["ssid"] if on else "", "signal": sig if on else 0,
                      "band": "5 GHz" if on else "", "addresses": ["192.168.4.1/24"] if st["hotspot"] else (["192.168.1.42/24"] if on else []),
                      "gateway": "192.168.1.1" if on else "", "mac": "d8:3a:dd:12:34:56"},
@@ -29,7 +29,7 @@ def status():
                          "addresses": ["192.168.1.40/24"] if st["cable"] else [], "gateway": "192.168.1.1" if st["cable"] else "",
                          "mac": "d8:3a:dd:12:34:55"},
             "saved": [{**s, "autoconnect": True, "active": s["ssid"] == st["ssid"] and on} for s in st["saved"]],
-            "hotspot": {"active": st["hotspot"], "ssid": "PrintFarm-Setup", "password": "printfarm", "address": "192.168.4.1",
+            "hotspot": {"active": st["hotspot"], "ssid": "Spoolmill-Setup", "password": "spoolmill", "address": "192.168.4.1",
                         "auto": st["auto"]},
             "printer_network": False, "last": st.get("last", {})}
 
@@ -42,7 +42,7 @@ elif cmd == "scan":
                          "band": "5 GHz" if int(f) > 5000 else "2.4 GHz", "in_use": n == st["ssid"] and not st["hotspot"]}
                         for n, s, sec, f in sorted(NETS, key=lambda n: (n[0] != st["ssid"], -n[1]))], "cached": st["hotspot"]}
 elif cmd == "connect":
-    time.sleep(float(os.environ.get("PRINTFARM_WIFI_FAKE_DELAY", "0")))
+    time.sleep(float(os.environ.get("SPOOLMILL_WIFI_FAKE_DELAY", "0")))
     known = any(s["ssid"] == body["ssid"] for s in st["saved"])
     sec = next((n[2] for n in NETS if n[0] == body["ssid"]), "WPA2")
     if kind(sec) == "enterprise":

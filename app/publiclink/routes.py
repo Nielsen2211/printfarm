@@ -1,4 +1,4 @@
-"""/api/publiclink: open PrintFarm from anywhere (Tailscale Funnel or Cloudflare Tunnel), login required."""
+"""/api/publiclink: open Spoolmill from anywhere (Tailscale Funnel or Cloudflare Tunnel), login required."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -46,8 +46,8 @@ def create_router(app, db, manager, data_dir) -> APIRouter:
     notify = getattr(app.state, "notify", None)
     if notify is not None:
         def render(_pid, data):
-            return (tr("PrintFarm has a new link"),
-                    tr("The temporary Cloudflare link changed. Open PrintFarm here: {url}", url=data.get("url", "")))
+            return (tr("Spoolmill has a new link"),
+                    tr("The temporary Cloudflare link changed. Open Spoolmill here: {url}", url=data.get("url", "")))
         notify.register_event("public_link_changed", urgent=False, default=True, render=render, tags=["link"])
 
     @asynccontextmanager

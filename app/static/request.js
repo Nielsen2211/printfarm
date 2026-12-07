@@ -23,7 +23,7 @@ async function boot() {
   S.me = S.info.me;
   if (!S.info.enabled) return fatal(t("Requests are switched off. Ask the print room to turn them on."));
   S.brand = S.info.brand || { name: S.info.name };
-  document.title = `${t("Requests")} · ${S.brand.name || "PrintFarm"}`;
+  document.title = `${t("Requests")} · ${S.brand.name || "Spoolmill"}`;
   applyBrand(S.brand);
   window.addEventListener("hashchange", route);
   window.addEventListener("pf:login-required", () => { S.me = null; route(); });

@@ -17,7 +17,7 @@ SAME_IN_DANISH = {
     "Offline", "Printer", "Status", "Model", "Type", "Filament", "Hobby", "Normal", "Access Code", "Print farm",
     "Plan", "Print", "Fr", "Start", "Pause", "Bambu Lab", "Klipper", "OctoPrint", "Prusa", "Server", "Webhook",
     "User key", "Label", "Deadline", "Minimum", "min", "min.", "offline", "printer", "print", "filament", "Transparent",
-    "Orange", "Pink", "Beige", "Produktion", "Track & trace", "Telegram", "Pushover", "Discord", "PrintFarm", "Note",
+    "Orange", "Pink", "Beige", "Produktion", "Track & trace", "Telegram", "Pushover", "Discord", "Spoolmill", "Note",
     "Total", "Plates", "Pcs per plate", "Bot token", "1 printer", "Diameter (mm)", "Hold", "Printer offline", "Program",
     "Send test", "Start print", "Stop print", "d", "deadline", "minimum {n}",
 }
@@ -76,7 +76,7 @@ def test_tr_formats_and_falls_back():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRINTFARM_NO_DISCOVERY", "1")
+    monkeypatch.setenv("SPOOLMILL_NO_DISCOVERY", "1")
     with TestClient(create_app(tmp_path)) as c:
         yield c
     set_default_language("en")

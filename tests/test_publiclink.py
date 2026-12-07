@@ -16,7 +16,7 @@ PW = "korrekt hest batteri"
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRINTFARM_PUBLICLINK_BIN", str(FAKE))
+    monkeypatch.setenv("SPOOLMILL_PUBLICLINK_BIN", str(FAKE))
 
     async def online(host, port=443, timeout=8):
         return True
@@ -62,9 +62,9 @@ def test_parse_helpers():
 
 
 def test_cross_site_accepts_the_public_link():
-    h = {"host": "127.0.0.1:8080", "origin": "https://printfarm.tail1234.ts.net"}
+    h = {"host": "127.0.0.1:8080", "origin": "https://spoolmill.tail1234.ts.net"}
     assert cross_site(h)
-    assert not cross_site(h, {"printfarm.tail1234.ts.net"})
+    assert not cross_site(h, {"spoolmill.tail1234.ts.net"})
 
 
 # ------------------------------------------------------------------ login is required
@@ -89,15 +89,15 @@ def test_tailscale_funnel_login_approve_and_off(client):
     assert st["approve_url"].startswith("https://login.tailscale.com/f/funnel")
     ts(client, "approved").write_text("1")
     st = wait(client, lambda s: s["phase"] == "on")
-    assert st["url"] == "https://printfarm.tail1234.ts.net"
+    assert st["url"] == "https://spoolmill.tail1234.ts.net"
     assert st["provider"] == "tailscale"
     assert ts(client, "funnel").read_text() == "8080"
 
     # the public page may make changes (its proxy can rewrite Host)
-    r = client.post("/api/auth/logout", headers={"origin": "https://printfarm.tail1234.ts.net", "host": "127.0.0.1:8080"})
+    r = client.post("/api/auth/logout", headers={"origin": "https://spoolmill.tail1234.ts.net", "host": "127.0.0.1:8080"})
     assert r.status_code != 403
 
-    # turning login off takes PrintFarm off the internet
+    # turning login off takes Spoolmill off the internet
     assert client.post("/api/auth/login", json={"password": PW}).status_code == 200
     assert client.post("/api/auth/password/remove", json={"current": PW}).status_code == 200
     st = client.get("/api/publiclink").json()
@@ -112,12 +112,12 @@ def test_tailscale_comes_back_after_restart(client, tmp_path, monkeypatch):
     ts(client, "loggedin").write_text("1")
     client.post("/api/publiclink/start", json={"provider": "tailscale"})
     wait(client, lambda s: s["phase"] == "on")
-    client.__exit__(None, None, None)  # shut down PrintFarm
+    client.__exit__(None, None, None)  # shut down Spoolmill
     with TestClient(create_app(tmp_path)) as c2:
         c2.data = tmp_path
         c2.cookies.update(client.cookies)
         st = wait(c2, lambda s: s["phase"] == "on")
-        assert st["url"] == "https://printfarm.tail1234.ts.net"
+        assert st["url"] == "https://spoolmill.tail1234.ts.net"
 
 
 # ------------------------------------------------------------------ Cloudflare
@@ -226,13 +226,13 @@ def test_uses_the_tailscale_already_on_the_computer(client, tmp_path, monkeypatc
     login_on(client)
     client.post("/api/publiclink/start", json={"provider": "tailscale"})
     st = wait(client, lambda s: s["phase"] == "on")
-    assert st["url"] == "https://printfarm.tail1234.ts.net" and st["tailscale"]["system"]
+    assert st["url"] == "https://spoolmill.tail1234.ts.net" and st["tailscale"]["system"]
     assert (sysdir / "funnel").exists() and not ts(client, "daemon").exists()  # no second Tailscale
     client.post("/api/publiclink/stop")
     assert not (sysdir / "funnel").exists() and (sysdir / "daemon").exists()   # only our address is taken off
     assert "off" in (sysdir / "calls").read_text()
 
-    # the computer's Tailscale doesn't allow PrintFarm to change it: say the one command that fixes it
+    # the computer's Tailscale doesn't allow Spoolmill to change it: say the one command that fixes it
     (sysdir / "denied").write_text("1")
     client.post("/api/publiclink/start", json={"provider": "tailscale"})
     st = wait(client, lambda s: s["phase"] == "error")

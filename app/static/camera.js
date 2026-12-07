@@ -140,7 +140,7 @@ export class CamView {
       const age = $(".cam-age", this.el);
       if (age) age.textContent = new Date().toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).replaceAll(".", ":");
     } catch {
-      if (this.running) this._set("error", t("No connection to PrintFarm."));
+      if (this.running) this._set("error", t("No connection to Spoolmill."));
     } finally { this.snapBusy = false; }
   }
 

@@ -315,7 +315,7 @@ class Pdf:
 
         def pdf_text(s: str) -> bytes:  # UTF-16 so any title works in the document properties
             return b"<FEFF" + s.encode("utf-16-be").hex().upper().encode() + b">"
-        info = add(b"<< /Producer (PrintFarm) /Title %s /Author %s >>" % (pdf_text(self.title), pdf_text(self.author)))
+        info = add(b"<< /Producer (Spoolmill) /Title %s /Author %s >>" % (pdf_text(self.title), pdf_text(self.author)))
 
         out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
         offsets = []

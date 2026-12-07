@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Install PrintFarm on a Raspberry Pi or any Linux computer (Debian, Ubuntu, Raspberry Pi OS, Fedora, Arch, openSUSE)
-# and start it automatically. The easiest way is the one-line installer, which downloads PrintFarm and runs this:
+# Install Spoolmill on a Raspberry Pi or any Linux computer (Debian, Ubuntu, Raspberry Pi OS, Fedora, Arch, openSUSE)
+# and start it automatically. The easiest way is the one-line installer, which downloads Spoolmill and runs this:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh | bash
 #
-# Or by hand:   git clone https://github.com/Nielsen2211/printfarm.git && cd printfarm && ./install.sh
+# Or by hand:   git clone https://github.com/Nielsen2211/printfarm.git spoolmill && cd spoolmill && ./install.sh
 #
 # Options:  --port 80          port for the web page (default 80, or 8080 if 80 is taken; an existing install keeps its port)
-#           --user NAME        run the service as this user (default: you; as root: a 'printfarm' system user)
+#           --user NAME        run the service as this user (default: you; as root: a 'spoolmill' system user)
 #           --no-service       only install, don't start it automatically
 #           --no-start         set up the service but don't start it now (used when building the Raspberry Pi image)
-#           --appliance        this computer is only for PrintFarm (the Raspberry Pi image): open the setup menu at every
-#                              SSH login, and open the setup Wi-Fi "PrintFarm-Setup" when there is no network
+#           --appliance        this computer is only for Spoolmill (the Raspberry Pi image): open the setup menu at every
+#                              SSH login, and open the setup Wi-Fi "Spoolmill-Setup" when there is no network
 #
 # Running it again is safe: it updates the Python packages and the service.
 set -euo pipefail
@@ -20,7 +20,9 @@ PORT=""
 SERVICE=1
 START=1
 APPLIANCE=0
-[ -e /etc/profile.d/printfarm-setup.sh ] && APPLIANCE=1   # an earlier --appliance install keeps it
+{ [ -e /etc/profile.d/spoolmill-setup.sh ] || [ -e /etc/profile.d/spoolmill-setup.sh ]; } && APPLIANCE=1   # an earlier --appliance install keeps it
+# Spoolmill was called PrintFarm before: an install from then has the service 'printfarm', which this replaces
+OLD_UNIT=/etc/systemd/system/printfarm.service  # legacy-name
 RUN_USER=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,7 +45,9 @@ die() { printf '\n\033[31m%s\033[0m\n' "$*"; exit 1; }
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 if [ -z "$RUN_USER" ]; then
-  if [ "$(id -u)" -eq 0 ]; then RUN_USER="printfarm"; else RUN_USER="$(id -un)"; fi
+  OLD_USER="$(sed -n 's/^User=//p' "$OLD_UNIT" /etc/systemd/system/spoolmill.service 2>/dev/null | head -1 || true)"
+  if [ -n "$OLD_USER" ] && id "$OLD_USER" >/dev/null 2>&1; then RUN_USER="$OLD_USER"   # keep who owns the data
+  elif [ "$(id -u)" -eq 0 ]; then RUN_USER="spoolmill"; else RUN_USER="$(id -un)"; fi
 fi
 
 pkg_install() {   # install system packages with whatever package manager this distro has
@@ -66,7 +70,7 @@ find_python() {
   return 1
 }
 
-bold "PrintFarm installer"
+bold "Spoolmill installer"
 echo "  Folder: $DIR"
 
 # 1. Python 3.11+ with venv, and git for updates
@@ -84,7 +88,7 @@ if [ -z "$PY" ] || ! "$PY" -c 'import venv, ensurepip' 2>/dev/null || ! command 
   fi
   PY="$(find_python || true)"
 fi
-[ -n "$PY" ] || die "PrintFarm needs Python 3.11 or newer. Install it with your system's package manager and run ./install.sh again."
+[ -n "$PY" ] || die "Spoolmill needs Python 3.11 or newer. Install it with your system's package manager and run ./install.sh again."
 if ! "$PY" -c 'import venv, ensurepip' 2>/dev/null; then
   V="$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
   pkg_install "python$V-venv" >/dev/null 2>&1 || pkg_install python3-venv >/dev/null 2>&1 || true
@@ -100,7 +104,7 @@ if ! id "$RUN_USER" >/dev/null 2>&1; then
   ok "Made the system user '$RUN_USER'"
 fi
 for g in video dialout; do getent group "$g" >/dev/null && $SUDO usermod -aG "$g" "$RUN_USER" 2>/dev/null || true; done
-ok "PrintFarm runs as '$RUN_USER'"
+ok "Spoolmill runs as '$RUN_USER'"
 
 # 3. Python packages in .venv
 bold "3/5 Packages"
@@ -131,7 +135,7 @@ if [ -d .git ] && command -v git >/dev/null; then
     fi
   fi
   if GIT_TERMINAL_PROMPT=0 as_user git -C "$DIR" ls-remote -q origin HEAD >/dev/null 2>&1; then
-    ok "PrintFarm can fetch new versions. Update from the app: Backup & update → Update now."
+    ok "Spoolmill can fetch new versions. Update from the app: Backup & update → Update now."
   else
     echo "  The code is in a private GitHub repository, so updates need your GitHub login once."
     echo "  You can type it in the app later (Backup & update), or now:"
@@ -149,17 +153,22 @@ fi
 
 # 5. Start automatically
 bold "5/5 Start"
-UNIT=/etc/systemd/system/printfarm.service
+UNIT=/etc/systemd/system/spoolmill.service
 if [ -z "$PORT" ]; then
-  PORT="$( { sed -n 's/.*run.py --port \([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null || true; } | head -1)"   # keep the port of an earlier install
+  PORT="$( { sed -n 's/.*run.py --port \([0-9]*\).*/\1/p' "$UNIT" "$OLD_UNIT" 2>/dev/null || true; } | head -1)"   # keep the port of an earlier install
   PORT="${PORT:-80}"
 fi
 FALLBACK=""
 [ "$PORT" = 80 ] && FALLBACK=" --fallback-port 8080"
 if [ "$SERVICE" = 1 ] && command -v systemctl >/dev/null && { [ -d /run/systemd/system ] || [ "$START" = 0 ]; }; then
+  if [ -e "$OLD_UNIT" ]; then   # Spoolmill -> Spoolmill: same folder, data and port, new service name
+    $SUDO systemctl disable --now --quiet printfarm 2>/dev/null || true  # legacy-name
+    $SUDO rm -f "$OLD_UNIT"
+    ok "The old service 'printfarm' is now called 'spoolmill'"  # legacy-name
+  fi
   $SUDO tee "$UNIT" >/dev/null <<UNIT
 [Unit]
-Description=PrintFarm
+Description=Spoolmill
 Wants=network-online.target
 After=network-online.target
 
@@ -167,8 +176,8 @@ After=network-online.target
 User=$RUN_USER
 WorkingDirectory=$DIR
 ExecStart=$DIR/.venv/bin/python run.py --port $PORT$FALLBACK
-Environment=PRINTFARM_INSTALL=service PYTHONUNBUFFERED=1
-# lets PrintFarm use port 80, so the address is just http://printfarm.local
+Environment=SPOOLMILL_INSTALL=service PYTHONUNBUFFERED=1
+# lets Spoolmill use port 80, so the address is just http://spoolmill.local
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=always
 RestartSec=3
@@ -176,14 +185,14 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 UNIT
-  $SUDO systemctl enable --quiet printfarm 2>/dev/null || $SUDO systemctl enable printfarm
+  $SUDO systemctl enable --quiet spoolmill 2>/dev/null || $SUDO systemctl enable spoolmill
   if [ "$START" = 1 ]; then
     $SUDO systemctl daemon-reload
-    $SUDO systemctl restart printfarm
+    $SUDO systemctl restart spoolmill
   fi
-  ok "Runs as the service 'printfarm' and starts when the computer starts."
-  echo "    Logs:    journalctl -u printfarm -f"
-  echo "    Restart: sudo systemctl restart printfarm"
+  ok "Runs as the service 'spoolmill' and starts when the computer starts."
+  echo "    Logs:    journalctl -u spoolmill -f"
+  echo "    Restart: sudo systemctl restart spoolmill"
 else
   echo "  Start it with:  $DIR/.venv/bin/python run.py --port 8080"
   PORT=8080
@@ -223,9 +232,10 @@ if [ -f "$OSUP_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { co
   fi
 fi
 
-# Setup menu (printfarm-setup, also for SSH) and the Wi-Fi helper behind it and behind Settings → Wi-Fi
-if [ -f "$DIR/packaging/setup/printfarm-setup" ] && [ "$(uname -s)" = Linux ]; then
-  $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/printfarm-setup" /usr/local/bin/printfarm-setup
+# Setup menu (spoolmill-setup, also for SSH) and the Wi-Fi helper behind it and behind Settings → Wi-Fi
+if [ -f "$DIR/packaging/setup/spoolmill-setup" ] && [ "$(uname -s)" = Linux ]; then
+  $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/spoolmill-setup" /usr/local/bin/spoolmill-setup
+  $SUDO ln -sf spoolmill-setup /usr/local/bin/printfarm-setup   # the old name still opens the menu (legacy-name)
   if [ "$SERVICE" = 1 ] && { command -v nmcli >/dev/null || [ -d /etc/NetworkManager ]; }; then
     $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/printfarm-wifi" /usr/local/sbin/printfarm-wifi
     if [ "$RUN_USER" != root ] && command -v sudo >/dev/null; then
@@ -238,7 +248,8 @@ if [ -f "$DIR/packaging/setup/printfarm-setup" ] && [ "$(uname -s)" = Linux ]; t
     fi
   fi
   if [ "$APPLIANCE" = 1 ]; then
-    $SUDO install -o root -g root -m 0644 "$DIR/packaging/setup/printfarm-setup-login.sh" /etc/profile.d/printfarm-setup.sh
+    $SUDO install -o root -g root -m 0644 "$DIR/packaging/setup/spoolmill-setup-login.sh" /etc/profile.d/spoolmill-setup.sh
+    $SUDO rm -f /etc/profile.d/printfarm-setup.sh  # legacy-name
     if [ -x /usr/local/sbin/printfarm-wifi ] && command -v systemctl >/dev/null; then
       $SUDO install -o root -g root -m 0644 "$DIR/packaging/setup/printfarm-wifi-setup.service" /etc/systemd/system/printfarm-wifi-setup.service
       $SUDO systemctl enable --quiet printfarm-wifi-setup 2>/dev/null || true
@@ -246,7 +257,7 @@ if [ -f "$DIR/packaging/setup/printfarm-setup" ] && [ "$(uname -s)" = Linux ]; t
     fi
     ok "Setup menu opens when you log in with ssh; setup Wi-Fi when there is no network"
   else
-    ok "Setup menu: type  printfarm-setup"
+    ok "Setup menu: type  spoolmill-setup"
   fi
 fi
 # Let phones and other computers reach it if a firewall is on
@@ -261,8 +272,8 @@ fi
 [ "$START" = 1 ] || exit 0
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 SFX=""; [ "$PORT" = 80 ] || SFX=":$PORT"
-bold "Done! Open PrintFarm in a browser on any device on your network:"
-echo "    http://printfarm.local$SFX"
+bold "Done! Open Spoolmill in a browser on any device on your network:"
+echo "    http://spoolmill.local$SFX"
 echo "    http://${IP:-$(hostname)}$SFX     (if the name does not open)"
-[ "$PORT" = 80 ] && echo "    (if another program already used port 80, PrintFarm is on port 8080 instead)"
+[ "$PORT" = 80 ] && echo "    (if another program already used port 80, Spoolmill is on port 8080 instead)"
 echo

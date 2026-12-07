@@ -2,18 +2,18 @@
 from ..i18n import add_translations
 
 add_translations("da", {
-    "System updates need a small helper. Run this once on the PrintFarm computer (it asks for your password):":
-        "Systemopdateringer kræver et lille hjælpeprogram. Kør dette én gang på PrintFarm-computeren (den spørger om din adgangskode):",
-    "PrintFarm is not allowed to run the update helper. Run this once on the PrintFarm computer:":
-        "PrintFarm må ikke køre opdateringsprogrammet. Kør dette én gang på PrintFarm-computeren:",
-    "This computer's system cannot be updated from PrintFarm (no apt or dnf).":
-        "Denne computers system kan ikke opdateres fra PrintFarm (hverken apt eller dnf findes).",
+    "System updates need a small helper. Run this once on the Spoolmill computer (it asks for your password):":
+        "Systemopdateringer kræver et lille hjælpeprogram. Kør dette én gang på Spoolmill-computeren (den spørger om din adgangskode):",
+    "Spoolmill is not allowed to run the update helper. Run this once on the Spoolmill computer:":
+        "Spoolmill må ikke køre opdateringsprogrammet. Kør dette én gang på Spoolmill-computeren:",
+    "This computer's system cannot be updated from Spoolmill (no apt or dnf).":
+        "Denne computers system kan ikke opdateres fra Spoolmill (hverken apt eller dnf findes).",
     "A system update is already running.": "Der kører allerede en systemopdatering.",
     "The list of updates could not be downloaded. Check the internet connection and try again.":
         "Listen over opdateringer kunne ikke hentes. Tjek internetforbindelsen og prøv igen.",
     "Looking for system updates failed.": "Det lykkedes ikke at lede efter systemopdateringer.",
-    "Installing the system updates failed. PrintFarm tried to repair it; see the log.":
-        "Installationen af systemopdateringerne fejlede. PrintFarm har prøvet at rette det; se loggen.",
+    "Installing the system updates failed. Spoolmill tried to repair it; see the log.":
+        "Installationen af systemopdateringerne fejlede. Spoolmill har prøvet at rette det; se loggen.",
     "The bootloader firmware could not be updated. The other updates were installed.":
         "Bootloader-firmwaren kunne ikke opdateres. De andre opdateringer blev installeret.",
     "The update could not be started.": "Opdateringen kunne ikke startes.",

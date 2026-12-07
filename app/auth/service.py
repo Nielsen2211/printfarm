@@ -1,4 +1,4 @@
-"""Password login for PrintFarm: one owner password, cookie sessions, brute-force protection.
+"""Password login for Spoolmill: one owner password, cookie sessions, brute-force protection.
 
 Login is off until a password is set (in the setup wizard or under Adgang). Once set,
 every /api/... call and the live WebSocket need a valid session cookie.

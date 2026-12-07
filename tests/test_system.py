@@ -66,7 +66,7 @@ def test_backup_contains_database_and_files(client, tmp_path):
         assert "files/library/krog.gcode" in names
         assert not any(n.startswith("files/backups") for n in names)
         m = json.loads(zf.read("manifest.json"))
-        assert m["app"] == "printfarm" and m["schema"] == len(MIGRATIONS)
+        assert m["app"] == "spoolmill" and m["schema"] == len(MIGRATIONS)
 
     ov = client.get("/api/system").json()
     assert ov["backup_count"] == 1 and ov["last_backup"]["name"] == b["name"]
@@ -92,7 +92,7 @@ def test_bad_names_and_uploads_are_refused(client):
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("hello.txt", "hi")
     r = client.post("/api/system/backups/upload", files={"file": ("x.zip", buf.getvalue())})
-    assert r.status_code == 400 and "not a PrintFarm backup" in r.json()["detail"]
+    assert r.status_code == 400 and "not a Spoolmill backup" in r.json()["detail"]
 
 
 def test_messages_follow_the_browser_language(client):
@@ -178,7 +178,7 @@ def test_backup_from_newer_version_is_refused(tmp_path):
         zf.writestr("manifest.json", json.dumps({"app": "printfarm", "version": "9.9.9"}))
         zf.write(db, "printfarm.db")
     store = BackupStore(tmp_path, None)
-    with pytest.raises(BackupError, match="newer PrintFarm"):
+    with pytest.raises(BackupError, match="newer Spoolmill"):
         store.check(z)
 
 
@@ -356,9 +356,9 @@ def test_github_login_is_saved_for_updates(repos, tmp_path, monkeypatch):
 
 def test_packaged_installs_are_recognised(monkeypatch, tmp_path):
     for kind in ("package", "windows", "macos"):
-        monkeypatch.setenv("PRINTFARM_INSTALL", kind)
+        monkeypatch.setenv("SPOOLMILL_INSTALL", kind)
         assert install_kind(tmp_path) == kind
-    monkeypatch.setenv("PRINTFARM_INSTALL", "service")
+    monkeypatch.setenv("SPOOLMILL_INSTALL", "service")
     assert install_kind(tmp_path) == "manual"
 
 
@@ -385,3 +385,12 @@ def test_update_through_api(client, repos, tmp_path):
     assert kinds == ["before-update"]
     ov = client.get("/api/system").json()
     assert ov["can_rollback"]
+
+
+def test_backups_from_before_the_rename_still_count():
+    """Spoolmill was called PrintFarm before: its backup files keep showing up and can be restored."""
+    from app.system.backup import APPS, NAME_RE
+    assert NAME_RE.match("spoolmill-20261207-101500-auto.zip")
+    assert NAME_RE.match("printfarm-20261201-101500-auto.zip")  # legacy-name
+    assert not NAME_RE.match("other-20261201-101500-auto.zip")
+    assert "printfarm" in APPS and "spoolmill" in APPS  # legacy-name

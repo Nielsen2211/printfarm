@@ -55,7 +55,7 @@ function draw(items, status, done, plan) {
   if (dragId == null) {
     if (!items.length) {
       list.innerHTML = `<div class="panel">${emptyState({ art: "layers", title: t("The queue is empty"),
-        text: t("Add files to the queue and PrintFarm starts them as soon as a printer is ready. You can add several copies at once."),
+        text: t("Add files to the queue and Spoolmill starts them as soon as a printer is ready. You can add several copies at once."),
         actions: `<button class="btn primary" id="q-empty-add">${icon("plus")}${t("Add to queue")}</button><a class="btn ghost" href="#/library">${icon("upload")}${t("Upload files")}</a>` })}</div>`;
       $("#q-empty-add").onclick = () => addDialog();
     } else {

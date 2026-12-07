@@ -1,7 +1,7 @@
 """In-house production: requests from colleagues, approval, status, spare parts and usage per department.
 
 Colleagues have their own simple accounts (``inhouse_people``) that only open the request page (``/request``);
-they never get into the rest of PrintFarm. The print room (the owner) works in the normal app.
+they never get into the rest of Spoolmill. The print room (the owner) works in the normal app.
 Approved requests go to the print queue tagged ``inhouse:<id>``; the queue's events move them along.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ DEFAULTS = {
     "portal": True,
     "portal_name": "",          # name at the top of the request page ("" = the app's name, farm_name)
     "portal_welcome": "",       # one line under the name on the login page ("" = the default, in each user's language)
-    "portal_accent": "",        # "#rrggbb" colour for buttons and links ("" = PrintFarm's own)
+    "portal_accent": "",        # "#rrggbb" colour for buttons and links ("" = Spoolmill's own)
     "portal_logo": "",          # file name in <data>/inhouse/brand ("" = none)
 }
 
@@ -591,7 +591,7 @@ class InhouseService:
             try:
                 value = PUSH_PREFIX + json.dumps(webpush.clean_subscription(sub))
             except ValueError as e:
-                raise InhouseError(tr("This browser can't receive messages from PrintFarm.")) from e
+                raise InhouseError(tr("This browser can't receive messages from Spoolmill.")) from e
         self.db.execute("UPDATE inhouse_people SET ntfy_topic = ? WHERE id = ?", (value, person["id"]))
 
     @staticmethod
@@ -1575,7 +1575,7 @@ class InhouseService:
         return tr("New account to approve: {name}", name=p["name"]), body
 
     def _mail(self, person: dict, subject: str, body: str):
-        """E-mail a colleague, best effort, when PrintFarm can send mail (app.state.mail)."""
+        """E-mail a colleague, best effort, when Spoolmill can send mail (app.state.mail)."""
         mail = getattr(self.state, "mail", None)
         to = person.get("email") or (person["login"] if "@" in person["login"] else "")
         if not mail or not to or not getattr(mail, "configured", True):

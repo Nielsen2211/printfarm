@@ -1,5 +1,5 @@
 """System updates (Raspberry Pi OS / Debian / Fedora + Pi bootloader): the root helper's pure parts, the API end to end
-with a fake helper (tests/fake_osupdate), and the PrintFarm release check for installer/Docker installs."""
+with a fake helper (tests/fake_osupdate), and the Spoolmill release check for installer/Docker installs."""
 import importlib.machinery
 import importlib.util
 import io
@@ -91,7 +91,7 @@ def test_helper_takes_no_package_names(tmp_path, monkeypatch, capsys):
 @pytest.fixture()
 def fake(tmp_path, monkeypatch):
     state = tmp_path / "machine.json"
-    monkeypatch.setenv("PRINTFARM_OSUPDATE_HELPER", str(FAKE))
+    monkeypatch.setenv("SPOOLMILL_OSUPDATE_HELPER", str(FAKE))
     monkeypatch.setenv("OSUPDATE_FAKE", str(state))
     monkeypatch.setattr(os_service, "_platform_reason", lambda system, kind: None)
     monkeypatch.setattr(os_service, "POLL_S", 0.05)
@@ -175,7 +175,7 @@ def test_settings_and_danish(client, fake):
 
 
 def test_without_helper_it_says_what_to_do(tmp_path, monkeypatch):
-    monkeypatch.delenv("PRINTFARM_OSUPDATE_HELPER", raising=False)
+    monkeypatch.delenv("SPOOLMILL_OSUPDATE_HELPER", raising=False)
     monkeypatch.setattr(os_service, "_platform_reason", lambda system, kind: None)
     monkeypatch.setattr(os_service.helper, "INSTALLED", tmp_path / "nope")
     monkeypatch.setattr(os_service.helper, "PACKAGED", tmp_path / "nope2")
@@ -191,7 +191,7 @@ def test_not_offered_on_windows_mac_or_docker():
     assert os_service._platform_reason("Linux", "docker") == "docker"
 
 
-# ------------------------------------------------------------------ PrintFarm release check (installers, Docker)
+# ------------------------------------------------------------------ Spoolmill release check (installers, Docker)
 def test_version_compare():
     assert up.newer("v0.3.0", "0.2.0") and up.newer("0.10.0", "0.9.9") and up.newer("v1.0", "0.9")
     assert not up.newer("v0.2.0", "0.2.0") and not up.newer("", "0.2.0") and not up.newer("v0.1.9", "0.2.0")

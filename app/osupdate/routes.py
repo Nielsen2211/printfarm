@@ -1,4 +1,4 @@
-"""/api/osupdate: updates for the computer PrintFarm runs on (Raspberry Pi OS and its firmware, Debian, Ubuntu, Fedora)."""
+"""/api/osupdate: updates for the computer Spoolmill runs on (Raspberry Pi OS and its firmware, Debian, Ubuntu, Fedora)."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager

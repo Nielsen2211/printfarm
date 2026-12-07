@@ -11,7 +11,7 @@ import { EVENT_LABEL } from "./notify.js";
 import { closeModal, openModal } from "../modal.js";
 
 EVENT_LABEL.firmware_available = [t("Firmware update available"), t("When a printer has newer firmware.")];
-EVENT_LABEL.firmware_updated = [t("Firmware update finished"), t("When PrintFarm has updated a printer, or the update failed.")];
+EVENT_LABEL.firmware_updated = [t("Firmware update finished"), t("When Spoolmill has updated a printer, or the update failed.")];
 
 let ov = null;            // last GET /api/firmware
 let loading = null;
