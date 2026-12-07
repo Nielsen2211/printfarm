@@ -76,6 +76,8 @@ elif cmd == "router-off":
     out = status()
 elif cmd == "clients":
     out = {"clients": st["clients"] if st["ap"] else []}
-json.dump(st, open(path, "w"))
+tmp = f"{path}.{os.getpid()}"   # atomic: another call may read the state at the same time
+json.dump(st, open(tmp, "w"))
+os.replace(tmp, path)
 print(json.dumps(out))
 sys.exit(code)

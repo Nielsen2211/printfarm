@@ -74,6 +74,8 @@ elif cmd == "hotspot-off":
     out = status()
 else:
     out, code = {"error": "bad_command"}, 1
-json.dump(st, open(path, "w"))
+tmp = f"{path}.{os.getpid()}"   # atomic: another call may read the state at the same time
+json.dump(st, open(tmp, "w"))
+os.replace(tmp, path)
 print(json.dumps(out))
 sys.exit(code)
