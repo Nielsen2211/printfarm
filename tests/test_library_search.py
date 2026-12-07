@@ -148,12 +148,15 @@ def test_file_types(client):
     assert client.get(f"/api/library/files/{f['id']}/download").status_code == 200
     g = up(client, "x.g", raw=b"; made by hand\nG28\n")
     assert g["ext"] == ".gcode"
-    # a 3D model gets a clear message that says to slice it
-    r = client.post("/api/library/files", files=[("files", ("Krog.stl", b"solid krog"))])
-    assert r.status_code == 400 and "3D model" in r.json()["detail"] and "Slice" in r.json()["detail"]
+    # a 3D model is kept for slicing in the app; one OrcaSlicer can't read gets a clear message
+    m = up(client, "Krog.stl", raw=b"solid krog")
+    assert m["ext"] == ".stl" and m["sliced"] is False and m["name"] == "Krog"
+    r = client.post("/api/library/files", files=[("files", ("Krog.blend", b"x"))])
+    assert r.status_code == 400 and "sliced" in r.json()["detail"]
     r = client.post("/api/library/files", files=[("files", ("x.txt", b"hej"))])
     assert r.status_code == 400 and ".bgcode" in r.json()["detail"]
     assert client.get("/api/library/search", params={"ext": "gco"}).json()["total"] == 2
+    assert client.get("/api/library/search", params={"sliced": False}).json()["total"] == 1
 
 
 def test_upgrade_of_files_from_before(tmp_path):

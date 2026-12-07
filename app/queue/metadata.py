@@ -54,6 +54,7 @@ class FileMeta:
     layer_height: float | None = None
     plates: list[Plate] = field(default_factory=list)
     thumbnail: bytes | None = None   # picture of an unsliced project; not serialised
+    model: dict | None = None        # 3D model (.stl/.obj/.step): {"size_mm": [x, y, z], "triangles": n}
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -310,6 +311,17 @@ def parse_file(path: Path, filename: str) -> FileMeta:
             return FileMeta(sliced=True, plates=[Plate(index=1)])  # binary G-code: no text header to read
         return parse_gcode(path)
     raise ValueError(tr("Unknown file type. Use .gcode or .3mf"))
+
+
+def model_meta(path: Path, filename: str) -> FileMeta:
+    """A 3D model to slice in the app: its size and a small picture (STL/OBJ; STEP only by name)."""
+    from ..slicer.models import model_info
+    meta = FileMeta(sliced=False, model={})
+    if filename.lower().endswith((".stl", ".obj")):
+        info = model_info(path, filename)
+        meta.thumbnail = info.pop("thumbnail", None)
+        meta.model = info
+    return meta
 
 
 def thumbnail_of(meta: FileMeta) -> bytes | None:

@@ -1,0 +1,297 @@
+"""Slicing in the app: presets catalog, install logic and slice jobs, driven with a fake OrcaSlicer (tests/fake_orca)."""
+import gzip
+import json
+import struct
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.slicer import engine as E
+from app.slicer import profiles as P
+from app.slicer.models import cube_stl, model_info
+from tests.test_queue_api import add_sim, until
+
+FAKE = Path(__file__).parent / "fake_orca" / "orca-slicer"
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_ORCA_LOG", str(tmp_path / "orca.log"))
+    monkeypatch.delenv("FAKE_ORCA_FAIL", raising=False)
+    monkeypatch.setattr(E.Engine, "_system", lambda self: None)       # never the computer's own OrcaSlicer
+    with TestClient(create_app(tmp_path)) as c:
+        c.tmp = tmp_path
+        yield c
+
+
+def use_fake(client):
+    r = client.put("/api/slicer/path", json={"path": str(FAKE)})
+    assert r.status_code == 200, r.text
+    assert r.json()["installed"] and r.json()["kind"] == "custom"
+
+
+def upload(client, name, data, folder=""):
+    r = client.post("/api/library/files", files=[("files", (name, data))], data={"folder": folder})
+    assert r.status_code == 201, r.text
+    return r.json()[0]
+
+
+def wait_job(client, jid):
+    return until(lambda: (j := client.get(f"/api/slicer/jobs/{jid}").json())["status"] in ("done", "failed") and j)
+
+
+# ---------------------------------------------------------------- catalog
+def test_bundled_catalog_matches_printers():
+    cat = P.load_catalog()
+    assert cat["version"] == E.ORCA_VERSION and len(cat["machines"]) > 500
+    names = lambda model, brand="": [cat["machines"][i]["n"] for i in P.match_machines(cat, model, brand)]  # noqa: E731
+    assert names("P1S", "bambu")[0] == "Bambu Lab P1S 0.4 nozzle"
+    assert names("X1C")[0] == "Bambu Lab X1 Carbon 0.4 nozzle"
+    assert names("A1 mini")[0] == "Bambu Lab A1 mini 0.4 nozzle"
+    assert names("Original Prusa MK4", "prusa")[0] == "Prusa MK4 0.4 nozzle"
+    assert names("K1C", "creality")[0] == "Creality K1C 0.4 nozzle"
+    assert names("Centauri Carbon", "elegoo")[0] == "Elegoo Centauri Carbon 0.4 nozzle"
+    assert P.match_machines(cat, "") == []
+    mi = P.match_machines(cat, "P1S")[0]
+    assert any(p["n"] == "0.20mm Standard @BBL X1C" for p in P.processes_for(cat, mi))
+    assert "PETG" in P.pick_filament(cat, mi, "PETG")
+    # Prusa qualities are linked by a condition, not a list
+    mk4s = P.match_machines(cat, "MK4S")[0]
+    assert P.processes_for(cat, mk4s)
+    assert P.short_name("0.20mm Standard @BBL X1C") == "0.20mm Standard"
+
+
+def test_build_catalog_from_json_tree(tmp_path):
+    root = tmp_path / "profiles"
+    (root / "Acme" / "machine").mkdir(parents=True)
+    (root / "Acme" / "process").mkdir()
+    (root / "Acme" / "filament").mkdir()
+    (root / "OrcaFilamentLibrary" / "filament").mkdir(parents=True)
+    w = lambda p, d: (root / p).write_text(json.dumps(d))  # noqa: E731
+    w("Acme.json", {"machine_list": [{"name": "acme common", "sub_path": "machine/common.json"},
+                                     {"name": "Acme One 0.4 nozzle", "sub_path": "machine/one.json"}],
+                    "process_list": [{"name": "0.20mm Acme", "sub_path": "process/q.json"},
+                                     {"name": "0.12mm Notes", "sub_path": "process/n.json"}],
+                    "filament_list": [{"name": "Acme PLA", "sub_path": "filament/pla.json"}]})
+    w("Acme/machine/common.json", {"name": "acme common", "instantiation": "false", "nozzle_diameter": ["0.4"],
+                                   "printer_notes": "MODEL_ONE"})
+    w("Acme/machine/one.json", {"name": "Acme One 0.4 nozzle", "inherits": "acme common", "printer_model": "Acme One",
+                                "default_print_profile": "0.20mm Acme"})
+    w("Acme/process/q.json", {"name": "0.20mm Acme", "layer_height": "0.2", "compatible_printers": ["Acme One 0.4 nozzle"]})
+    w("Acme/process/n.json", {"name": "0.12mm Notes", "layer_height": "0.12",
+                              "compatible_printers_condition": "printer_notes=~/.*MODEL_ONE.*/ and nozzle_diameter[0]==0.4"})
+    w("Acme/filament/pla.json", {"name": "Acme PLA", "filament_type": ["PLA"], "compatible_printers": ["Acme One 0.4 nozzle"]})
+    w("OrcaFilamentLibrary.json", {"filament_list": [{"name": "Generic PETG @System", "sub_path": "filament/petg.json"}]})
+    w("OrcaFilamentLibrary/filament/petg.json", {"name": "Generic PETG @System", "filament_type": ["PETG"]})
+    cat = P.build_catalog(root, "x")
+    assert [m["n"] for m in cat["machines"]] == ["Acme One 0.4 nozzle"] and cat["machines"][0]["z"] == 0.4
+    assert {p["n"] for p in P.processes_for(cat, 0)} == {"0.20mm Acme", "0.12mm Notes"}
+    assert P.pick_filament(cat, 0, "PETG") == "Generic PETG @System"
+    assert P.pick_filament(cat, 0, "PLA") == "Acme PLA"
+    P.load_catalog.cache_clear()
+    assert P.load_catalog(str(root))["machines"][0]["n"] == "Acme One 0.4 nozzle"
+    P.load_catalog.cache_clear()
+
+
+def test_bundled_file_is_small():
+    data = P.BUNDLED.read_bytes()
+    assert len(data) < 300_000 and json.loads(gzip.decompress(data))["machines"]
+
+
+# ---------------------------------------------------------------- platform and install
+def test_platform_checks(monkeypatch):
+    monkeypatch.setattr(E, "system_key", lambda: ("linux", "aarch64"))
+    monkeypatch.setattr(E, "glibc_version", lambda: (2, 36))
+    ok, why = E.check_platform()
+    assert not ok and "Trixie" in why
+    monkeypatch.setattr(E, "glibc_version", lambda: (2, 41))
+    assert E.check_platform() == (True, "")
+    monkeypatch.setattr(E, "system_key", lambda: ("linux", "armv7l"))
+    assert "64-bit" in E.check_platform()[1]
+    monkeypatch.setattr(E, "system_key", lambda: ("windows", "x86_64"))
+    assert E.check_platform()[0]
+    for key, (name, sha, mb) in E.ASSETS.items():
+        assert E.ORCA_VERSION in name and len(sha) == 64 and mb > 50
+
+
+def test_appimage_offset(tmp_path):
+    # a minimal 64-bit ELF header: section headers at 1000, 10 entries of 64 bytes
+    head = bytearray(64)
+    head[:4] = b"\x7fELF"
+    head[4] = 2
+    struct.pack_into("<Q", head, 0x28, 1000)
+    struct.pack_into("<HH", head, 0x3A, 64, 10)
+    f = tmp_path / "x.AppImage"
+    f.write_bytes(bytes(head) + b"\0" * 100)
+    assert E.appimage_offset(f) == 1640
+    f.write_bytes(b"nope" * 20)
+    with pytest.raises(E.SlicerError):
+        E.appimage_offset(f)
+
+
+def test_install_checks_the_download(tmp_path, monkeypatch):
+    import asyncio
+
+    import httpx
+    payload = b"PK-not-really"
+    monkeypatch.setattr(E, "system_key", lambda: ("windows", "x86_64"))
+    monkeypatch.setattr(E, "check_platform", lambda: (True, ""))
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=payload))
+    eng = E.Engine(tmp_path)
+
+    async def go():
+        async with httpx.AsyncClient(transport=transport) as c:
+            await eng.install(c)
+    with pytest.raises(E.SlicerError) as e:
+        asyncio.run(go())
+    assert "damaged" in str(e.value)
+    assert not eng.install_state["running"] and eng.install_state["error"]
+    assert not (tmp_path / "slicer" / "orca").exists()
+    # with the right hash a Windows zip is unpacked and found
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("OrcaSlicer/orca-slicer.exe", b"MZ")
+        z.writestr("OrcaSlicer/resources/profiles/BBL.opc", b"x")
+    payload = buf.getvalue()
+    import hashlib
+    name = E.ASSETS[("windows", "x86_64")][0]
+    monkeypatch.setitem(E.ASSETS, ("windows", "x86_64"), (name, hashlib.sha256(payload).hexdigest(), 1))
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=payload))
+    monkeypatch.setattr(E.Engine, "_system", lambda self: None)
+    asyncio.run(go())
+    inst = eng.find(fresh=True)
+    assert inst.kind == "own" and inst.cmd[0].endswith("orca-slicer.exe") and inst.version == E.ORCA_VERSION
+    assert inst.profiles.endswith("profiles")
+    eng.remove()
+    assert eng.find(fresh=True) is None
+
+
+def test_explain_exit():
+    assert "too big" in E.explain_exit(256 - 50, "", {})
+    assert "Nothing to slice" in E.explain_exit(206, "", {"error_string": "The plate has nothing to slice"})
+    assert "libwebkit2gtk" in E.explain_exit(127, "orca-slicer: error while loading shared libraries: "
+                                                  "libwebkit2gtk-4.1.so.0: cannot open shared object file", {})
+    assert "Trixie" in E.explain_exit(1, "version `GLIBC_2.38' not found", {})
+
+
+# ---------------------------------------------------------------- 3D models in the library
+def test_stl_in_library_gets_size_and_picture(client):
+    f = upload(client, "Terning.stl", cube_stl(20))
+    assert f["sliced"] is False and f["ext"] == ".stl" and f["name"] == "Terning"
+    assert f["model"]["size_mm"] == [20.0, 20.0, 20.0] and f["model"]["triangles"] == 12
+    assert f["has_thumb"] and client.get(f["thumbnail_url"]).content.startswith(b"\x89PNG")
+    assert upload(client, "Del.STP", b"ISO-10303-21;")["ext"] == ".step"
+
+
+def test_model_info_reads_ascii_and_obj(tmp_path):
+    a = tmp_path / "a.stl"
+    a.write_text("solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 5 2\nendloop\nendfacet\nendsolid\n")
+    assert model_info(a)["size_mm"] == [10.0, 5.0, 2.0]
+    o = tmp_path / "b.obj"
+    o.write_text("v 0 0 0\nv 4 0 0\nv 4 4 0\nv 0 4 3\nf 1 2 3 4\n")
+    assert model_info(o)["triangles"] == 2
+    bad = tmp_path / "c.stl"
+    bad.write_bytes(b"\x00" * 10)
+    assert model_info(bad) == {}
+
+
+# ---------------------------------------------------------------- slicing
+def test_status_without_slicer(client):
+    s = client.get("/api/slicer/status").json()
+    assert s["installed"] is False and s["pinned"] == E.ORCA_VERSION and "jobs" in s
+    f = upload(client, "Krog.stl", cube_stl())
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "machine": "a", "process": "b", "filament": "c"})
+    assert r.status_code == 400 and "OrcaSlicer" in r.json()["detail"]
+    assert client.put("/api/slicer/path", json={"path": "/nope/orca"}).status_code == 400
+    assert "slicer.path" not in client.get("/api/settings").json()
+
+
+def test_options_follow_the_printer(client):
+    use_fake(client)
+    pid = add_sim(client, "Bambu", model="P1S")
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["machine"] == "Bambu Lab P1S 0.4 nozzle" and o["matched"]
+    assert o["process"] == "0.20mm Standard @BBL X1C"
+    assert any(p["label"] == "0.20mm Standard" for p in o["processes"])
+    assert o["filament"] and o["output"] == "gcode"          # a simulator isn't a Bambu printer
+    o2 = client.get("/api/slicer/options", params={"machine": "Creality K1C 0.4 nozzle"}).json()
+    assert o2["machine"] == "Creality K1C 0.4 nozzle" and o2["processes"]
+    hits = client.get("/api/slicer/machines", params={"q": "prusa mk4s"}).json()
+    assert hits and all("MK4S" in h["name"] for h in hits)
+
+
+def test_slice_stl_into_gcode(client):
+    use_fake(client)
+    pid = add_sim(client, "Bambu", model="P1S")
+    f = upload(client, "Krog.stl", cube_stl(), folder="Kroge")
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    petg = next(x["name"] for x in o["filaments"] if x["type"] == "PETG")
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "printer_id": pid, "machine": o["machine"],
+                                              "process": o["process"], "filament": petg, "supports": "auto",
+                                              "infill": 25, "copies": 2})
+    assert r.status_code == 201, r.text
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "done", j
+    g = client.get(f"/api/library/files/{j['result_id']}").json()
+    assert g["ext"] == ".gcode" and g["sliced"] and g["folder"] == "Kroge" and g["name"] == "Krog"
+    assert g["est_time_s"] == 3723 and g["filament_type"] == "PETG"
+    assert g["sliced_from"]["file_id"] == f["id"] and g["sliced_from"]["process"] == o["process"]
+    assert "Sliced in the app" in g["notes"]
+    log = [json.loads(x) for x in (client.tmp / "orca.log").read_text().splitlines()]
+    args = log[0]["args"]
+    assert "--repetitions" in args and args[args.index("--repetitions") + 1] == "2"
+    assert "--arrange" in args and "--export-3mf" not in args
+    proc = next(x["process"] for x in log if "process" in x)
+    assert proc["enable_support"] == "1" and proc["sparse_infill_density"] == "25%"
+    # the presets written for the run are gone again, and the choice is remembered for the printer
+    user = client.tmp / "slicer" / "orca-data" / "user" / "default"
+    assert not list(user.rglob("*.json"))
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["filament"] == petg and o["supports"] == "auto" and o["infill"] == 25
+    # the sliced file can go straight in the queue
+    assert client.post("/api/queue/items", json={"file_id": g["id"]}).status_code == 201
+
+
+def test_bambu_gets_a_sliced_3mf(client, monkeypatch):
+    use_fake(client)
+    import app.slicer.service as S
+    monkeypatch.setattr(S, "wants_3mf", lambda pv, machine: True)
+    f = upload(client, "Skilt.stl", cube_stl(30))
+    j = client.post("/api/slicer/jobs", json={"file_id": f["id"], "machine": "Bambu Lab P1S 0.4 nozzle",
+                                              "process": "0.20mm Standard @BBL X1C",
+                                              "filament": "Bambu PLA Basic @BBL X1C"}).json()
+    j = wait_job(client, j["id"])
+    g = client.get(f"/api/library/files/{j['result_id']}").json()
+    assert j["status"] == "done" and g["filename"] == "Skilt.gcode.3mf" and g["sliced"]
+
+
+def test_failed_slice_says_why(client, monkeypatch):
+    use_fake(client)
+    monkeypatch.setenv("FAKE_ORCA_FAIL", "-50")
+    f = upload(client, "Stor.stl", cube_stl(500))
+    j = client.post("/api/slicer/jobs", json={"file_id": f["id"], "machine": "Bambu Lab P1S 0.4 nozzle",
+                                              "process": "0.20mm Standard @BBL X1C",
+                                              "filament": "Generic PLA @System"}).json()
+    j = wait_job(client, j["id"])
+    assert j["status"] == "failed" and "too big" in j["error"]
+    assert client.get("/api/library/search").json()["total"] == 1
+
+
+def test_sliced_files_cant_be_sliced_again(client):
+    use_fake(client)
+    f = upload(client, "a.gcode", b"; generated by OrcaSlicer\nG28\n")
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "machine": "a", "process": "b", "filament": "c"})
+    assert r.status_code == 400
+    f = upload(client, "b.stl", cube_stl(5))
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"]})
+    assert r.status_code == 400 and "Choose" in r.json()["detail"]
+
+
+def test_self_test_with_fake(client):
+    use_fake(client)
+    r = client.post("/api/slicer/test").json()
+    assert r["ok"] and r["gcode_lines"] > 3, r

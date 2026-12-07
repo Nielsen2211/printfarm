@@ -270,3 +270,21 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .q-day-link:hover { background: var(--bg-2); color: var(--ink); }
 .q-day-link .i { width: 15px; height: 15px; }
 .pl-visits { margin-top: 1rem; }
+
+/* ---- slicing in the app (slicer.js) ---- */
+.sl-dialog h2 { margin: 0 2.5rem 1rem 0; overflow-wrap: anywhere; }
+.sl-dialog .form { gap: .9rem; }
+.sl-fil { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: .5rem; }
+.sl-fil select { min-width: 0; }
+.sl-pct { display: flex; align-items: center; gap: .4rem; }
+.sl-pct input { max-width: 8rem; }
+.sl-check { display: flex; align-items: center; gap: .5rem; font-size: .92rem; }
+.sl-bar { margin: .6rem 0 .9rem; }
+.sl-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.sl-set > .hint { margin: .2rem 0 .8rem; }
+.sl-set code { overflow-wrap: anywhere; }
+.sl-adv { margin-top: 1rem; }
+.sl-adv summary { cursor: pointer; color: var(--ink-2); font-size: .9rem; }
+.sl-adv .form { margin-top: .7rem; max-width: 520px; }
+@media (max-width: 560px) { .sl-fil { grid-template-columns: minmax(0, 1fr); } }
+.sl-dialog .field > .segmented, .sl-dialog .field > .counter { align-self: flex-start; }

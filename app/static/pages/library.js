@@ -8,11 +8,14 @@ import { lang, t, LOCALE } from "../i18n.js";
 import { $, act, api, confirmModal, deferWhileTouching, emptyState, esc, fmtDur, icon, pageHead, toast } from "../ui.js";
 import { facts, fmtAt, fmtGrams, live, openModal, swatches } from "../queue-common.js";
 import { addDialog, printNowDialog } from "./queue.js";
+import { modelFacts, sliceable, sliceDialog, slicerOn } from "../slicer.js";
 
 const PAGE = 60;
 const PRINT_EXT = /\.(gcode|3mf|gco|g|bgcode)$/i;
 const MODEL_EXT = /\.(stl|step|stp|obj|amf|ply|f3d|blend|scad|skp|fbx|3ds)$/i;
+const SLICE_EXT = /\.(stl|step|stp|obj)$/i;          // kept as models when slicing is on
 const ACCEPT = ".gcode,.3mf,.gco,.g,.bgcode";
+const accept = () => slicerOn() ? ACCEPT + ",.stl,.obj,.step,.stp" : ACCEPT;
 const SORTS = [
   ["relevance", "Best match"], ["recent", "Last used"], ["newest", "Newest first"], ["oldest", "Oldest first"],
   ["name", "Name A–Z"], ["name_desc", "Name Z–A"], ["time", "Shortest print"], ["time_desc", "Longest print"],
@@ -44,7 +47,7 @@ registerPage({
   render(main) {
     main.innerHTML = pageHead(t("Library"), t("Your print files."),
       `<label class="btn primary" for="lib-file">${icon("upload")}${t("Upload files")}</label>`) + `
-      <input type="file" id="lib-file" multiple accept="${ACCEPT}" hidden>
+      <input type="file" id="lib-file" multiple accept="${accept()}" hidden>
       <div id="lib-up"></div>
       <div id="lib-root"><div class="empty"><span class="spinner"></span></div></div>`;
     let token = 0;
@@ -77,7 +80,7 @@ registerPage({
 
 function drawEmpty() {
   $("#lib-root").innerHTML = `<label class="drop q-bigdrop" for="lib-file">${icon("upload", "lg")}<strong>${t("Drag your print files here")}</strong>
-    <span class="hint">${t("or click to choose. Sliced .gcode, .bgcode or .3mf.")}</span></label>`;
+    <span class="hint">${slicerOn() ? t("or click to choose. .gcode, .3mf, or 3D models (.stl, .obj, .step) to slice here.") : t("or click to choose. Sliced .gcode, .bgcode or .3mf.")}</span></label>`;
 }
 
 // ---------------------------------------------------------------- frame: side panel + toolbar
@@ -234,7 +237,7 @@ const tick = (f) => `<span class="lib-tick" title="${t("Select")}"><input type="
 
 function chipsOf(f, max = 3) {
   const out = [];
-  if (!f.sliced) out.push(`<span class="badge st-paused">${t("Not sliced")}</span>`);
+  if (!f.sliced) out.push(SLICE_EXT.test(f.filename || "") ? `<span class="tag">${t("3D model")}</span>` : `<span class="badge st-paused">${t("Not sliced")}</span>`);
   if (f.plates.length > 1) out.push(`<span class="tag">${f.plates.length} ${t("plates")}</span>`);
   if (view.folder == null && f.folder) out.push(`<span class="tag lib-ftag">${icon("folder")}${esc(f.folder.split("/").pop())}</span>`);
   f.tags.slice(0, max).forEach((x) => out.push(`<span class="tag lib-ttag">#${esc(x)}</span>`));
@@ -249,7 +252,7 @@ function card(f) {
     ${tick(f)}
     <div class="pic">${f.thumbnail_url ? `<img src="${esc(f.thumbnail_url)}" alt="" loading="lazy">` : icon("box", "lg")}</div>
     <div class="body"><strong title="${esc(f.name)}">${esc(f.name)}</strong>
-      <div class="q-meta">${facts(f).join("")}</div><div class="q-tags">${chipsOf(f)}</div></div></div>`;
+      <div class="q-meta">${[...facts(f), ...modelFacts(f)].join("")}</div><div class="q-tags">${chipsOf(f)}</div></div></div>`;
 }
 
 function rowsHtml(items) {
@@ -394,8 +397,9 @@ function warnSkipped(models, other) {
 }
 
 function uploadFiles(all, done) {
-  const files = all.filter((f) => PRINT_EXT.test(f.name));
-  warnSkipped(all.filter((f) => MODEL_EXT.test(f.name)), all.filter((f) => !PRINT_EXT.test(f.name) && !MODEL_EXT.test(f.name)));
+  const ok = (f) => PRINT_EXT.test(f.name) || (slicerOn() && SLICE_EXT.test(f.name));
+  const files = all.filter(ok);
+  warnSkipped(all.filter((f) => !ok(f) && MODEL_EXT.test(f.name)), all.filter((f) => !ok(f) && !MODEL_EXT.test(f.name)));
   if (!files.length) return;
   const box = $("#lib-up");
   const fd = new FormData();
@@ -439,11 +443,16 @@ async function fileDialog(id, reload) {
   const { el, close } = openModal(`
     <div class="q-file-head"><div class="pic">${f.thumbnail_url ? `<img src="${esc(f.thumbnail_url)}" alt="">` : icon("box", "lg")}</div>
       <div><h2>${esc(f.name)}</h2><div class="hint" style="word-break:break-all">${esc(f.filename)}</div>
-        ${!f.sliced ? `<div class="alert warn" style="margin-top:.7rem">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf.")}</span></div>` : ""}
-        <div class="btn-row" style="margin-top:1rem"><button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
-          <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button></div>
+        ${!f.sliced && !sliceable(f) ? `<div class="alert warn" style="margin-top:.7rem">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf.")}</span></div>` : ""}
+        ${f.sliced_from ? `<p class="hint" style="margin-top:.5rem">${t("Sliced from")} <a href="#" id="fd-src">${esc(f.sliced_from.name)}</a></p>` : ""}
+        <div class="btn-row" style="margin-top:1rem">${sliceable(f) ? `<button class="btn primary" id="fd-slice">${icon("layers")}${t("Slice")}</button>`
+          : `<button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
+          <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button>`}</div>
         ${f.queued.length ? `<p class="hint">${t("In the queue")}: ${f.queued.map((q) => `${q.remaining} ${t("pcs")}`).join(", ")}</p>` : ""}</div></div>
-    <h3 class="q-h3">${t("From the slicer")}</h3><dl class="kv">
+    ${f.model ? `<h3 class="q-h3">${t("3D model")}</h3><dl class="kv">
+      ${f.model.size_mm ? `<dt>${t("Size")}</dt><dd>${f.model.size_mm.map((v) => Math.round(v * 10) / 10).join(" × ")} mm</dd>` : ""}
+      ${f.model.triangles ? `<dt>${t("Triangles")}</dt><dd>${f.model.triangles.toLocaleString(LOCALE)}</dd>` : ""}
+      <dt>${t("Printed")}</dt><dd>${f.print_count ? `${f.print_count}×` : t("not yet")}</dd></dl>` : `<h3 class="q-h3">${t("From the slicer")}</h3><dl class="kv">
       <dt>${t("Print time")}</dt><dd>${f.est_time_s ? fmtDur(f.est_time_s) : t("unknown")}</dd>
       <dt>${t("Filament in total")}</dt><dd>${f.filament_g ? fmtGrams(f.filament_g) : t("unknown")}</dd>
       ${fil}
@@ -451,7 +460,7 @@ async function fileDialog(id, reload) {
       ${f.layer_height ? `<dt>${t("Layer height")}</dt><dd>${f.layer_height} mm</dd>` : ""}
       ${f.slicer ? `<dt>${t("Program")}</dt><dd>${esc(f.slicer)}</dd>` : ""}
       <dt>${t("Printed")}</dt><dd>${f.print_count ? `${f.print_count}× · ${t("last")} ${esc(fmtAt(f.last_printed_at))}` : t("not yet")}</dd>
-    </dl>${plates}
+    </dl>`}${plates}
     <form class="form" id="fd-form"><h3 class="q-h3">${t("Name, folder and tags")}</h3>
       <div class="two"><div class="field"><label for="fd-name">${t("Name")}</label><input id="fd-name" maxlength="120" value="${esc(f.name)}"></div>
       <div class="field"><label for="fd-folder">${t("Folder")}</label><input id="fd-folder" maxlength="200" list="fd-folders" value="${esc(f.folder)}" placeholder="${t("E.g. Hooks or Customers/Ole")}">
@@ -463,8 +472,11 @@ async function fileDialog(id, reload) {
         <a class="btn ghost" href="/api/library/files/${f.id}/download">${t("Download file")}</a>
         <span class="spacer"></span><button class="btn primary" type="submit">${t("Save")}</button></div></form>`, { wide: true });
   api("/api/library/folders").then((fs) => { const dl = el.querySelector("#fd-folders"); if (dl) dl.innerHTML = fs.map((x) => `<option value="${esc(x)}">`).join(""); }).catch(() => {});
-  el.querySelector("#fd-queue").onclick = () => { close(); addDialog(f); };
-  el.querySelector("#fd-now").onclick = () => { close(); printNowDialog(null, f); };
+  const q = el.querySelector("#fd-queue"), now = el.querySelector("#fd-now"), sl = el.querySelector("#fd-slice"), src = el.querySelector("#fd-src");
+  if (q) q.onclick = () => { close(); addDialog(f); };
+  if (now) now.onclick = () => { close(); printNowDialog(null, f); };
+  if (sl) sl.onclick = () => { close(); sliceDialog(f, { onDone: () => reload && reload(), openFile: (rid) => fileDialog(rid, reload) }); };
+  if (src) src.onclick = (e) => { e.preventDefault(); close(); fileDialog(f.sliced_from.file_id, reload); };
   el.querySelector("#fd-form").onsubmit = async (e) => {
     e.preventDefault();
     const body = { name: el.querySelector("#fd-name").value.trim(), folder: el.querySelector("#fd-folder").value.trim(),

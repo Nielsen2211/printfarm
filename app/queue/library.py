@@ -9,20 +9,21 @@ import time
 from pathlib import Path
 
 from ..db import Database
-from .metadata import FileMeta, clean_model, parse_file, thumbnail_of
+from .metadata import FileMeta, clean_model, model_meta, parse_file, thumbnail_of
 from .search import Matcher, index_text, words
 from ..i18n import tr
 
 ALLOWED = (".gcode", ".3mf", ".gco", ".g", ".bgcode")
+SLICEABLE = (".stl", ".obj", ".step", ".stp")   # 3D models kept for slicing in the app (and .3mf projects)
 GCODE_ALIASES = (".gco", ".g")          # stored as .gcode, because printers only take that name
-MODEL_EXT = (".stl", ".step", ".stp", ".obj", ".amf", ".ply", ".f3d", ".blend", ".scad", ".skp", ".fbx", ".3ds")
+MODEL_EXT = (".amf", ".ply", ".f3d", ".blend", ".scad", ".skp", ".fbx", ".3ds")   # 3D models OrcaSlicer can't read
 SORTS = ("relevance", "recent", "newest", "oldest", "name", "name_desc", "time", "time_desc",
          "filament", "filament_desc", "size_desc", "most_printed")
 TIME_RANGES = {"short": (None, 3600), "medium": (3600, 4 * 3600), "long": (4 * 3600, 12 * 3600), "xlong": (12 * 3600, None)}
 
 
 def display_name(filename: str) -> str:
-    n = re.sub(r"(\.gcode)?\.3mf$|\.(gcode|gco|g|bgcode)$", "", filename, flags=re.I)
+    n = re.sub(r"(\.gcode)?\.3mf$|\.(gcode|gco|g|bgcode|stl|obj|step|stp)$", "", filename, flags=re.I)
     return n.replace("_", " ").strip() or filename
 
 
@@ -130,6 +131,7 @@ class Library:
         r.update(
             sliced=bool(r["sliced"]), has_thumb=bool(r["has_thumb"]),
             slicer=meta.get("slicer", ""), nozzle=meta.get("nozzle"), layer_height=meta.get("layer_height"),
+            model=meta.get("model"), sliced_from=meta.get("sliced_from"),
             plates=plates, filament_types=types, colors=colors,
             filament_type="/".join(types), tags=tags,
             thumbnail_url=f"/api/library/files/{r['id']}/thumbnail" if r["has_thumb"] else None,
@@ -341,10 +343,12 @@ class Library:
         filename = safe_filename(filename)
         ext = file_ext(filename)
         if ext in MODEL_EXT:
-            raise ValueError(tr("{name} is a 3D model, not a print file. Slice it first in Bambu Studio, OrcaSlicer or "
-                                "PrusaSlicer and upload the .gcode or .3mf it makes.", name=filename))
-        if ext not in ALLOWED:
-            raise ValueError(tr("Only .gcode, .bgcode and .3mf files can go in the library"))
+            raise ValueError(tr("{name} can't be sliced here. Save it as .stl, .obj, .step or .3mf, or slice it in "
+                                "your own slicer and upload the .gcode or .3mf it makes.", name=filename))
+        if ext not in ALLOWED and ext not in SLICEABLE:
+            raise ValueError(tr("Only .gcode, .bgcode, .3mf, .stl, .obj and .step files can go in the library"))
+        if ext == ".stp":
+            filename, ext = filename[:-4] + ".step", ".step"
         if ext in GCODE_ALIASES:
             filename, ext = filename[: -len(ext)] + ".gcode", ".gcode"
         h = hashlib.sha256()
@@ -357,7 +361,10 @@ class Library:
             v = self.get(dup["id"])
             v["duplicate"] = True
             return v
-        meta: FileMeta = parse_file(tmp_path, filename)
+        if ext in SLICEABLE:
+            meta = model_meta(tmp_path, filename)
+        else:
+            meta = parse_file(tmp_path, filename)
         first = meta.plates[0] if meta.plates else None
         fid = self.db.execute(
             "INSERT INTO library_files (name, filename, ext, size, sha256, folder, meta, sliced, printer_model,"
@@ -427,6 +434,23 @@ class Library:
             t.unlink(missing_ok=True)
         for t in self.root.joinpath("thumbs").glob(f"{fid}_*.png"):
             t.unlink(missing_ok=True)
+
+    def copy_thumbnail(self, src: int, dest: int):
+        """Give ``dest`` the picture of ``src`` (a sliced file without its own picture gets the model's)."""
+        try:
+            shutil.copyfile(self.thumb_path(src), self.thumb_path(dest))
+        except OSError:
+            return
+        self.db.execute("UPDATE library_files SET has_thumb = 1 WHERE id = ?", (dest,))
+
+    def annotate(self, fid: int, **fields):
+        """Add keys to a file's metadata (e.g. ``sliced_from`` for a file the app sliced)."""
+        r = self.db.one("SELECT meta FROM library_files WHERE id = ?", (fid,))
+        if not r:
+            return
+        meta = json.loads(r["meta"] or "{}")
+        meta.update(fields)
+        self.db.execute("UPDATE library_files SET meta = ? WHERE id = ?", (json.dumps(meta), fid))
 
     def mark_printed(self, fid: int):
         self.db.execute("UPDATE library_files SET print_count = print_count + 1, last_printed_at = ? WHERE id = ?",
