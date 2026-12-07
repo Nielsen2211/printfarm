@@ -1,7 +1,6 @@
 // Filament page: what to bring to the printers, drying, shopping list, stock per colour and every spool.
 import "../lang/da/filament.js";
 import { registerPage } from "../router.js";
-import { registerSetupStep } from "../setup.js";
 import { registerDashboardSection, registerPrinterSection } from "../extensions.js";
 import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, fmtDur, fmtWhen, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
@@ -428,7 +427,8 @@ function spoolForm(spool = null, preset = {}) {
         <div class="row"><input id="color_name" value="${esc(v.color_name)}" maxlength="40" placeholder="${t("Colour name, e.g. Jade White")}" style="flex:1"><input id="color_hex" type="color" value="${esc(v.color_hex)}" title="${t("Pick the exact colour")}"></div></div>
       <div class="two">
         <div class="field"><label for="brand">${t("Brand")} <span class="hint">(${t("optional")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="Bambu, Prusament, eSun …" list="brands"></div>
-        <div class="field"><label for="price">${t("Price per spool")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0"></div>
+        <div class="field"><label for="price">${t("Price per spool")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0">
+          <span class="hint">${t("What you paid for this spool. Used to work out what each print costs.")}</span></div>
       </div>
       <div class="field"><label>${t("Filament on the spool (net)")}</label><div class="picks" id="wts">${WEIGHTS.map((w) => `<button type="button" data-v="${w}" aria-pressed="${w === v.net_weight_g}">${fmtG(w)}</button>`).join("")}
         <input id="net" type="number" min="1" value="${v.net_weight_g}" style="width:110px;padding:.35rem .6rem;border:1px solid var(--line);border-radius:9px;background:var(--bg)"> <span class="hint" style="align-self:center">g</span></div></div>
@@ -475,37 +475,6 @@ function spoolForm(spool = null, preset = {}) {
     if (r) { closeModal(); await load(); }
   };
 }
-
-// ---------------------------------------------------------------- setup wizard step
-registerSetupStep({
-  id: "filament", order: 40,
-  when: (d) => d.modules.filament,
-  title: "What does your filament cost?",
-  lead: "Then PrintFarm can tell you what each print costs. Just a rough number, you can change it any time.",
-  render(el) {
-    el.innerHTML = `<div class="spinner"></div>`;
-    let s = null;
-    api("/api/filament/settings").then((r) => {
-      s = r;
-      el.innerHTML = `<div class="card pad-lg form" style="max-width:560px">
-        <div class="field"><label for="wz-ppk">${t("Price per kg of filament")} (${esc(s.currency)})</label>
-          <input id="wz-ppk" type="number" min="0" step="1" value="${s.default_price_per_kg}">
-          <span class="hint">${t("A 1 kg spool of PLA typically costs 150-200 kr.")}</span></div>
-        <div class="field"><label for="wz-kwh">${t("Electricity price per kWh")} (${esc(s.currency)})</label>
-          <input id="wz-kwh" type="number" min="0" step="0.1" value="${s.kwh_price}">
-          <span class="hint">${t("It's on your electricity bill. Typically 2-3 kr in Denmark.")}</span></div></div>
-        <p class="hint" style="margin-top:1rem">${t("You can enter your spools afterwards under Filament.")}</p>`;
-    }).catch(() => { el.innerHTML = ""; });
-    return {
-      canSkip: true,
-      save: async () => {
-        if (!s) return;
-        await api("/api/filament/settings", { method: "PUT", body: {
-          default_price_per_kg: +$("#wz-ppk").value || 0, kwh_price: +$("#wz-kwh").value || 0 } });
-      },
-    };
-  },
-});
 
 // ---------------------------------------------------------------- dashboard + printer drawer
 // A small cache of /api/filament/overview shared by the dashboard section and the printer drawer,

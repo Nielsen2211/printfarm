@@ -1,7 +1,8 @@
 """/api/gettingstarted: the "Get started" checklist on the dashboard.
 
 Steps: add your printer, add your filament (only with the filament module), send your first print, open PrintFarm
-on your phone. A step that was done once stays done (deleting the printer later does not bring the list back).
+on your phone. Optional extras, not counted: reach PrintFarm away from home (Tailscale / Cloudflare public link)
+and phone messages. A step that was done once stays done (deleting the printer later does not bring the list back).
 "Open on your phone" ticks itself the first time a phone asks for this list. The owner can hide the list.
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ from ..settings import Settings
 add_translations("da", {"Unknown step": "Ukendt trin"})
 
 STEPS = ("printer", "filament", "print", "phone")
+OPTIONAL = ("remote", "notify")
 _PHONE = re.compile(r"Mobi|Android|iPhone|iPad|iPod", re.I)
 
 
@@ -36,6 +38,9 @@ def create_router(app, db, manager) -> APIRouter:
     def checks() -> dict[str, bool]:
         real = real_printers()
         out = {"printer": bool(real), "filament": False, "print": False, "phone": False}
+        link = getattr(app.state, "publiclink", None)
+        out["remote"] = getattr(link, "phase", "off") == "on"
+        out["notify"] = bool(db.one("SELECT 1 AS x FROM notify_channels LIMIT 1"))
         if settings.module_enabled("filament"):
             out["filament"] = bool(db.one("SELECT 1 AS x FROM filament_spools LIMIT 1"))
         if real:
@@ -60,6 +65,7 @@ def create_router(app, db, manager) -> APIRouter:
             "hidden": bool(prefs.get("hidden")),
             "complete": all(s in done for s in steps),
             "steps": [{"id": s, "done": s in done} for s in steps],
+            "optional": [{"id": s, "done": s in done} for s in OPTIONAL],
             "demo": demo and "printer" not in done,
             "local_url": (ln.state().get("url") if ln else None),
             "printer_network": pn.hint() if pn else {"available": False, "on": False},
@@ -71,7 +77,7 @@ def create_router(app, db, manager) -> APIRouter:
 
     @r.put("/steps/{step}")
     def set_step(step: str, body: StepIn):
-        if step not in STEPS:
+        if step not in STEPS + OPTIONAL:
             raise HTTPException(404, tr("Unknown step"))
         done = set(prefs.get("done") or [])
         (done.add if body.done else done.discard)(step)

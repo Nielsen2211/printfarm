@@ -65,15 +65,18 @@ registerPage({
       ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap;gap:1rem">
           <span class="big-ico ok">${icon("shield")}</span>
           <div style="flex:1;min-width:220px"><h2>${t("Login is on")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("Only people who know the password can see and control your printers.")}</p></div>
-          <div class="btn-row"><button class="btn" id="chpw">${icon("edit")}${t("Change password")}</button>
+          <p class="muted" style="margin:.3rem 0 0">${auth.username
+            ? t("You log in as {name}. Only people who know the login can see and control your printers.", { name: `<b>${esc(auth.username)}</b>` })
+            : t("Only people who know the password can see and control your printers.")}</p></div>
+          <div class="btn-row"><button class="btn" id="chuser">${icon("edit")}${auth.username ? t("Change username") : t("Add a username")}</button>
+          <button class="btn" id="chpw">${icon("edit")}${t("Change password")}</button>
           <button class="btn ghost" id="lo">${icon("logout")}${t("Log out")}</button></div></div>
           <p class="hint" style="margin:1rem 0 0">${t("Forgot it? Run {cmd} on the computer PrintFarm runs on.", { cmd: "<code>python run.py --reset-password</code>" })}
           <button class="linkish" id="offpw">${t("Turn login off")}</button></p></section>`
       : `<section class="card pad-lg form"><div class="row" style="gap:1rem;align-items:flex-start">
           <span class="big-ico warn">${icon("lock")}</span>
-          <div style="flex:1"><h2>${t("Protect PrintFarm with a password")}</h2>
-          <p class="muted" style="margin:.3rem 0 0">${t("Right now anyone on your Wi-Fi can open PrintFarm and stop a print. With a password, only you can, also from your phone when you are away.")}</p></div></div>
+          <div style="flex:1"><h2>${t("Create your login")}</h2>
+          <p class="muted" style="margin:.3rem 0 0">${t("Right now anyone on your Wi-Fi can open PrintFarm and stop a print. With a login, only you can, also from your phone when you are away.")}</p></div></div>
           <div id="newpw" style="margin-top:1rem"></div>
           <div class="btn-row end"><button class="btn primary" id="setpw">${icon("lock")}${t("Turn on login")}</button></div></section>`;
 
@@ -244,13 +247,26 @@ registerPage({
       ["#h-port", "#h-redirect"].forEach((id) => { const el = $(id, main); if (el && https?.mode !== "off") el.onchange = () => saveHttps(httpsBody(https.mode)); });
       const newpw = $("#newpw", main);
       if (newpw) {
-        const f = passwordFields(newpw);
+        const f = passwordFields(newpw, { username: true });
         $("#setpw", main).onclick = () => act(async () => {
           const pw = f.check();
-          await api("/api/auth/password", { method: "POST", body: { new: pw, remember: true } });
+          await api("/api/auth/password", { method: "POST", body: { new: pw, username: f.username(), remember: true } });
           await draw();
         }, t("Login is on. This device stays logged in."));
       }
+      if ($("#chuser", main)) $("#chuser", main).onclick = () => {
+        openModal(`<h2>${auth.username ? t("Change username") : t("Add a username")}</h2><form class="form" onsubmit="return false">
+            <div class="field"><label for="m-user">${t("Username")}</label>
+              <input id="m-user" maxlength="40" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(auth.username || "")}" placeholder="${t("E.g. your first name")}"></div>
+            <div class="field"><label for="m-cur">${t("Current password")}</label><input id="m-cur" type="password" autocomplete="current-password"></div></form>
+          <p class="hint">${t("From now on you log in with the username and the password.")}</p>
+          <div class="btn-row end"><button class="btn ghost" data-close>${t("Cancel")}</button><button class="btn primary" id="m-ok">${t("Save")}</button></div>`);
+        $("[data-close]").onclick = closeModal;
+        $("#m-ok").onclick = () => act(async () => {
+          await api("/api/auth/username", { method: "POST", body: { username: $("#m-user").value, current: $("#m-cur").value } });
+          closeModal(); await draw();
+        }, t("Saved"));
+      };
       if ($("#chpw", main)) $("#chpw", main).onclick = () => {
         openModal(`<h2>${t("Change password")}</h2><div class="form" id="m-pw"></div>
           <p class="hint">${t("Other devices are logged out and must log in with the new password.")}</p>

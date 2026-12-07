@@ -10,6 +10,7 @@ import { FOUND_FIELD, FOUND_HELP, foundNote } from "./brands.js";
 import { $, $$, act, api, esc, icon } from "./ui.js";
 import { KIND_INFO, t } from "./i18n.js";
 import { placements, profile, store } from "./store.js";
+import { pictureHtml } from "./pictures.js";
 
 const FIELD = {
   access_code: { label: () => t("Access Code"), placeholder: "12345678", type: "password", help: "bambu", maxlength: 8 },
@@ -46,15 +47,15 @@ function niceName(kind, info = {}, found = {}) {
 }
 
 export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false } = {}) {
-  const st = { found: null, scanning: false, rows: new Map(), manual: null, extra: [] };
+  const st = { found: null, scanning: false, rows: new Map(), manual: null, extra: [], pics: new Map() };
   const key = (f) => f.serial || f.host;
 
   el.innerHTML = `
-    <section class="card pad-lg">
+    <section class="card pad-lg scan-card" id="scan-card">
       <div class="row" style="align-items:flex-start;gap:1rem">
-        <span class="ti-lg">${icon("wifi")}</span>
+        <span class="ti-lg scan-ico">${icon("wifi")}</span>
         <div style="flex:1;min-width:0">
-          <div class="row" style="flex-wrap:wrap"><h2 style="flex:1">${t("Printers on your network")}</h2>
+          <div class="row" style="flex-wrap:wrap"><h2 style="flex:1">${t("Printers on your network")} <span id="added-count"></span></h2>
             <button class="btn ghost sm" id="rescan">${icon("search")}${t("Search again")}</button></div>
           <p class="muted" style="margin:.25rem 0 1rem">${t("Turn on the printer and put it on the same network as this computer. Then it shows up here.")}</p>
           <div id="found"></div>
@@ -64,17 +65,19 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
             <datalist id="places">${placements().map((g) => `<option value="${esc(g)}">`).join("")}</datalist></div>` : ""}
         </div></div>
     </section>
-    <section class="card pad-lg" style="margin-top:1rem">
+    ${compact ? `<details class="card pad-lg more-ways" style="margin-top:1rem"><summary>${t("Printer not on the list?")}</summary>` : ""}
+    <section class="${compact ? "" : "card pad-lg"}" style="margin-top:1rem">
       <h3>${t("Do you know the printer's IP address?")}</h3>
       <p class="muted" style="margin:.25rem 0 .8rem">${t("Type it, and we'll work out which printer it is.")}</p>
       <form class="row" id="idform" style="flex-wrap:wrap"><input id="ip" class="input" style="max-width:280px" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" inputmode="decimal">
         <button class="btn" id="idbtn">${icon("search")}${t("Find the printer")}</button></form>
       <div id="idres" style="margin-top:.8rem"></div>
     </section>
-    <details class="card pad-lg" style="margin-top:1rem" id="manual-box">
+    <details class="${compact ? "sub-more" : "card pad-lg"}" style="margin-top:1rem" id="manual-box">
       <summary style="cursor:pointer;font-weight:650">${t("Choose the printer type myself")}</summary>
       <div id="manual" style="margin-top:1rem"></div>
     </details>
+    ${compact ? "</details>" : ""}
     <div class="btn-row" style="margin-top:1.2rem">${onCancel && !compact ? `<button class="btn ghost" id="cancel">${t("Cancel")}</button>` : ""}
       <span class="spacer"></span>${onDone && !compact ? `<button class="btn primary" id="done">${t("Finished")}</button>` : ""}</div>`;
 
@@ -102,8 +105,13 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
     const box = $("#found", el);
     if (!box) return;
     const list = allRows();
+    $("#scan-card", el)?.classList.toggle("scanning", st.scanning);
+    const added = [...st.rows.values()].filter((r) => r.added).length;
+    const cnt = $("#added-count", el);
+    if (cnt) cnt.innerHTML = added ? `<span class="badge st-success">${icon("check")}${t("{n} added", { n: added })}</span>` : "";
     if (st.scanning && !list.length) {
-      box.innerHTML = `<div class="row muted"><span class="spinner"></span>${t("Looking for printers… it takes a few seconds.")}</div>`;
+      box.innerHTML = `<div class="scan-wait"><span class="scan-bar"><i></i></span>
+        <span class="muted">${t("Looking for printers… it takes a few seconds.")}</span></div>`;
       return;
     }
     if (!list.length) {
@@ -116,6 +124,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
       ${easy.length > 1 ? `<button class="btn sm" id="addall" style="margin-top:.7rem">${icon("plus")}${t("Add all {n} without a code", { n: easy.length })}</button>` : ""}
       ${st.scanning ? `<div class="row muted" style="margin-top:.6rem"><span class="spinner" style="width:16px;height:16px;border-width:2px"></span>${t("Still searching…")}</div>` : ""}`;
     $$("[data-row]", box).forEach((r) => bindRow(r, list.find((f) => key(f) === r.dataset.row)));
+    probePics(box);
     if (focusRow && act0?.matches("input")) {
       const again = $(`[data-row="${CSS.escape(focusRow)}"] input`, box);
       if (again) { again.focus(); try { again.setSelectionRange(caret, caret); } catch {} }
@@ -139,7 +148,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
     else if (!f.needs.length) right = `<button class="btn primary sm" data-add>${icon("plus")}${t("Add")}</button>`;
     const field = !f.known && !rs.added && !rs.busy && f.needs.length && f.kind !== "octoprint" ? (FOUND_FIELD[`${f.kind}.${f.needs[0]}`] || FIELD[f.needs[0]]) : null;
     return `<div class="found-row ${rs.added ? "done" : ""}" data-row="${esc(key(f))}">
-      <div class="found-main"><span class="ti">${icon(rs.added ? "check" : info.icon || "printer")}</span>
+      <div class="found-main">${foundPic(f, rs, info)}
         <div style="flex:1;min-width:0"><strong>${esc(rs.added ? rs.added : title)}</strong><div class="hint">${esc(sub)}</div></div>${right}</div>
       ${field ? `<form class="found-field" data-form>
         <input class="input" data-k="${f.needs[0]}" type="${field.type}" ${field.maxlength ? `maxlength="${field.maxlength}"` : ""} placeholder="${esc(field.label())}${field.placeholder ? ` · ${esc(field.placeholder)}` : ""}" autocomplete="off" spellcheck="false" aria-label="${esc(field.label())}" value="${esc(rs.value || "")}">
@@ -151,6 +160,29 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
         <a href="${esc(rs.octo)}" target="_blank" rel="noopener">${t("Open OctoPrint again")}</a></span></div>` : ""}
       ${rs.error ? `<div class="alert found-help">${icon("alert")}<div>${esc(rs.error)}${(KIND_INFO[f.kind]?.tips || []).length ? `<ul>${KIND_INFO[f.kind].tips.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div></div>` : ""}
     </div>`;
+  }
+
+  // The maker's photo of a found printer, before it is added. The server fetches it the first time
+  // (a 404 meanwhile), so a missing picture is asked for again a few times.
+  const picUrl = (f) => `/api/pictures/model?model=${encodeURIComponent(f.model || f.name || "")}&kind=${encodeURIComponent(f.kind)}`;
+  function foundPic(f, rs, info) {
+    if (rs.printer && pictureHtml(rs.printer, "sm")) return pictureHtml(rs.printer, "sm");
+    const ico = `<span class="ti">${icon(rs.added ? "check" : info.icon || "printer")}</span>`;
+    const pic = st.pics.get(picUrl(f));
+    if (pic === "ok") return `<span class="ppic ppic-sm"><img src="${esc(picUrl(f))}" alt="" draggable="false"></span>`;
+    if (!f.model || (typeof pic === "number" && pic >= 3) || pic === "wait") return ico;
+    return ico + `<img class="pic-probe" data-probe="${esc(picUrl(f))}" src="${esc(picUrl(f))}${pic ? `&try=${pic}` : ""}" alt="" hidden>`;
+  }
+  function probePics(box) {
+    $$("[data-probe]", box).forEach((img) => {
+      const url = img.dataset.probe;
+      img.onload = () => { st.pics.set(url, "ok"); drawFound(); };
+      img.onerror = () => {
+        const n = (st.pics.get(url) || 0) + 1;
+        st.pics.set(url, "wait");
+        setTimeout(() => { st.pics.set(url, n); drawFound(); }, 3000);
+      };
+    });
   }
 
   function bindRow(r, f) {
@@ -184,7 +216,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
     try {
       const p = await api("/api/printers", { method: "POST", body });
       store.printers.set(p.id, p);
-      setRow(f, { busy: null, added: p.name });
+      setRow(f, { busy: null, added: p.name, printer: p });
       onAdded?.(p);
     } catch (e) { setRow(f, { busy: null, error: e.message }); }
   }
