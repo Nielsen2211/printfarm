@@ -42,16 +42,16 @@ function render(main) {
   const list = printersList();
   if (!list.length) {
     if ($(".gs-empty", main)) return;  // the empty screen is already up
-    main.innerHTML = emptyState({
-      title: t("Let's add your first printer"),
-      text: t("We can find it automatically on your network. No printer at hand? Try the demo printers."),
-      actions: `<a class="btn primary lg" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>
-        <button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>`,
-    });
-    $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : ["business", "inhouse"].includes(profile()) ? 6 : 2 } })); };
+    // First thing after the setup guide: a greeting and the "Get started" list, whose first step adds the printer.
+    const name = store.settings.farm_name;
+    main.innerHTML = `<div class="first-run"><section class="hero"><div>
+        <h1>${esc(name ? `${greeting()} · ${name}` : greeting())}</h1>
+        <p>${t("Add your first printer, and you are ready to print. PrintFarm finds most printers on your network by itself.")}</p></div>
+        ${store.settings["dev.demo"] ? `<button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>` : ""}</section></div>`;
+    if ($("#demo")) $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : ["business", "inhouse"].includes(profile()) ? 6 : 2 } })); };
     const gs = document.createElement("div");
     gs.className = "gs-empty";
-    main.append(gs);
+    $(".first-run", main).append(gs);
     swapSections(() => mountGettingStarted(gs));
     return;
   }

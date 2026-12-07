@@ -37,6 +37,7 @@ def test_checklist_ticks_itself(app_client):
     st, done = steps(c)
     assert list(done) == ["printer", "filament", "print", "phone"]
     assert not any(done.values()) and not st["complete"] and not st["hidden"]
+    assert [(o["id"], o["done"]) for o in st["optional"]] == [("remote", False), ("notify", False)]
 
     # demo printers do not count as your printer
     assert c.post("/api/demo", json={"count": 1}).status_code == 201
@@ -171,3 +172,13 @@ def test_local_name_api(app_client):
     assert st["enabled"] and st["name"] == "printfarm" and st["status"] == "off"  # PRINTFARM_NO_MDNS in tests
     assert c.put("/api/localname", json={"enabled": True, "name": "Værksted"}).json()["name"] == "vaerksted"
     assert c.put("/api/localname", json={"enabled": True, "name": "!!!"}).status_code == 400
+
+
+def test_optional_extras_do_not_block_complete(app_client):
+    app, c = app_client
+    app.state.db.execute("INSERT INTO notify_channels (kind, name, config, created_at) VALUES ('push', 'Phone', '{}', 0)")
+    st, _ = steps(c)
+    assert {o["id"]: o["done"] for o in st["optional"]} == {"remote": False, "notify": True}
+    for s in ("printer", "filament", "print", "phone"):
+        c.put(f"/api/gettingstarted/steps/{s}", json={"done": True})
+    assert c.get("/api/gettingstarted").json()["complete"] is True   # remote access is still optional
