@@ -1,24 +1,26 @@
 /* ---- update icon in the menu + updates dialog (updates.js) and system updates card (osupdate.js) ---- */
-.upd-btn { position: absolute; top: 1.3rem; right: .8rem; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
-  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); color: var(--accent);
-  cursor: pointer; box-shadow: 0 4px 12px -6px var(--accent); animation: upd-in .35s var(--ease); }
-.upd-btn[hidden] { display: none; }
-.upd-btn:hover { background: var(--accent); color: var(--accent-ink); }
-.upd-btn .i { width: 19px; height: 19px; stroke-width: 2.2; }
+/* Always in the menu next to the name: quiet when everything is up to date, violet with a count when not. */
+.upd-btn { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px;
+  border: 1px solid transparent; background: transparent; color: var(--ink-3); cursor: pointer; }
+.upd-btn:hover { background: var(--bg-2); color: var(--ink); }
+.upd-btn.has { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); color: var(--accent); animation: upd-in .35s var(--ease); }
+.upd-btn.has:hover { background: var(--accent); color: var(--accent-ink); }
+.upd-btn .i { display: block; width: 19px; height: 19px; stroke-width: 2.1; }
 .upd-btn.running .i { animation: upd-pulse 1.4s ease-in-out infinite; }
 .upd-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.upd-dot { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--failed); color: #fff;
-  font-size: .68rem; font-weight: 750; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; border: 2px solid var(--panel); box-sizing: content-box; }
-.sidebar .brand { padding-right: 2.8rem; min-width: 0; }
-.sidebar .brand #brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-dot { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--failed); color: #fff;
+  font-size: .66rem; font-weight: 750; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; border: 2px solid var(--panel); box-sizing: content-box; }
 @keyframes upd-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes upd-pulse { 50% { transform: translateY(-2px); opacity: .6; } }
-@media (max-width: 760px) {
-  .upd-btn { position: sticky; right: 0; top: auto; margin: 0 .2rem 0 auto; flex: none; }
-  .sidebar .brand { padding-right: .4rem; }
-  .upd-btn { width: auto; height: 32px; display: inline-flex; align-items: center; gap: .3rem; padding: 0 .4rem 0 .45rem; }
-  .upd-dot { position: static; border: 0; }
-}
+@media (max-width: 760px) { .upd-btn { width: 40px; height: 40px; } }
+
+.upd-links { display: grid; gap: .4rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.upd-link { display: flex; align-items: center; gap: .8rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
+.upd-link:hover { border-color: var(--line-2); background: var(--bg); }
+.upd-link > .i:first-child { color: var(--accent); }
+.upd-link > span { flex: 1; min-width: 0; display: grid; }
+.upd-link small { color: var(--ink-2); font-size: .85rem; }
+.upd-link > .i:last-child { color: var(--ink-3); }
 
 #upd-dialog .upd-head { display: flex; gap: .9rem; align-items: flex-start; margin-bottom: .6rem; }
 #upd-dialog .upd-head > div { flex: 1; }

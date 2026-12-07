@@ -1,10 +1,10 @@
 /* ---- getting started checklist (getting-started.js) ---- */
-.gs { padding: 1.1rem 1.2rem; margin-bottom: 1rem; border-top: 4px solid var(--accent); }
+.gs { padding: 1.1rem 1.2rem; margin-bottom: 1.2rem; border-top: 3px solid var(--accent); }
 .gs-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .gs-head > div:first-child { flex: 1; min-width: 12rem; }
 .gs-head h2 { margin: 0; font-size: 1.15rem; }
 .gs-head p { margin: .15rem 0 0; }
-.gs-bar { width: 140px; height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.gs-bar { width: 140px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .gs-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
 .gs-steps { list-style: none; margin: .9rem 0 0; padding: 0; display: grid; gap: .1rem; }
 .gs-steps li { display: flex; align-items: center; gap: .9rem; padding: .7rem .2rem; border-top: 1px solid var(--line); }

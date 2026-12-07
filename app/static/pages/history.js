@@ -26,7 +26,7 @@ registerPage({
       <div class="stats" style="margin-bottom:1rem">
         ${stat("success", "check", ok, t("prints done"))}
         ${stat("failed", "alert", done.length - ok, t("failed or stopped"))}
-        ${stat("printing", "clock", `${Math.round(hours)}<small> t</small>`, t("total print time"))}
+        ${stat("printing", "clock", `${Math.round(hours)}<small> ${t("h")}</small>`, t("total print time"))}
         ${stat("ready", "sparkles", done.length ? `${Math.round((ok / done.length) * 100)}<small>%</small>` : "–", t("succeeded"))}
       </div>
       <div class="panel table-wrap"><table><thead><tr><th>${t("Print")}</th><th class="hide-sm">${t("Printer")}</th><th class="hide-sm">${t("Started")}</th><th>${t("Duration")}</th><th>${t("Result")}</th></tr></thead><tbody>

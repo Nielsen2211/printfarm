@@ -332,4 +332,11 @@ export default {
   "What to do": "Det skal du gøre",
   "Bambu's own text": "Bambus egen tekst",
   "Read more at Bambu Lab": "Læs mere hos Bambu Lab",
+  "Menu": "Menu",
+  "Close menu": "Luk menu",
+  "Updates and firmware": "Opdateringer og firmware",
+  "Take a backup, restore one, and see which version of PrintFarm you have.": "Tag en backup, gendan en, og se hvilken version af PrintFarm du har.",
+  "See the firmware version of every printer and update it safely.": "Se firmwareversionen på hver printer, og opdater den sikkert.",
+  "Backup & update": "Backup og opdatering",
+  "Printer firmware": "Printerfirmware",
 };

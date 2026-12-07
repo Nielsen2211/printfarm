@@ -1,4 +1,4 @@
-// Setup wizard step "Your day" (shown when the print queue is chosen).
+// Setup wizard step "Working hours" (shown when the print queue is chosen).
 import "./lang/da/queue.js";
 import { registerSetupStep } from "./setup.js";
 import { api } from "./ui.js";
@@ -8,7 +8,7 @@ registerSetupStep({
   id: "queue-day", order: 40,
   when: (draft) => draft.modules.queue,
   title: "When are you at the printers?",
-  lead: "Then the queue can pick prints that are done when you come by. E.g. a long print in the evening that's ready when you get up.",
+  lead: "Then the queue can pick prints that are done when someone is there. E.g. a long print at closing time that is ready the next morning.",
   render(el, draft) {
     if (!draft.queueDay) {
       draft.queueDay = { mode: draft.modules.rounds ? "rounds" : "continuous", awake_from: "07:00", awake_to: "23:00",

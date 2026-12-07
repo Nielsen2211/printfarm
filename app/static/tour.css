@@ -31,7 +31,5 @@
 
 .tour-help { font-weight: 700; min-width: 1.7rem; }
 @media (max-width: 760px) {
-  .sidebar-foot { display: flex; margin: 0 0 0 auto; padding: 0 .2rem; }
-  .sidebar-foot > :not(.tour-help) { display: none; }
   .tour-card { padding: 1.1rem 1.1rem 1rem; }
 }

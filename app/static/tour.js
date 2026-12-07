@@ -18,6 +18,7 @@
 import "./lang/da/tour.js";
 import { $, esc, icon } from "./ui.js";
 import { t } from "./i18n.js";
+import { narrow, setMenu } from "./menu.js";
 import { moduleOn, printersList, profile, store, subscribe } from "./store.js";
 
 const KEY = "printfarm.tour";
@@ -39,6 +40,14 @@ const visibleEl = (sel) => {
 
 function activeSteps() {
   const prof = profile();
+  setMenu(true);   // on a phone the menu items are only on the page while the menu is open
+  try { return stepsNow(prof); } finally { setMenu(false); }
+}
+
+/** On a phone, open the menu for a stop on a menu item and close it for the others. */
+const menuFor = (s) => { if (narrow()) setMenu(!!s.target && !!document.querySelector(s.target)?.closest(".sidebar")); };
+
+function stepsNow(prof) {
   return steps.filter((s) => (!s.module || moduleOn(s.module))
     && (!s.profiles || s.profiles.includes(prof))
     && (!s.when || s.when(prof))
@@ -98,6 +107,7 @@ export function endTour(how = "done") {
   state.unsub();
   state.root.remove();
   state = null;
+  setMenu(false);
 }
 
 function move(d) {
@@ -133,6 +143,7 @@ function show() {
     const a = b.dataset.t;
     if (a === "skip") endTour("skipped"); else move(a === "next" ? 1 : -1);
   });
+  menuFor(s);
   const el = visibleEl(s.target);
   if (el) el.scrollIntoView({ block: "nearest", inline: "center" });
   root.classList.toggle("centered", !el);
@@ -249,7 +260,7 @@ registerTourStep({
   title: () => t("Plan"),
   text: (p) => big(p)
     ? t("Tell PrintFarm when someone is there to change plates. It plans the jobs so long prints run at night and short ones finish while you're around.")
-    : t("Tell PrintFarm when you're home. It picks prints that finish while you're awake, so no printer waits all night."),
+    : t("Tell PrintFarm your hours. It picks prints that finish while you are there, so no printer waits all night."),
 });
 
 registerTourStep({
@@ -259,7 +270,7 @@ registerTourStep({
 });
 
 registerTourStep({
-  id: "maintenance", order: 55, target: nav("maintenance"), module: "maintenance", icon: "wrench",
+  id: "maintenance", order: 82, target: nav("maintenance"), module: "maintenance", icon: "wrench",
   title: () => t("Maintenance"),
   text: () => t("Reminders to lubricate, clean and change parts after a number of print hours, so the printers stay reliable."),
 });

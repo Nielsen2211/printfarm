@@ -2,6 +2,14 @@
 
 Everything lives in `app/static/style.css` (tokens and components) and `app/static/ui.js` (JS helpers). New pages should only need these classes; avoid new colours or one-off styles. Put page-specific CSS at the bottom of `style.css` under a `/* ---- <feature> ---- */` heading, or in `app/static/<feature>.css` linked from `index.html`.
 
+## Checks before a page is done
+
+- Look at it at 1440, 1100 and 390 px wide, in dark and light mode, in English and Danish (Danish words are longer).
+- Nothing may stick out to the right on a phone: flex and grid children that hold text need `min-width: 0`; use
+  `minmax(0, 1fr)` instead of `1fr` in grids.
+- Keep one even gap between sections (1.2rem on the overview). Never let two cards touch.
+- Units go through `t()` too (`t("h")` is "t" in Danish), never a hard-coded Danish letter.
+
 ## Tone
 
 - Friendly, plain English (main language) and Danish (second language, see ARCHITECTURE.md "Language"). Talk to the user ("Clear the plate", "Waiting for you"), not about the system.
@@ -36,14 +44,14 @@ Dark mode is automatic (`prefers-color-scheme`); only use the tokens and it work
 | `.tag` | small grey label |
 | `.chip[aria-pressed]` | filter chips |
 | `.segmented > button[aria-pressed]` | view switcher |
-| `.choices > .choice[aria-pressed]` | big selectable cards with `.choice-icon`, `strong`, `p`, `.check` |
+| `.choices > .choice[aria-pressed]` | big selectable cards with `.choice-icon`, `strong`, `p`, `.check`; `.choices.choices-2` for at most two per row (4 options make 2 × 2) |
 | `.toggle-list > label.toggle-row` | settings rows with `.ti` icon, text and `.switch` |
 | `.switch > input[type=checkbox] + span` | on/off switch |
 | `.form`, `.field` (`label`, `input`, `.hint`), `.two` | forms |
 | `.counter` | − number + stepper |
 | `.todo > .todo-item.st-x` | action list (`.ti`, `.txt strong/span`, button) |
 | `.stats > .stat.st-x` | KPI tiles (`.si` icon, `.v` value, `.l` label) |
-| `table` in `.panel .table-wrap`, `tr.link` | tables |
+| `table` in `.panel .table-wrap`, `tr.link` | tables; put `.hide-sm` on the `th`/`td` of columns that can go on a phone |
 | `.kv` (`dt`/`dd`) | key/value list |
 | `.bar > i[style=width:%]`, `ring(value, size)` | progress |
 | `.alert` (`.info` `.warn` `.ok`) | inline messages |

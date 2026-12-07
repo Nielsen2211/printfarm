@@ -1,6 +1,6 @@
 /* In-house production: the print room's pages (pages/inhouse.js) and pieces shared with the request page. */
 .ih-tabs { margin-bottom: 1.2rem; flex-wrap: wrap; }
-.ih-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 1.2rem; }
+.ih-stats { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); margin-bottom: 1.2rem; }
 .ih-urgent-text { color: var(--failed); }
 .ih-pad { padding: 1.1rem 1.4rem; }
 .ih-h2 { margin: .2rem 0 .7rem; font-size: 1.05rem; color: var(--ink-2); }
@@ -129,6 +129,9 @@
 
 /* share, invite, choices */
 .ih-invite { display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap; }
+.ih-share > h2 { display: flex; align-items: center; gap: .5rem; margin-bottom: 1.1rem; }
+.ih-invite > .grow { display: grid; gap: .85rem; min-width: min(260px, 100%); }
+.ih-invite .hint { margin: 0; }
 .ih-invite .qr { width: 170px; height: 170px; border-radius: 12px; border: 1px solid var(--line); flex: none; }
 .ih-choices2 { grid-template-columns: 1fr 1fr; }
 .ih-choices3 { grid-template-columns: 1fr; }
@@ -179,10 +182,11 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 
 /* ---- the request page's own look: company logo + live preview (static/request-brand.js) ---- */
 /* !important: wins over the default logo square of each place it's shown (request.css, auth.css, style.css). */
-.logo.rq-has-logo, .login-logo.rq-has-logo { background: transparent !important; box-shadow: none !important; width: auto !important; padding: 0; overflow: hidden; }
+.logo.rq-has-logo, .login-logo.rq-has-logo { background: transparent !important; box-shadow: none !important; width: auto !important; padding: 0; overflow: hidden;
+  display: flex !important; align-items: center; justify-content: center; }
 .logo.rq-has-logo { min-width: 32px; max-width: 130px; }
 .login-logo.rq-has-logo { min-width: 64px; max-width: 240px; height: 64px; }
-.rq-has-logo img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.rq-has-logo img { display: block; height: 100%; width: auto; max-width: 100%; min-width: 0; object-fit: contain; }
 @media (prefers-color-scheme: dark) {
   /* Most logos are made for white paper: give them a white tile on a dark page. */
   .logo.rq-has-logo, .login-logo.rq-has-logo { background: #fff !important; padding: 3px 6px; }
@@ -191,9 +195,11 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 
 .ih-brand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6rem; align-items: start; }
 .ih-brand-logo { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
-.ih-brand-logo .ih-logo-box { height: 56px; min-width: 56px; max-width: 200px; border: 1px dashed var(--line-2); border-radius: 12px;
-  display: grid; place-items: center; padding: 6px 10px; color: var(--ink-3); background: var(--bg-2); }
-.ih-brand-logo .ih-logo-box img { height: 100%; width: auto; max-width: 100%; object-fit: contain; display: block; }
+.ih-brand-logo .ih-logo-box { height: 64px; min-width: 64px; max-width: 220px; border: 1px dashed var(--line-2); border-radius: 12px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; padding: 6px 10px; color: var(--ink-3); background: var(--bg-2); flex: none; }
+.ih-brand-logo .ih-logo-box.has { background: #fff; border-style: solid; border-color: var(--line); }
+.ih-brand-logo .ih-logo-box img { height: 100%; width: auto; max-width: 100%; min-width: 0; object-fit: contain; display: block; }
+.ih-brand-logo .btn-row { gap: .4rem; }
 .ih-swatches { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .ih-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line-2);
   cursor: pointer; padding: 0; background: var(--sw); position: relative; }
@@ -228,15 +234,15 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .rqp-hello { font-size: .9rem; }
 .rqp-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .rqp-kind { display: grid; gap: 4px; padding: 7px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
-  font-size: .58rem; font-weight: 650; line-height: 1.2; }
+  font-size: .58rem; font-weight: 650; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .rqp-kind-ic { width: 22px; height: 22px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
 .rqp-kind-ic .i { width: 13px; height: 13px; }
 .rqp-tabs { display: flex; justify-content: space-around; align-items: center; padding: 7px 4px 9px; border-top: 1px solid var(--line); background: var(--panel); color: var(--ink-3); }
 .rqp-tabs .i { width: 15px; height: 15px; display: block; }
 .rqp-tabs .on { color: var(--accent); }
 .rqp-tabs .rqp-new { background: var(--accent); color: var(--accent-ink); border-radius: 7px; padding: 3px; }
-@media (max-width: 900px) { .ih-brand { grid-template-columns: 1fr; } }
-@media (max-width: 420px) { .rqp-phone { width: 150px; height: 300px; } }
+@media (max-width: 900px) { .ih-brand { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .rqp { zoom: .8; } }
 .ih-choices2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .rq-brand .rq-wide + span, .rqp-top .rq-wide + span { display: none; }
 .rq-brand .logo.rq-wide { max-width: 170px; }
@@ -245,6 +251,20 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .ih-swatch-any[style*="transparent"] { background: conic-gradient(#e5484d, #f5a524, #30a46c, #0091ff, #8e4ec6, #e5484d); }
 .ih-swatch-any input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 
+/* ---- fit a logo (logo-crop.js) ---- */
+.crop h2 { margin-bottom: .4rem; }
+.crop-stage { position: relative; display: grid; place-items: center; margin: 0 auto 1rem; padding: 14px; border-radius: var(--r); touch-action: none; user-select: none;
+  background: repeating-conic-gradient(var(--bg-2) 0 25%, var(--panel) 0 50%) 0 0 / 18px 18px; border: 1px solid var(--line); }
+.crop-pic { position: relative; line-height: 0; }
+.crop-stage img { display: block; max-width: 100%; max-height: min(52vh, 420px); width: auto; height: auto; pointer-events: none; }
+.crop-stage .crop-box { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(12, 14, 20, .45); cursor: move; }
+.crop-stage { overflow: hidden; }
+.crop-box i { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
+.crop-box i[data-h="nw"] { left: -9px; top: -9px; cursor: nwse-resize; }
+.crop-box i[data-h="ne"] { right: -9px; top: -9px; cursor: nesw-resize; }
+.crop-box i[data-h="sw"] { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.crop-box i[data-h="se"] { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.crop-quick { margin-bottom: 1rem; }
 /* Accounts waiting for approval */
 .ih-count { min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 999px; background: var(--failed); color: #fff;
   font-size: .72rem; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }

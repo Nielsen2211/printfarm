@@ -32,9 +32,18 @@
 <body>
   <div class="layout">
     <nav class="sidebar" aria-label="Main menu">
-      <a class="brand" href="#/"><span class="logo"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16"/><path d="M8 16h8"/></svg></span><span id="brand-name">PrintFarm</span></a>
-      <div id="nav"></div>
-      <div class="sidebar-foot"><span id="conn" class="conn" title="Connection to the server"></span><span id="version"></span><span class="spacer"></span><button id="lang-btn" class="lang-btn" type="button"></button><button id="help-btn" class="lang-btn tour-help" type="button" aria-label="Help">?</button></div>
+      <div class="side-top">
+        <a class="brand" href="#/"><span class="logo"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16"/><path d="M8 16h8"/></svg></span><span id="brand-name">PrintFarm</span></a>
+        <span id="upd-slot" class="upd-slot"></span>
+        <button id="menu-btn" class="menu-btn" type="button" aria-expanded="false" aria-controls="side-body"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+      <div id="side-body" class="side-body">
+        <div id="nav"></div>
+        <div class="sidebar-foot">
+          <div id="foot-account" class="foot-account"></div>
+          <div class="foot-row"><span id="conn" class="conn" title="Connection to the server"></span><span id="version"></span><span class="spacer"></span><button id="lang-btn" class="lang-btn" type="button"></button><button id="help-btn" class="lang-btn tour-help" type="button" aria-label="Help">?</button></div>
+        </div>
+      </div>
     </nav>
     <main id="main" tabindex="-1"></main>
   </div>

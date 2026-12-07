@@ -3,6 +3,7 @@
 import { $, $$, act, api, esc, icon, toast } from "./ui.js";
 import { t } from "./i18n.js";
 import { DEFAULT_WELCOME, SWATCHES, logoColour, portalPreview } from "./request-brand.js";
+import { cropLogo } from "./logo-crop.js";
 
 const field = (id, label, input, hint = "") =>
   `<div class="field"><label for="${id}">${label}</label>${input}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
@@ -25,8 +26,9 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
         t("Under the name on the login page."))}
       <div class="field"><label>${t("Logo")}</label>
         <div class="ih-brand-logo"><span class="ih-logo-box" id="br-logo-box"></span>
-          <label class="btn sm">${icon("upload")}<span id="br-up-txt"></span><input type="file" id="br-file" accept="image/png,image/jpeg,image/webp" hidden></label>
-          <button type="button" class="btn sm ghost" id="br-del" hidden>${icon("trash")}${t("Remove")}</button></div>
+          <div class="btn-row"><label class="btn sm">${icon("upload")}<span id="br-up-txt"></span><input type="file" id="br-file" accept="image/png,image/jpeg,image/webp" hidden></label>
+          <button type="button" class="btn sm" id="br-fit" hidden>${icon("expand")}${t("Fit")}</button>
+          <button type="button" class="btn sm ghost" id="br-del" hidden>${icon("trash")}${t("Remove")}</button></div></div>
         <span class="hint">${t("PNG or JPG. A logo with a transparent background looks best.")}</span></div>
       <div class="field"><label>${t("Colour")}</label><div class="ih-swatches" id="br-sw"></div>
         <span class="hint">${t("Used for buttons and links on the request page.")}</span></div>
@@ -36,8 +38,10 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
   const drawPreview = () => { $("#br-preview", el).innerHTML = portalPreview(look()); };
   const drawLogo = () => {
     $("#br-logo-box", el).innerHTML = S.logo ? `<img src="${esc(S.logo)}" alt="${esc(t("Logo"))}">` : icon("building");
+    $("#br-logo-box", el).classList.toggle("has", !!S.logo);
     $("#br-up-txt", el).textContent = S.logo ? t("Change logo") : t("Upload logo");
     $("#br-del", el).hidden = !S.logo;
+    $("#br-fit", el).hidden = !S.logo;
   };
   const drawSwatches = () => {
     const list = [...SWATCHES];
@@ -64,12 +68,13 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
   name.onchange = () => save({ portal_name: S.name });
   welcome.oninput = () => { S.welcome = welcome.value.trim(); drawPreview(); };
   welcome.onchange = () => save({ portal_welcome: S.welcome });
-  $("#br-file", el).onchange = async (e) => {
-    const f = e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
+  // Every logo goes through the fit dialog first: empty edges are trimmed, and the owner can move the frame.
+  const upload = async (source) => {
+    let blob;
+    try { blob = await cropLogo(source); } catch (err) { toast(err.message, "err"); return; }
+    if (!blob) return;
     const fd = new FormData();
-    fd.append("file", f);
+    fd.append("file", blob, "logo.png");
     const r = await act(() => api("/api/inhouse/logo", { method: "POST", body: fd }));
     if (!r) return;
     S.logo = r.logo;
@@ -77,6 +82,12 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
     await findLogoColour();
     if (S.fromLogo && !S.accent) toast(t("Tip: the round swatch next to the default has your logo's colour."), "ok");
   };
+  $("#br-file", el).onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (f) upload(f);
+  };
+  $("#br-fit", el).onclick = () => S.logo && upload(S.logo);
   $("#br-del", el).onclick = async () => {
     const r = await act(() => api("/api/inhouse/logo", { method: "DELETE" }));
     if (!r) return;

@@ -6,7 +6,7 @@ import { registerPage } from "../router.js";
 import { registerDashboardSection, registerPrinterCardNote, registerPrinterSection } from "../extensions.js";
 import { LOCALE, t } from "../i18n.js";
 import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast } from "../ui.js";
-import { moduleOn, onMessage, profile, store, subscribe } from "../store.js";
+import { moduleOn, onMessage, store, subscribe } from "../store.js";
 import { EVENT_LABEL } from "./notify.js";
 import { closeModal, openModal } from "../modal.js";
 
@@ -27,7 +27,6 @@ let lt = null;
 onMessage("firmware.update", () => { if (!listeners.size) return; clearTimeout(lt); lt = setTimeout(load, 300); });
 
 const byId = (pid) => ov?.printers.find((p) => p.printer_id === pid);
-const anyUpdates = () => [...store.printers.values()].some((p) => p.firmware?.updates);
 
 // ---------------------------------------------------------------- texts
 const BRAND = { bambu: "Bambu Lab", moonraker: "Klipper", octoprint: "OctoPrint", prusalink: "Prusa", elegoo: "Elegoo",
@@ -199,12 +198,12 @@ function bindActions(el) {
 
 // ---------------------------------------------------------------- page
 registerPage({
-  id: "firmware", title: "Firmware", icon: "download", order: 57, module: "firmware",
-  when: () => profile() !== "hobby" || anyUpdates(),
+  // Not in the menu: reached from the update icon (always there, with "Printer firmware") and from Settings.
+  id: "firmware", title: "Firmware", icon: "download", order: 57, module: "firmware", nav: false,
   match: /^firmware$/,
   render(main) {
     main.innerHTML = pageHead(t("Firmware"), t("Never installed without you, never during a print."),
-      `<button class="btn" id="fwcheck">${icon("refresh")}${t("Check now")}</button>`)
+      `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a><button class="btn" id="fwcheck">${icon("refresh")}${t("Check now")}</button>`)
       + `<div id="fwbody"><div class="empty"><span class="spinner"></span></div></div>`;
     $("#fwcheck", main).onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true;

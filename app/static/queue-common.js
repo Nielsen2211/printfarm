@@ -98,12 +98,12 @@ export function dayForm(el, state, { rounds = true } = {}) {
     const choice = (mode, ic, title, text) => `<button type="button" class="choice" data-mode="${mode}" aria-pressed="${state.mode === mode}">
       <span class="check">${icon("check")}</span><span class="choice-icon">${icon(ic)}</span><strong>${title}</strong><p>${text}</p></button>`;
     el.innerHTML = `<div class="choices q-day-choices">
-        ${choice("continuous", "home", t("I'm around most of the day"), t("The plate is cleared when a print finishes, just not at night."))}
-        ${rounds || state.mode === "rounds" ? choice("rounds", "clock", t("I come by at set times"), t("E.g. before work, at lunch and in the evening. Good for a print farm.")) : ""}
+        ${choice("continuous", "home", t("Someone is there during working hours"), t("The plate is cleared when a print finishes. Long prints are planned to finish within working hours."))}
+        ${rounds || state.mode === "rounds" ? choice("rounds", "clock", t("Someone comes by at set times"), t("E.g. at the start of the day, at lunch and before closing. Good for a print farm.")) : ""}
       </div>
       ${state.mode === "continuous" ? `<div class="two q-times">
-        <div class="field"><label for="d-from">${t("I get up")}</label><input type="time" id="d-from" value="${esc(state.awake_from)}"></div>
-        <div class="field"><label for="d-to">${t("I go to bed")}</label><input type="time" id="d-to" value="${esc(state.awake_to)}"></div></div>`
+        <div class="field"><label for="d-from">${t("Working hours start")}</label><input type="time" id="d-from" value="${esc(state.awake_from)}"></div>
+        <div class="field"><label for="d-to">${t("Working hours end")}</label><input type="time" id="d-to" value="${esc(state.awake_to)}"></div></div>`
       : `<div class="q-rounds">${state.rounds.map((r, i) => `<div class="q-round-row" data-i="${i}">
           <input type="time" value="${esc(r.time)}" aria-label="${t("Time of day")}">
           <span class="q-days">${DAYS.map((d, k) => `<button type="button" data-k="${k}" aria-pressed="${r.days.includes(k)}">${d}</button>`).join("")}</span>
