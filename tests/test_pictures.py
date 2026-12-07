@@ -254,3 +254,17 @@ def test_trim_cuts_empty_background():
     w, h = pil.open(io.BytesIO(out)).size
     assert w == h and w < 260
     assert fetch.trim(b"not an image", "image/png") == (b"not an image", "image/png")
+
+
+def test_model_picture_before_the_printer_is_added(client):
+    svc = client.app_ref.state.pictures
+
+    async def fake(model, combo):
+        return PNG, "image/png", "https://img.test/p1s.png"
+
+    svc.fetcher, svc.auto_download = fake, True
+    assert client.get("/api/pictures/model", params={"model": "P1S", "kind": "bambu"}).status_code == 404  # fetching
+    client.portal.call(svc.wait_idle)
+    r = client.get("/api/pictures/model", params={"model": "P1S", "kind": "bambu"})
+    assert r.status_code == 200 and r.content == PNG
+    assert client.get("/api/pictures/model", params={"model": "nothing known"}).status_code == 404

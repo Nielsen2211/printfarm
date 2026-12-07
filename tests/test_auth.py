@@ -26,7 +26,8 @@ def enable(client, pw=PW, remember=True):
 
 def test_open_until_a_password_is_set(client):
     st = client.get("/api/auth/status").json()
-    assert st == {"enabled": False, "logged_in": True, "session_id": None, "min_length": 8, "name": ""}
+    assert st == {"enabled": False, "logged_in": True, "session_id": None, "min_length": 8, "name": "",
+                  "has_username": False}
     assert client.get("/api/printers").status_code == 200
 
 
@@ -46,7 +47,8 @@ def test_setting_a_password_logs_this_device_in_and_locks_others(client, tmp_pat
     # the app shell, login API and install files stay reachable
     for path in ("/", "/api/auth/status", "/api/info", "/static/app.js", "/manifest.webmanifest", "/sw.js"):
         assert other.get(path).status_code == 200, path
-    assert other.get("/api/auth/status").json() == {"enabled": True, "logged_in": False, "session_id": None, "min_length": 8, "name": ""}
+    assert other.get("/api/auth/status").json() == {"enabled": True, "logged_in": False, "session_id": None, "min_length": 8, "name": "",
+                                                    "has_username": False}
 
 
 def test_password_rules(client):
@@ -231,3 +233,34 @@ def test_danish_messages(client):
     enable(client)
     r = TestClient(client.app).get("/api/printers", headers={"x-lang": "da"})
     assert r.json()["detail"] == "Log ind for at fortsætte."
+
+
+def test_username_and_password(client):
+    r = client.post("/api/auth/password", json={"new": PW, "username": "  Rasmus  "})
+    assert r.status_code == 200 and r.json()["username"] == "Rasmus"
+    other = TestClient(client.app)
+    st = other.get("/api/auth/status").json()
+    assert st["has_username"] is True and "username" not in st   # never told to a stranger
+    assert other.post("/api/auth/login", json={"password": PW}).status_code == 401
+    r = other.post("/api/auth/login", json={"username": "someone", "password": PW})
+    assert r.status_code == 401 and r.json()["detail"] == "Wrong username or password."
+    assert other.post("/api/auth/login", json={"username": "rasmus", "password": PW}).status_code == 200
+    # change the username: needs the password
+    assert client.post("/api/auth/username", json={"username": "Print room", "current": "forkert!!"}).status_code == 403
+    assert client.post("/api/auth/username", json={"username": " ", "current": PW}).status_code == 400
+    assert client.post("/api/auth/username", json={"username": "Print room", "current": PW}).json()["username"] == "Print room"
+    # changing the password keeps the username
+    assert client.post("/api/auth/password", json={"new": "en helt ny kode", "current": PW}).json()["username"] == "Print room"
+
+
+def test_old_install_without_username_logs_in_with_password(client):
+    enable(client)
+    other = TestClient(client.app)
+    assert other.get("/api/auth/status").json()["has_username"] is False
+    assert other.post("/api/auth/login", json={"username": "whatever", "password": PW}).status_code == 200
+
+
+def test_reset_clears_username(client, tmp_path):
+    client.post("/api/auth/password", json={"new": PW, "username": "rasmus"})
+    client.app.state.auth.reset()
+    assert client.get("/api/auth/status").json()["has_username"] is False

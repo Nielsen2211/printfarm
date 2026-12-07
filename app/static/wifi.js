@@ -33,7 +33,7 @@ function joinDialog(net, { saved = false, hidden = false } = {}, done) {
     <div class="form">
       ${hidden ? `<div class="field"><label for="wf-ssid">${t("Network name")}</label><input id="wf-ssid" maxlength="32" autocomplete="off" autocapitalize="off"></div>` : ""}
       ${needPw ? `<div class="field"><label for="wf-pw">${t("Wi-Fi password")}</label>
-        <div class="row"><input id="wf-pw" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1"
+        <div class="row"><input id="wf-pw" data-peek="own" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1"
           placeholder="${saved ? esc(t("Saved – leave empty to use it")) : ""}">
         <button class="btn ghost icon-only" id="wf-eye" title="${t("Show password")}">${icon("eye")}</button></div>
         ${hidden ? `<p class="hint">${t("Leave empty for a network without a password.")}</p>` : ""}</div>` : ""}
@@ -202,7 +202,7 @@ registerDashboardSection({
 });
 
 registerSetupStep({
-  id: "wifi", order: 5,
+  id: "wifi", order: 5, quick: true,
   when: () => hotspotOn(),
   title: "Connect to your Wi-Fi",
   lead: "PrintFarm couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.",

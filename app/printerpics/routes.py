@@ -42,6 +42,14 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
         return {"official": svc.settings()["official"],
                 "models": [{"key": m.key, "brand": m.brand, "name": m.name, "combo": m.combo} for m in catalog.MODELS]}
 
+    @r.get("/model")
+    async def model_image(model: str = "", kind: str = ""):  # async: a download can start on the loop
+        found = svc.model_image(model[:80], kind[:20])
+        if not found:
+            raise HTTPException(404, tr("No picture"))
+        path, ctype = found
+        return FileResponse(path, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
+
     @r.put("/settings")
     def put_settings(body: SettingsIn):
         svc.set_official(body.official)
