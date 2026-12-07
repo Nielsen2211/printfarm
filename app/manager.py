@@ -307,7 +307,7 @@ class PrinterManager:
     async def send_gcode(self, pid: int, script: str):
         rt = self._rt(pid)
         if "gcode" not in rt.adapter.capabilities:
-            raise AdapterError(tr("This printer can not receive G-code from PrintFarm"))
+            raise AdapterError(tr("This printer can not receive G-code from Spoolmill"))
         await rt.adapter.send_gcode(script)
 
     async def test_connection(self, kind: str, config: dict, timeout: float = 10.0) -> dict:

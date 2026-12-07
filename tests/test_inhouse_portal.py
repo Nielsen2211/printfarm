@@ -1,4 +1,4 @@
-"""The request page for colleagues: switch it off (only the print room uses PrintFarm) and give it the company's look."""
+"""The request page for colleagues: switch it off (only the print room uses Spoolmill) and give it the company's look."""
 import struct
 import zlib
 
@@ -52,7 +52,7 @@ def test_name_welcome_and_colour(client):
     assert info["brand"] == {"name": "Acme Print room", "welcome": "Order parts here", "accent": "#1f6feb", "logo": ""}
     assert client.put("/api/inhouse/settings", json={"portal_accent": "red"}).status_code == 400
     assert client.put("/api/inhouse/settings", json={"portal_accent": "#12345g"}).status_code == 400
-    # Empty: back to the app's name and PrintFarm's colour.
+    # Empty: back to the app's name and Spoolmill's colour.
     client.put("/api/inhouse/settings", json={"portal_name": "", "portal_accent": ""})
     info = client.get("/api/inhouse/portal/info").json()
     assert info["name"] == "Fabrikken" and info["brand"]["accent"] == ""

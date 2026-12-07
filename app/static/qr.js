@@ -1,5 +1,5 @@
 // Tiny QR code generator (byte mode, error correction level M, versions 1–10, up to ~210 characters),
-// so a phone can open PrintFarm by pointing its camera at the screen. No dependencies.
+// so a phone can open Spoolmill by pointing its camera at the screen. No dependencies.
 //   import { qrSvg } from "./qr.js";   el.innerHTML = qrSvg("http://192.168.1.20:8080");
 // Follows the QR spec (ISO/IEC 18004); structure after Project Nayuki's reference implementation (MIT).
 

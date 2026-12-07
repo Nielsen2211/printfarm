@@ -1,7 +1,7 @@
 """/api/gettingstarted: the "Get started" checklist on the dashboard.
 
-Steps: add your printer, add your filament (only with the filament module), send your first print, open PrintFarm
-on your phone. Optional extras, not counted: reach PrintFarm away from home (Tailscale / Cloudflare public link)
+Steps: add your printer, add your filament (only with the filament module), send your first print, open Spoolmill
+on your phone. Optional extras, not counted: reach Spoolmill away from home (Tailscale / Cloudflare public link)
 and phone messages. A step that was done once stays done (deleting the printer later does not bring the list back).
 "Open on your phone" ticks itself the first time a phone asks for this list. The owner can hide the list.
 """

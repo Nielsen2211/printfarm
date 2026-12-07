@@ -15,7 +15,8 @@ from .service import COOKIE, MIN_LENGTH, AuthService
 
 # Reachable without logging in: the app shell, the login API and the files a phone needs to install the app.
 PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/info",
-                "/manifest.webmanifest", "/sw.js", "/favicon.ico", "/request"}
+                "/manifest.webmanifest", "/sw.js", "/favicon.ico", "/request",
+                "/api/brand/public", "/api/brand/image"}  # app/brand: read-only paths, the logo is changed on /api/brand/logo
 # The request page for colleagues (app/inhouse) checks its own login, so the owner's login doesn't guard it.
 PUBLIC_PREFIX = ("/static/", "/api/inhouse/portal/")
 API_V1 = "/api/v1"                       # the open API: API keys only (see app/publicapi)
@@ -66,7 +67,7 @@ def is_secure(scope, headers: dict[str, str]) -> bool:
 def cross_site(headers: dict[str, str], extra=()) -> bool:
     """True when a browser sends a request from another website (CSRF / WebSocket hijacking).
 
-    ``extra``: host names that are this PrintFarm too (its public link, whose proxy may rewrite the Host header)."""
+    ``extra``: host names that are this Spoolmill too (its public link, whose proxy may rewrite the Host header)."""
     origin = headers.get("origin")
     if not origin or origin == "null":
         return bool(origin)
@@ -259,7 +260,7 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         except PermissionError as e:
             raise HTTPException(403, str(e))
         link = getattr(app.state, "publiclink", None)
-        if link is not None:  # never leave PrintFarm on the internet without a login
+        if link is not None:  # never leave Spoolmill on the internet without a login
             await link.check_login()
         response.delete_cookie(COOKIE, path="/")
         return {"enabled": False, "logged_in": True, "min_length": MIN_LENGTH}
@@ -287,7 +288,7 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
 
     @r.get("/remote")
     async def remote_info(request: Request):
-        """Where this PrintFarm can be opened from: home network addresses and Tailscale."""
+        """Where this Spoolmill can be opened from: home network addresses and Tailscale."""
         headers = _headers(request.scope)
         port = request.url.port or (443 if request.url.scheme == "https" else 80)
         app_port = getattr(app.state, "port", None) or port

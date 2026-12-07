@@ -61,7 +61,7 @@ class PrinterAdapter(ABC):
     async def send_gcode(self, script: str) -> None:
         """Optional: run G-code or a printer macro (adapters that can add "gcode" to ``capabilities``).
         Used by e.g. automatic plate changers that are driven by a macro after a print."""
-        raise AdapterError("This printer can not receive G-code from PrintFarm")
+        raise AdapterError("This printer can not receive G-code from Spoolmill")
 
     async def describe(self) -> dict:
         """Optional: name/model the printer reports about itself, used to pre-fill the add-printer form."""
@@ -69,11 +69,11 @@ class PrinterAdapter(ABC):
 
     # ---- firmware (see app/firmware/) ----------------------------------
     #: How a firmware update reaches this printer:
-    #:   "printfarm" PrintFarm installs it through the printer's own API (``update_firmware``),
-    #:   "storage"   PrintFarm copies an update file onto the printer's SD card / USB stick
+    #:   "printfarm" Spoolmill installs it through the printer's own API (``update_firmware``),
+    #:   "storage"   Spoolmill copies an update file onto the printer's SD card / USB stick
     #:               (``put_firmware_file``) and the owner starts it on the printer's screen,
     #:   "screen"    only on the printer's screen (it downloads the update itself and needs internet),
-    #:   "manual"    PrintFarm can only tell; the owner follows the maker's guide.
+    #:   "manual"    Spoolmill can only tell; the owner follows the maker's guide.
     firmware_method: str = "manual"
     #: True when the printer looks for updates on the internet by itself (Klipper, OctoPrint, most screens).
     firmware_checks_online: bool = False
@@ -93,12 +93,12 @@ class PrinterAdapter(ABC):
         """Optional (firmware_method "printfarm"): install the newer version of the given components.
         Only called while the printer is not printing. May return before the update is finished; then
         ``firmware()["busy"]`` is True until it is."""
-        raise AdapterError("This printer can't be updated from PrintFarm")
+        raise AdapterError("This printer can't be updated from Spoolmill")
 
     async def put_firmware_file(self, path: Path, filename: str) -> str:
         """Optional (firmware_method "storage"): copy an update file onto the printer's storage.
         Returns where it went (shown to the owner)."""
-        raise AdapterError("This printer can't receive update files from PrintFarm")
+        raise AdapterError("This printer can't receive update files from Spoolmill")
 
     async def camera(self) -> dict | None:
         """Optional: the printer's own camera as {"url", "format": "mjpeg" | "ffmpeg" | "webpage", "label"}.

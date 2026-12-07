@@ -1,7 +1,7 @@
 // Wi-Fi: put this computer (a Raspberry Pi) on a Wi-Fi network from the browser. Page #/wifi (Settings → Wi-Fi),
-// a card on Settings, and while the Pi's own setup Wi-Fi "PrintFarm-Setup" is on (no network found after starting):
+// a card on Settings, and while the Pi's own setup Wi-Fi "Spoolmill-Setup" is on (no network found after starting):
 // a notice on the dashboard and a first step in the setup wizard. The same things are in the SSH menu
-// (printfarm-setup). Joining runs in the background on the server: the phone is often on the Wi-Fi that changes.
+// (spoolmill-setup). Joining runs in the background on the server: the phone is often on the Wi-Fi that changes.
 import "./lang/da/wifi.js";
 import { registerPage } from "./router.js";
 import { registerDashboardSection } from "./extensions.js";
@@ -24,7 +24,7 @@ function barsHtml(signal) {
 }
 const secText = (n) => n.security === "open" ? t("No password") : n.security === "enterprise" ? t("Company login") : (n.security_text || "WPA");
 
-function homeUrl() { return `http://${location.hostname.endsWith(".local") ? location.hostname : "printfarm.local"}${location.port && location.port !== "80" ? ":" + location.port : ""}`; }
+function homeUrl() { return `http://${location.hostname.endsWith(".local") ? location.hostname : "spoolmill.local"}${location.port && location.port !== "80" ? ":" + location.port : ""}`; }
 
 // ------------------------------------------------------------------ the dialog to join one network
 function joinDialog(net, { saved = false, hidden = false } = {}, done) {
@@ -87,10 +87,10 @@ function render(main, { compact = false, onJoined } = {}) {
   };
   const draw = () => {
     if (!alive) return;
-    const head = compact ? "" : pageHead(t("Wi-Fi"), t("Which Wi-Fi this PrintFarm computer uses. Pick a network nearby and type its password."));
+    const head = compact ? "" : pageHead(t("Wi-Fi"), t("Which Wi-Fi this Spoolmill computer uses. Pick a network nearby and type its password."));
     if (!st) { main.innerHTML = head + `<section class="card pad-lg"><span class="spinner"></span></section>`; return; }
     if (!st.supported) {
-      main.innerHTML = head + `<section class="card pad-lg"><h2>${t("Not available here")}</h2><p class="muted">${esc(st.reason_text || "")}</p>
+      main.innerHTML = head + `<section class="card pad-lg"><h2>${t("Not available here")}</h2><p class="muted">${esc((st.reason_text || "").replace(st.install_cmd || "\u0000", "").replace(/:\s*$/, ":"))}</p>
         ${["no_helper", "no_sudo"].includes(st.reason) ? `<div class="url-row"><code>${esc(st.install_cmd)}</code></div>` : ""}</section>`;
       return;
     }
@@ -104,7 +104,7 @@ function render(main, { compact = false, onJoined } = {}) {
       body += `<div class="alert warn">${icon("alert")}<span>${esc(st.last_text)}</span></div>`;
     }
     if (s.hotspot?.active) {
-      body += `<div class="alert info">${icon("wifi")}<span>${t("You are on PrintFarm's setup Wi-Fi. Pick your own Wi-Fi below. Afterwards, connect this phone to the same Wi-Fi and open {url}.", { url: `<b>${esc(homeUrl())}</b>` })}</span></div>`;
+      body += `<div class="alert info">${icon("wifi")}<span>${t("You are on Spoolmill's setup Wi-Fi. Pick your own Wi-Fi below. Afterwards, connect this phone to the same Wi-Fi and open {url}.", { url: `<b>${esc(homeUrl())}</b>` })}</span></div>`;
     }
     if (s.blocked || !s.country) {
       body += `<section class="card pad-lg"><h2>${t("Where are you?")}</h2><p class="muted">${t("Wi-Fi needs to know the country, because the rules for radio channels differ.")}</p>
@@ -147,7 +147,7 @@ function render(main, { compact = false, onJoined } = {}) {
           <div><strong>${t("Setup Wi-Fi when there is no network")}</strong><p>${t("When the Pi finds no network after starting, it opens its own Wi-Fi {ssid} (password {pw}). Join it with a phone and open {url} to pick your Wi-Fi.",
             { ssid: `<b>${esc(s.hotspot.ssid)}</b>`, pw: `<b>${esc(s.hotspot.password)}</b>`, url: `<b>http://${esc(s.hotspot.address)}</b>` })}</p></div>
           <span class="switch"><input type="checkbox" id="wf-auto" ${s.hotspot.auto ? "checked" : ""}><span></span></span></label>
-        <p class="hint" style="margin:.6rem 0 0">${t("The same settings are in the menu you get when you log in to the Pi with ssh (or type printfarm-setup).")}</p></section>`;
+        <p class="hint" style="margin:.6rem 0 0">${t("The same settings are in the menu you get when you log in to the Pi with ssh (or type spoolmill-setup).")}</p></section>`;
     }
     main.innerHTML = head + `<div class="stack">${body}</div>`;
     $("#wf-scan", main)?.addEventListener("click", scan);
@@ -193,7 +193,7 @@ registerDashboardSection({
   id: "wifi-setup", order: -10,
   render(el) {
     const draw = () => {
-      el.innerHTML = hotspotOn() ? `<div class="alert info">${icon("wifi")}<span style="flex:1">${t("PrintFarm has no network yet and opened its setup Wi-Fi. Choose the Wi-Fi it should use.")}</span>
+      el.innerHTML = hotspotOn() ? `<div class="alert info">${icon("wifi")}<span style="flex:1">${t("Spoolmill has no network yet and opened its setup Wi-Fi. Choose the Wi-Fi it should use.")}</span>
         <a class="btn primary sm" href="#/wifi">${t("Choose Wi-Fi")}</a></div>` : "";
     };
     draw();
@@ -205,7 +205,7 @@ registerSetupStep({
   id: "wifi", order: 5, quick: true,
   when: () => hotspotOn(),
   title: "Connect to your Wi-Fi",
-  lead: "PrintFarm couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.",
+  lead: "Spoolmill couldn't find a network, so it opened its own setup Wi-Fi. Pick the Wi-Fi it should use from now on.",
   render(el) {
     const stop = render(el, { compact: true });
     return { canSkip: true, save: async () => { stop?.(); } };

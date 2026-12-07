@@ -1,7 +1,7 @@
 """Talks to the root helper (packaging/osupdate/printfarm-osupdate) through sudo, like the printer network does.
 
-PrintFarm never runs as root. install.sh copies the helper to /usr/local/sbin (owned by root) and allows exactly that
-program in /etc/sudoers.d/printfarm-osupdate. Tests point PRINTFARM_OSUPDATE_HELPER at a fake program.
+Spoolmill never runs as root. install.sh copies the helper to /usr/local/sbin (owned by root) and allows exactly that
+program in /etc/sudoers.d/printfarm-osupdate. Tests point SPOOLMILL_OSUPDATE_HELPER at a fake program.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class HelperError(Exception):
 
 
 def command() -> list[str] | None:
-    fake = os.environ.get("PRINTFARM_OSUPDATE_HELPER")
+    fake = os.environ.get("SPOOLMILL_OSUPDATE_HELPER")
     if fake:
         return [sys.executable, fake] if fake.endswith(".py") else [fake]
     path = next((p for p in (INSTALLED, PACKAGED) if p.exists()), None)
@@ -55,7 +55,7 @@ async def call(cmd: str, payload: dict | None = None, timeout: float = 60) -> di
         raise HelperError("no_helper")
     try:
         # no stdin unless there is something to send: a helper that exits at once (e.g. sudo refused it) must
-        # not make the write fail, which with uvloop is a RuntimeError that would stop PrintFarm from starting
+        # not make the write fail, which with uvloop is a RuntimeError that would stop Spoolmill from starting
         proc = await asyncio.create_subprocess_exec(
             *base, cmd, stdin=asyncio.subprocess.PIPE if payload is not None else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)

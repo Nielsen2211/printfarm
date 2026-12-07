@@ -1,15 +1,15 @@
 # Start:   docker compose up -d        then open http://<this computer>:8080
 # Update:  ./update.sh
 services:
-  printfarm:
+  spoolmill:
     build: .
-    image: printfarm:local
-    container_name: printfarm
+    image: spoolmill:local
+    container_name: spoolmill
     restart: unless-stopped
-    # Host networking lets PrintFarm find printers on your network (SSDP/mDNS) and reach Bambu printers.
+    # Host networking lets Spoolmill find printers on your network (SSDP/mDNS) and reach Bambu printers.
     network_mode: host
     environment:
-      - PRINTFARM_PORT=8080
+      - SPOOLMILL_PORT=8080
     volumes:
       - ./data:/data
       - /etc/localtime:/etc/localtime:ro   # same clock as the host, so the nightly backup runs at night

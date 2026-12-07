@@ -107,7 +107,7 @@ def test_swap_command_failure_notifies_and_keeps_plate(client, app):
 def test_recovery_after_restart(client, app, monkeypatch):
     pid = add_sim(client)
     client.put(f"/api/plateswap/printers/{pid}", json={"device": "swapmod", "wait_s": 0})
-    app.state.plateswap.on_event = lambda *a: None  # pretend PrintFarm was down when the print ended
+    app.state.plateswap.on_event = lambda *a: None  # pretend Spoolmill was down when the print ended
     app.state.manager.events._handlers = [h for h in app.state.manager.events._handlers
                                           if getattr(h, "__self__", None) is not app.state.plateswap]
     client.post(f"/api/printers/{pid}/print", files={"file": ("a.gcode", b"G1")}, data={"options": '{"duration_s": 2}'})

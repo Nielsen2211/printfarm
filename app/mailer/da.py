@@ -25,22 +25,22 @@ add_translations("da", {
     "Microsoft 365 didn't send the mail.": "Microsoft 365 sendte ikke mailen.",
     "Microsoft didn't accept the app login.": "Microsoft godtog ikke app-login.",
     "Not found": "Findes ikke",
-    "Open PrintFarm": "Åbn PrintFarm",
+    "Open Spoolmill": "Åbn Spoolmill",
     "Open": "Åbn",
     "Order: {what}. You have fewer spare spools than you wanted.": "Bestil: {what}. Du har færre ekstra ruller, end du ønskede.",
     "Other": "Andet",
-    "PrintFarm can send e-mail. You'll get mails about your printers the way each person chose under Notifications.":
-        "PrintFarm kan sende e-mail. I får mails om printerne, sådan som hver person har valgt under Notifikationer.",
+    "Spoolmill can send e-mail. You'll get mails about your printers the way each person chose under Notifications.":
+        "Spoolmill kan sende e-mail. I får mails om printerne, sådan som hver person har valgt under Notifikationer.",
     "Quantity": "Antal",
     "Reason": "Begrundelse",
     "Secure connection failed. Check the port and security setting (587 + STARTTLS or 465 + SSL).":
         "Den sikre forbindelse fejlede. Tjek port og sikkerhed (587 + STARTTLS eller 465 + SSL).",
     "See your request": "Se din bestilling",
-    "Sent by PrintFarm to {to}. Change what you get under Notifications.":
-        "Sendt af PrintFarm til {to}. Skift hvad du får under Notifikationer.",
-    "Sent by PrintFarm.": "Sendt af PrintFarm.",
+    "Sent by Spoolmill to {to}. Change what you get under Notifications.":
+        "Sendt af Spoolmill til {to}. Skift hvad du får under Notifikationer.",
+    "Sent by Spoolmill.": "Sendt af Spoolmill.",
     "Set up the mail server first": "Sæt mailserveren op først",
-    "Test from PrintFarm": "Test fra PrintFarm",
+    "Test from Spoolmill": "Test fra Spoolmill",
     "Test message": "Testbesked",
     "The From address must be a real mailbox in your Microsoft 365.": "Afsenderadressen skal være en rigtig postkasse i jeres Microsoft 365.",
     "The mail server didn't accept the login.": "Mailserveren godtog ikke login.",

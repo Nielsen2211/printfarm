@@ -1,20 +1,22 @@
-# PrintFarm
+# Spoolmill
 
 Egen software til at styre 3D-printere. Den virker til én hobbyprinter derhjemme og kan vokse til en hel print farm med mange printere.
+
+Spoolmill hed tidligere PrintFarm. En installation fra dengang opdaterer som før, og `printfarm.local` virker stadig. <!-- legacy-name -->
 
 Alt kører lokalt på dit eget netværk. Der er ingen sky og ingen konto, og dine printere og filer forlader aldrig dit hus.
 
 ![Oversigt](docs/dashboard.png)
 
-## Hent PrintFarm
+## Hent Spoolmill
 
 Nyeste version: **[Releases](https://github.com/Nielsen2211/printfarm/releases/latest)**
 
 | Til | Fil |
 |---|---|
-| Raspberry Pi 3/4/5 | Raspberry Pi Imager: **App Options → Content Repository → Use custom URL** og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/printfarm-pi.rpi-imager-manifest`. Selve billedet (`printfarm-pi-<version>.img.xz`) ligger under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest). |
-| Windows 10/11 | `PrintFarm-Setup-<version>.exe` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
-| Mac | `PrintFarm-<version>.pkg` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
+| Raspberry Pi 3/4/5 | Raspberry Pi Imager: **App Options → Content Repository → Use custom URL** og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/spoolmill-pi.rpi-imager-manifest`. Selve billedet (`spoolmill-pi-<version>.img.xz`) ligger under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest). |
+| Windows 10/11 | `Spoolmill-Setup-<version>.exe` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
+| Mac | `Spoolmill-<version>.pkg` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
 | Linux | `curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh \| bash`, eller `.deb`/`.rpm` under [Releases](https://github.com/Nielsen2211/printfarm/releases/latest) |
 | Docker | `ghcr.io/nielsen2211/printfarm` (se [Installation](#installation)) |
 
@@ -22,7 +24,7 @@ Trin for trin står under [Installation](#installation).
 
 ## Hvad den kan (version 0.4)
 
-- **Nem at installere**: færdigt Raspberry Pi-billede, installer til Windows og Mac, én kommando på Linux. Åbn bare `http://printfarm.local`. Se [Installation](#installation).
+- **Nem at installere**: færdigt Raspberry Pi-billede, installer til Windows og Mac, én kommando på Linux. Åbn bare `http://spoolmill.local`. Se [Installation](#installation).
 - **Opsætningsguide** første gang du åbner appen: vælg hobby, lille forretning eller print farm, hvor mange printere du har og hvilke funktioner du vil bruge. Appen tilpasser sig derefter.
 - **Find printere automatisk** på netværket og **test forbindelsen**, før de gemmes, med konkrete tips hvis noget driller.
 - **Frie navne og placeringer**: kald printeren "Bambu i stuen" og placér den i "Værksted". Ingen R1-01-koder.
@@ -32,20 +34,20 @@ Trin for trin står under [Installation](#installation).
 - **Styring**: pause, fortsæt og stop print, og start et nyt print ved at uploade en fil.
 - **Tøm pladen**: når et print er færdigt, står printeren som "Tøm pladen", indtil du trykker "Tømt". Så kan der ikke blive startet et nyt print oven i et gammelt.
 - **Historik** over alle print med varighed og resultat.
-- **Bibliotek** med dine printfiler (.gcode og .3mf fra Bambu Studio, OrcaSlicer, PrusaSlicer og Cura). PrintFarm læser selv printtid, filament, farver og billede, også for 3MF-filer med flere plader.
+- **Bibliotek** med dine printfiler (.gcode og .3mf fra Bambu Studio, OrcaSlicer, PrusaSlicer og Cura). Spoolmill læser selv printtid, filament, farver og billede, også for 3MF-filer med flere plader.
 - **Printkø**: læg filer i kø med antal og prioritet. Når en printer er klar og pladen er tømt, starter næste print af sig selv på en printer, der passer (rigtig model, filament i AMS). Fejlede print lægges tilbage i køen.
-- **Plan efter din dag**: fortæl hvornår du står op og går i seng, eller hvornår du går en runde. PrintFarm vælger print, så de er færdige når du kommer forbi, fx et langt print om aftenen. Planen viser hvornår du skal forbi, hvilke plader der skal tømmes, og hvornår køen er færdig.
+- **Plan efter din dag**: fortæl hvornår du står op og går i seng, eller hvornår du går en runde. Spoolmill vælger print, så de er færdige når du kommer forbi, fx et langt print om aftenen. Planen viser hvornår du skal forbi, hvilke plader der skal tømmes, og hvornår køen er færdig.
 - **Filament**: lager pr. farve (forseglet, åben, tørret, i printer), tørring med nedtælling, hvilke ruller du skal hente til printerne, og en indkøbsliste ud fra hvor mange ruller du altid vil have på lager.
 - **Pris pr. print**: forbruget læses fra den slicede fil (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura) eller fra Bambu AMS og trækkes fra rullen. Prisen er filament plus strøm.
 - **Statistik**: hvor mange print der lykkes, printtid, forbrug, pris pr. emne og hvorfor print fejler.
 - **Live kamera**: se printeren arbejde i printervinduet, på oversigten og på siden Kameraer, også på telefonen og i fuld skærm. Bambu Labs indbyggede kamera, webcams fra Klipper og OctoPrint findes automatisk, og du kan tilføje ethvert MJPEG-, stillbillede- eller RTSP-kamera med dets adresse.
-- **Beskeder på telefonen** når et print er færdigt eller fejler, direkte i PrintFarm-appen på telefonen (ingen ekstra app), eller via e-mail, Telegram, Pushover, Discord eller webhook, med stille timer om natten.
+- **Beskeder på telefonen** når et print er færdigt eller fejler, direkte i Spoolmill-appen på telefonen (ingen ekstra app), eller via e-mail, Telegram, Pushover, Discord eller webhook, med stille timer om natten.
 - **Virker med**: Bambu Lab (LAN), Prusa (PrusaLink), Elegoo (Centauri Carbon 1 og 2), Creality (K1, K2, Hi, Ender-3 V3 med Creality-firmware), Anycubic (Kobra 3, Kobra S1 i LAN-tilstand), Klipper (Moonraker / Mainsail / Fluidd) og OctoPrint. Der er også en simulator, så du kan prøve det hele uden printere.
-- **Login og sikker adgang**: beskyt PrintFarm med en adgangskode (i opsætningsguiden eller under Indstillinger → Adgang), se hvilke enheder der er logget ind, og log dem ud. Brug PrintFarm fra telefonen uden for huset gennem Tailscale (gratis, ingen åbne porte i routeren). Appen finder selv din Tailscale-adresse og viser en QR-kode.
-- **Åbn PrintFarm hvor som helst med ét klik**: PrintFarm installerer selv Tailscale Funnel (gratis fast link som `printfarm.xxx.ts.net`) eller Cloudflare Tunnel (eget domæne som `print.firma.dk`, eller et gratis midlertidigt link). Intet åbnes i routeren, de besøgende installerer ingenting, og login kræves altid.
-- **App på telefonen**: læg PrintFarm på hjemmeskærmen, så den åbner i fuld skærm som en almindelig app.
+- **Login og sikker adgang**: beskyt Spoolmill med en adgangskode (i opsætningsguiden eller under Indstillinger → Adgang), se hvilke enheder der er logget ind, og log dem ud. Brug Spoolmill fra telefonen uden for huset gennem Tailscale (gratis, ingen åbne porte i routeren). Appen finder selv din Tailscale-adresse og viser en QR-kode.
+- **Åbn Spoolmill hvor som helst med ét klik**: Spoolmill installerer selv Tailscale Funnel (gratis fast link som `spoolmill.xxx.ts.net`) eller Cloudflare Tunnel (eget domæne som `print.firma.dk`, eller et gratis midlertidigt link). Intet åbnes i routeren, de besøgende installerer ingenting, og login kræves altid.
+- **App på telefonen**: læg Spoolmill på hjemmeskærmen, så den åbner i fuld skærm som en almindelig app.
 - **Åbent API**: lad en webshop, et regneark (Excel) eller dit eget script læse printerstatus og sende ordrer og printjob, med en API-nøgle pr. program. Se [docs/api.md](docs/api.md) og siden Indstillinger → API.
-- **HTTPS** med ét klik (PrintFarms eget certifikat) eller dit eget certifikat, og **krypterede printerkoder** i databasen.
+- **HTTPS** med ét klik (Spoolmills eget certifikat) eller dit eget certifikat, og **krypterede printerkoder** i databasen.
 - **Gemte data**: vælg hvor længe printhistorik, printfiler og beskeder gemmes. Ældre data ryddes op automatisk hver nat. Kamerabilleder gemmes aldrig.
 - **Backup og opdatering med ét klik**: automatisk backup hver nat, gendannelse og opdatering fra appen. Se [Backup og opdatering](#backup-og-opdatering).
 - Virker på computer, tablet og telefon. Lyst og mørkt tema følger din enhed.
@@ -57,7 +59,7 @@ Sælger du dine print, kan du slå **Forretning** til under Indstillinger → Fu
 - **Produkter** med stk. pr. plade, printtid, filament, pris, kostpris og dækningsbidrag.
 - **Produktionsserier** (fx 470 / 500 stk.) med forventet færdigtid og deadline. De tæller selv op, når et print med produktets filnavn bliver færdigt, eller når printkøen melder en plade færdig.
 - **Lager** af færdige varer: på lager, reserveret til ordrer, på vej og minimum.
-- **Ordrer** fra fx Etsy eller webshop. PrintFarm viser, om varerne er på lager, og kan starte produktion af det der mangler.
+- **Ordrer** fra fx Etsy eller webshop. Spoolmill viser, om varerne er på lager, og kan starte produktion af det der mangler.
 - **Pakning og forsendelse**: kasseberegning (hvilke og hvor mange kasser), pakkesedler og adresselabels (100 × 150 mm) med stregkode, og track & trace.
 
 Næste trin er printkø med automatisk fordeling, filamentlager og business-funktioner (produkter, ordrer, lager og forsendelse). Se [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -68,91 +70,91 @@ Du skal bruge en computer, der står tændt på samme netværk som printerne: en
 
 | Jeg har … | Gør sådan | Tid |
 |---|---|---|
-| **En Raspberry Pi** | Skriv PrintFarm-billedet på et SD-kort med Raspberry Pi Imager. Ingen terminal. | 10 min |
-| **Windows 10/11** | Hent `PrintFarm-Setup.exe` og dobbeltklik. | 2 min |
-| **Mac** (Apple-chip eller Intel) | Hent `PrintFarm.pkg` og dobbeltklik. | 2 min |
+| **En Raspberry Pi** | Skriv Spoolmill-billedet på et SD-kort med Raspberry Pi Imager. Ingen terminal. | 10 min |
+| **Windows 10/11** | Hent `Spoolmill-Setup.exe` og dobbeltklik. | 2 min |
+| **Mac** (Apple-chip eller Intel) | Hent `Spoolmill.pkg` og dobbeltklik. | 2 min |
 | **Linux** (Ubuntu, Debian, Fedora, Mint, Arch …) | Én kommando i terminalen, eller `.deb`/`.rpm`-pakken. | 2 min |
 | **Docker** | `docker compose up -d` | 2 min |
 
-Filerne ligger under **[Releases](https://github.com/Nielsen2211/printfarm/releases/latest)**. Når PrintFarm er installeret, kører den i baggrunden og starter af sig selv, når computeren tænder. Åbn så
+Filerne ligger under **[Releases](https://github.com/Nielsen2211/printfarm/releases/latest)**. Når Spoolmill er installeret, kører den i baggrunden og starter af sig selv, når computeren tænder. Åbn så
 
-> **http://printfarm.local**
+> **http://spoolmill.local**
 
 i en browser på en hvilken som helst telefon, tablet eller computer på samme wifi. Første gang hjælper en guide dig med at finde printerne, og forsiden viser en lille tjekliste (tilføj printer, læg filament ind, send dit første print, åbn på telefonen), indtil du er i gang.
 
-Virker `printfarm.local` ikke på en enhed (fx en ældre Android-telefon), så brug IP-adressen. Den står under **Indstillinger → Adgang**, sammen med en QR-kode til telefonen. Har du flere PrintFarm på samme netværk, hedder den næste `printfarm-2.local`. Navnet kan ændres samme sted.
+Virker `spoolmill.local` ikke på en enhed (fx en ældre Android-telefon), så brug IP-adressen. Den står under **Indstillinger → Adgang**, sammen med en QR-kode til telefonen. Har du flere Spoolmill på samme netværk, hedder den næste `printfarm-2.local`. Navnet kan ændres samme sted.
 
 ### Raspberry Pi (anbefalet)
 
 1. Installér [Raspberry Pi Imager](https://www.raspberrypi.com/software/) på din computer.
-2. I Imager: **App Options → Content Repository → Use custom URL**, og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/printfarm-pi.rpi-imager-manifest`. Du kan også hente filen og dobbeltklikke på den.
-3. Vælg din Pi, vælg **PrintFarm** som styresystem og dit SD-kort.
+2. I Imager: **App Options → Content Repository → Use custom URL**, og indsæt `https://github.com/Nielsen2211/printfarm/releases/latest/download/spoolmill-pi.rpi-imager-manifest`. Du kan også hente filen og dobbeltklikke på den.
+3. Vælg din Pi, vælg **Spoolmill** som styresystem og dit SD-kort.
 4. Skriv dit **wifi** (navn og kode), et brugernavn og en adgangskode, når Imager spørger.
-5. Sæt kortet i Pi'en og tænd. Efter 2-3 minutter åbner du **http://printfarm.local**.
+5. Sæt kortet i Pi'en og tænd. Efter 2-3 minutter åbner du **http://spoolmill.local**.
 
-**Glemte du wifi'en, eller har du intet kabel?** Finder Pi'en intet netværk efter start, åbner den sit eget wifi **PrintFarm-Setup** (kode `printfarm`). Gå på det med telefonen, åbn **http://192.168.4.1** og vælg dit wifi. Det samme kan du under **Indstillinger → Wifi**.
+**Glemte du wifi'en, eller har du intet kabel?** Finder Pi'en intet netværk efter start, åbner den sit eget wifi **Spoolmill-Setup** (kode `spoolmill`). Gå på det med telefonen, åbn **http://192.168.4.1** og vælg dit wifi. Det samme kan du under **Indstillinger → Wifi**.
 
-**Menu over SSH:** Logger du ind på Pi'en med `ssh <bruger>@printfarm.local`, får du med det samme en enkel menu: søg og forbind til wifi i nærheden, adresse med QR-kode, netværkskabel, printernetværk, navne, PrintFarm-adgangskode, opdateringer, backup, status og log, genstart og sluk. `Q` giver dig den almindelige kommandolinje, og `printfarm-setup` åbner menuen igen (også på andre Linux-installationer). Menuen kan slås fra ved login i menuen selv.
+**Menu over SSH:** Logger du ind på Pi'en med `ssh <bruger>@spoolmill.local`, får du med det samme en enkel menu: søg og forbind til wifi i nærheden, adresse med QR-kode, netværkskabel, printernetværk, navne, Spoolmill-adgangskode, opdateringer, backup, status og log, genstart og sluk. `Q` giver dig den almindelige kommandolinje, og `spoolmill-setup` åbner menuen igen (også på andre Linux-installationer). Menuen kan slås fra ved login i menuen selv.
 
-Billedet er Raspberry Pi OS Lite (64-bit) med PrintFarm, ffmpeg (til Bambu X1/H2-kameraer) og automatiske opdateringer fra appen. Det virker på Pi 3, 4 og 5; en Pi 4 eller 5 er det rareste.
+Billedet er Raspberry Pi OS Lite (64-bit) med Spoolmill, ffmpeg (til Bambu X1/H2-kameraer) og automatiske opdateringer fra appen. Det virker på Pi 3, 4 og 5; en Pi 4 eller 5 er det rareste.
 
 
 ### Windows
 
-Hent `PrintFarm-Setup-<version>.exe` og dobbeltklik. Installationen tager et minut og åbner PrintFarm i din browser bagefter. PrintFarm kører i baggrunden (også før nogen logger ind) og har sin egen Python, så du skal ikke installere andet. Dine data ligger i `C:\ProgramData\PrintFarm`.
+Hent `Spoolmill-Setup-<version>.exe` og dobbeltklik. Installationen tager et minut og åbner Spoolmill i din browser bagefter. Spoolmill kører i baggrunden (også før nogen logger ind) og har sin egen Python, så du skal ikke installere andet. Dine data ligger i `C:\ProgramData\Spoolmill`.
 
-Windows viser måske *"Windows beskyttede din pc"*, fordi installeren ikke er signeret: tryk **Flere oplysninger → Kør alligevel**. Åbn PrintFarm igen fra Start-menuen. Afinstaller under Indstillinger → Apps (dine data bliver liggende).
+Windows viser måske *"Windows beskyttede din pc"*, fordi installeren ikke er signeret: tryk **Flere oplysninger → Kør alligevel**. Åbn Spoolmill igen fra Start-menuen. Afinstaller under Indstillinger → Apps (dine data bliver liggende).
 
 ### Mac
 
-Hent `PrintFarm-<version>.pkg` og dobbeltklik. Samme fil til Apple-chip (M1-M4) og Intel. PrintFarm kører i baggrunden og starter, når din Mac tænder, og du finder **PrintFarm** under Programmer. Dine data ligger i `/Library/Application Support/PrintFarm`.
+Hent `Spoolmill-<version>.pkg` og dobbeltklik. Samme fil til Apple-chip (M1-M4) og Intel. Spoolmill kører i baggrunden og starter, når din Mac tænder, og du finder **Spoolmill** under Programmer. Dine data ligger i `/Library/Application Support/Spoolmill`.
 
-Siger macOS, at pakken er fra *"en ukendt udvikler"*: åbn **Systemindstillinger → Anonymitet og sikkerhed**, rul ned og tryk **Åbn alligevel**. Afinstaller med `sudo /Library/PrintFarm/uninstall.sh`.
+Siger macOS, at pakken er fra *"en ukendt udvikler"*: åbn **Systemindstillinger → Anonymitet og sikkerhed**, rul ned og tryk **Åbn alligevel**. Afinstaller med `sudo /Library/Spoolmill/uninstall.sh`.
 
 ### Linux
 
-Den nemmeste vej er én kommando. Den installerer det, der mangler (Python, git), henter PrintFarm og starter den som en tjeneste:
+Den nemmeste vej er én kommando. Den installerer det, der mangler (Python, git), henter Spoolmill og starter den som en tjeneste:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Nielsen2211/printfarm/main/get.sh | bash
 ```
 
-Virker på Debian 12+, Ubuntu 22.04+, Raspberry Pi OS, Linux Mint, Fedora 39+, Arch og openSUSE, både på servere og desktop. PrintFarm opdaterer sig selv med ét klik fra appen. Valg: `… | bash -s -- --port 8080`.
+Virker på Debian 12+, Ubuntu 22.04+, Raspberry Pi OS, Linux Mint, Fedora 39+, Arch og openSUSE, både på servere og desktop. Spoolmill opdaterer sig selv med ét klik fra appen. Valg: `… | bash -s -- --port 8080`.
 
 **Mens repoet er privat**, virker linket ovenfor ikke uden login. Brug i stedet:
 
 ```bash
-git clone https://github.com/Nielsen2211/printfarm.git
-cd printfarm
+git clone https://github.com/Nielsen2211/printfarm.git spoolmill
+cd spoolmill
 ./install.sh
 ```
 
-Foretrækker du en pakke, så hent den fra Releases og installer den. Den laver en `printfarm`-bruger og en tjeneste, og dine data ligger i `/var/lib/printfarm`:
+Foretrækker du en pakke, så hent den fra Releases og installer den. Den laver en `spoolmill`-bruger og en tjeneste, og dine data ligger i `/var/lib/spoolmill`:
 
 ```bash
-sudo apt install ./printfarm_<version>_all.deb       # Debian, Ubuntu, Raspberry Pi OS (Python 3.11+)
-sudo dnf install ./printfarm-<version>-1.noarch.rpm  # Fedora, RHEL/Alma/Rocky 10
+sudo apt install ./spoolmill_<version>_all.deb       # Debian, Ubuntu, Raspberry Pi OS (Python 3.11+)
+sudo dnf install ./spoolmill-<version>-1.noarch.rpm  # Fedora, RHEL/Alma/Rocky 10
 ```
 
-Med pakken opdaterer du ved at installere den nye pakke oven på. Logs: `journalctl -u printfarm -f`. Glemt adgangskoden: `sudo printfarm --reset-password`.
+Med pakken opdaterer du ved at installere den nye pakke oven på. Logs: `journalctl -u spoolmill -f`. Glemt adgangskoden: `sudo spoolmill --reset-password`.
 
-PrintFarm bruger port 80, så adressen bare er `http://printfarm.local`. Bruger et andet program allerede port 80, tager PrintFarm 8080 (`http://printfarm.local:8080`). Er firewallen slået til (firewalld eller ufw), åbner installeren selv for PrintFarm.
+Spoolmill bruger port 80, så adressen bare er `http://spoolmill.local`. Bruger et andet program allerede port 80, tager Spoolmill 8080 (`http://spoolmill.local:8080`). Er firewallen slået til (firewalld eller ufw), åbner installeren selv for Spoolmill.
 
 ### Docker
 
 ```bash
-git clone https://github.com/Nielsen2211/printfarm.git
-cd printfarm
+git clone https://github.com/Nielsen2211/printfarm.git spoolmill
+cd spoolmill
 docker compose up -d
 ```
 
-Åbn `http://printfarm.local:8080`. Dine data ligger i mappen `data/` ved siden af. Opdater med `./update.sh`. Ved hver release ligger der også et færdigt billede: `ghcr.io/nielsen2211/printfarm`.
+Åbn `http://spoolmill.local:8080`. Dine data ligger i mappen `data/` ved siden af. Opdater med `./update.sh`. Ved hver release ligger der også et færdigt billede: `ghcr.io/nielsen2211/printfarm`.
 
 ### Manuelt (udvikling)
 
 ```bash
-git clone https://github.com/Nielsen2211/printfarm.git
-cd printfarm
+git clone https://github.com/Nielsen2211/printfarm.git spoolmill
+cd spoolmill
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -173,7 +175,7 @@ Under **Backup og opdatering** i menuen:
 
 - **Automatisk backup hver nat** (kl. 03:30 som standard). De nyeste 14 gemmes. Du kan også få en kopi lagt på en USB-nøgle eller et netværksdrev, så et ødelagt SD-kort ikke tager backupperne med sig.
 - **Tag backup nu** og **hent** den som én zip-fil. Den indeholder alt: printere, kø, bibliotek med printfiler, filament, historik, beskeder og forretningsdata.
-- **Gendan** en backup fra listen eller fra en fil. Det du har nu, gemmes først som en backup, så du altid kan fortryde. Sådan flytter du også PrintFarm til en ny computer (kopiér også filen `data/.secret-key` med, ellers skal printerkoderne skrives igen).
+- **Gendan** en backup fra listen eller fra en fil. Det du har nu, gemmes først som en backup, så du altid kan fortryde. Sådan flytter du også Spoolmill til en ny computer (kopiér også filen `data/.secret-key` med, ellers skal printerkoderne skrives igen).
 - **Opdater med ét klik**: appen viser, når der er en ny version, og hvad der er nyt. Når du trykker **Opdater nu**, tager den en backup, henter den nye version, tjekker at den kan starte og genstarter. Kan den nye version ikke starte, bliver den på den gamle. Virker noget ikke bagefter, kan du trykke **Gå tilbage**. Printerne printer videre imens.
 
 Backupperne ligger i `data/backups/`.
@@ -211,7 +213,7 @@ Giv gerne hver printer en fast IP-adresse i din router.
 | **OctoPrint** | Bruger OctoPrints webcam (fx OctoPi's kamera). |
 | **Andre kameraer** | Åbn printeren → Kamera → Indstil → *Egen adresse*, fx `http://192.168.1.70:8080/?action=stream`, et stillbillede (`.jpg`) eller `rtsp://bruger:kode@…` (RTSP kræver `ffmpeg`). |
 
-Billedet kan drejes og spejlvendes under Indstil. PrintFarm har kun én forbindelse til hvert kamera, uanset hvor mange der kigger med, og lukker den, når ingen kigger.
+Billedet kan drejes og spejlvendes under Indstil. Spoolmill har kun én forbindelse til hvert kamera, uanset hvor mange der kigger med, og lukker den, når ingen kigger.
 
 **Tip:** Åbn en printer direkte med `http://<server>:8080/#/p/<id>`. Det er praktisk som QR-kode på selve printeren.
 

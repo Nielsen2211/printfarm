@@ -5,6 +5,7 @@ import { $, act, api, esc, icon } from "./ui.js";
 import { t } from "./i18n.js";
 import { registerSetupStep } from "./setup.js";
 import { registerDashboardSection } from "./extensions.js";
+import { loadBrand, logoHtml } from "./brand.js";
 
 export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "", has_username: false, username: "" };
 
@@ -18,6 +19,7 @@ export async function refreshAuth() {
 export async function authGate() {
   try { await refreshAuth(); } catch { return; }  // server unreachable: let the app show its own offline state
   if (auth.enabled && !auth.logged_in) {
+    await loadBrand();
     showLogin();
     return new Promise(() => {});  // the page reloads after a successful login
   }
@@ -39,9 +41,9 @@ export function showLogin(note = "") {
   document.body.dataset.page = "login";
   $("#drawer")?.setAttribute("aria-hidden", "true");
   const main = $("#main");
-  const name = auth.name || "PrintFarm";
+  const name = auth.name || "Spoolmill";
   main.innerHTML = `<div class="login-wrap"><form class="login card pad-lg form" id="login" autocomplete="on">
-      <div class="login-logo">${icon("printer")}</div>
+      ${logoHtml("app-logo md")}
       <h1>${esc(name)}</h1>
       <p class="muted login-lead">${auth.has_username ? t("Log in to see and control your printers.") : t("Enter your password to see and control your printers.")}</p>
       ${note ? `<div class="alert info">${icon("info")}<span>${esc(note)}</span></div>` : ""}
@@ -55,7 +57,7 @@ export function showLogin(note = "") {
       <div class="login-err" id="err" role="alert"></div>
       <button class="btn primary lg login-btn" id="go" type="submit">${t("Log in")}</button>
       <details class="login-help"><summary>${t("Forgot your password?")}</summary>
-        <p>${t("Run this on the computer PrintFarm runs on. It turns login off, so you can choose a new password under Settings → Access.")}</p>
+        <p>${t("Run this on the computer Spoolmill runs on. It turns login off, so you can choose a new password under Settings → Access.")}</p>
         <code class="cmd">python run.py --reset-password</code></details>
     </form></div>`;
   const pw = $("#pw", main);
@@ -129,7 +131,7 @@ registerSetupStep({
     if (auth.enabled) {
       el.innerHTML = `<div class="alert ok">${icon("shield")}<span>${auth.username
         ? t("Login is on. You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` })
-        : t("Login is on. Only people who know the password can use PrintFarm.")}</span></div>
+        : t("Login is on. Only people who know the password can use Spoolmill.")}</span></div>
         <p class="hint" style="margin-top:1rem">${t("You can change the username or password, or see logged-in devices, under Settings → Access.")}</p>`;
       return {};
     }
@@ -157,7 +159,7 @@ registerDashboardSection({
     el.innerHTML = `<div class="nudge card">${icon("lock")}<div class="txt"><strong>${t("Add a password")}</strong>
         <span>${t("Right now anyone on your Wi-Fi can stop a print. It takes 20 seconds.")}</span></div>
       <div class="btn-row"><button class="btn ghost sm" id="later">${t("Not now")}</button>
-      <a class="btn primary sm" href="#/access">${icon("shield")}${t("Protect PrintFarm")}</a></div></div>`;
+      <a class="btn primary sm" href="#/access">${icon("shield")}${t("Protect Spoolmill")}</a></div></div>`;
     $("#later", el).onclick = () => {
       try { localStorage.setItem(NUDGE_KEY, Date.now() + 30 * 86400e3); } catch {}
       el.innerHTML = "";

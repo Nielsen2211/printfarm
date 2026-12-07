@@ -59,7 +59,7 @@ def newer(latest: str, current: str) -> bool:
 
 
 def install_kind(root: Path = ROOT) -> str:
-    kind = os.environ.get("PRINTFARM_INSTALL", "")
+    kind = os.environ.get("SPOOLMILL_INSTALL", "")
     if kind in PACKAGED:
         return kind
     if kind == "docker" or Path("/.dockerenv").exists():
@@ -108,19 +108,19 @@ class Updater:
         if "could not read username" in low or "authentication" in low or "terminal prompts disabled" in low \
                 or "403" in low or "repository not found" in low:
             return LoginNeeded(tr("GitHub wants a login because the code is in a private repository. "
-                                  "Type your GitHub login below once, and PrintFarm remembers it."))
+                                  "Type your GitHub login below once, and Spoolmill remembers it."))
         if "could not resolve host" in low or "unable to access" in low or "network" in low:
             return tr("The server cannot reach GitHub. Check the internet connection and try again.")
         if "dubious ownership" in low:
-            return tr("git does not trust the PrintFarm folder (wrong owner). Run ./install.sh again as the same user as the service.")
+            return tr("git does not trust the Spoolmill folder (wrong owner). Run ./install.sh again as the same user as the service.")
         if "no upstream" in low or "no such branch" in low:
-            return tr("The folder does not follow a branch on GitHub. Run 'git branch -u origin/main' in the PrintFarm folder.")
+            return tr("The folder does not follow a branch on GitHub. Run 'git branch -u origin/main' in the Spoolmill folder.")
         return tr("git failed: {error}", error=err.splitlines()[-1]) if err else tr("git failed.")
 
     def save_login(self, username: str, token: str) -> None:
         """Remember a GitHub login (user name + token) for this folder, like install.sh does, then test it."""
         if self.kind != "git":
-            raise UpdateError(tr("One-click update works when PrintFarm was installed with install.sh or git."))
+            raise UpdateError(tr("One-click update works when Spoolmill was installed with install.sh or git."))
         username, token = username.strip(), token.strip()
         if not username or not token or any(c in username + token for c in "\n\r\0"):
             raise UpdateError(tr("Type your GitHub user name and a token."))
@@ -171,7 +171,7 @@ class Updater:
     # ---- check ---------------------------------------------------------------
     def check(self) -> dict:
         if self.kind != "git":
-            raise UpdateError(tr("One-click update works when PrintFarm was installed with install.sh or git."))
+            raise UpdateError(tr("One-click update works when Spoolmill was installed with install.sh or git."))
         self.git("fetch", "--quiet", "--prune")
         upstream = self.git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}", timeout=10)
         behind = int(self.git("rev-list", "--count", "HEAD..@{u}", timeout=10) or 0)
@@ -197,17 +197,17 @@ class Updater:
     @staticmethod
     def _blocked(ahead: int, dirty: list[str]) -> str | None:
         if dirty:
-            return tr("Some PrintFarm files were changed on the server ({files}), so an update could overwrite your "
-                      "changes. Run 'git stash' in the PrintFarm folder, or ask for help.", files=", ".join(dirty[:3]))
+            return tr("Some Spoolmill files were changed on the server ({files}), so an update could overwrite your "
+                      "changes. Run 'git stash' in the Spoolmill folder, or ask for help.", files=", ".join(dirty[:3]))
         if ahead:
-            return tr("The server has its own changes that are not on GitHub. Update with 'git pull' in the PrintFarm folder.")
+            return tr("The server has its own changes that are not on GitHub. Update with 'git pull' in the Spoolmill folder.")
         return None
 
     def check_release(self) -> dict:
         """Installs that are not a git clone (installers, Docker): is there a newer release on GitHub?"""
         try:
             req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
-                                                                "User-Agent": "PrintFarm-update-check"})
+                                                                "User-Agent": "Spoolmill-update-check"})
             with self.urlopen(req, timeout=20) as r:
                 rel = json.loads(r.read(1_000_000))
         except urllib.error.HTTPError as e:
@@ -269,7 +269,7 @@ class Updater:
                         self._reset(old)
                         if self.git("diff", "--name-only", old, "@{u}", "--", "requirements.txt"):
                             self._try_pip()
-                        raise UpdateError(tr("The new version could not start, so PrintFarm stayed on the old one. {error}", error=err))
+                        raise UpdateError(tr("The new version could not start, so Spoolmill stayed on the old one. {error}", error=err))
             new = self.head()
             self.save_state(previous=old, previous_version=old_version, current=new, updated_at=time.time(),
                             backup=b.get("name"), version=self._version_on_disk())
@@ -288,10 +288,10 @@ class Updater:
         if self.kind != "git" or not prev:
             raise UpdateError(tr("There is no earlier version to go back to."))
         if self.head() != st.get("current"):
-            raise UpdateError(tr("PrintFarm has changed since the last update, so it cannot go back automatically."))
+            raise UpdateError(tr("Spoolmill has changed since the last update, so it cannot go back automatically."))
         dirty = self.git("status", "--porcelain", "--untracked-files=no", timeout=10)
         if dirty:
-            raise UpdateError(tr("Some PrintFarm files were changed on the server, so it will not go back automatically."))
+            raise UpdateError(tr("Some Spoolmill files were changed on the server, so it will not go back automatically."))
         cur = self.head()
         self._reset(prev)
         if self.git("diff", "--name-only", prev, cur, "--", "requirements.txt"):
@@ -328,7 +328,7 @@ class Updater:
             raise UpdateError(tr("Installing new packages took too long."))
         if r.returncode != 0:
             last = (r.stderr.strip().splitlines() or ["?"])[-1]
-            raise UpdateError(tr("New packages could not be installed, so PrintFarm stayed on the old version. ({error})",
+            raise UpdateError(tr("New packages could not be installed, so Spoolmill stayed on the old version. ({error})",
                                  error=last))
 
     def _try_pip(self):

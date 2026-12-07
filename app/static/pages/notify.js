@@ -15,41 +15,41 @@ export const EVENT_LABEL = {
   filament_low: [t("Filament almost empty"), t("A spool in a printer has less than your limit left.")],
   drying_done: [t("Drying done"), t("A spool is done in the dryer.")],
   print_stopped: [t("Print stopped"), t("When a print is stopped without failing.")],
-  printer_offline: [t("Printer offline"), t("When PrintFarm loses the connection to a printer.")],
+  printer_offline: [t("Printer offline"), t("When Spoolmill loses the connection to a printer.")],
   filament_reorder: [t("Time to order filament"), t("When you have fewer spare spools of a filament than you wanted (Filament → stock).")],
 };
 
 const SERVICES = {
   push: {
-    name: t("PrintFarm app"), badge: t("Recommended"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
+    name: t("Spoolmill app"), badge: t("Recommended"), tag: t("No extra app"), blurb: t("Messages straight on this phone or computer. No extra app and no account."),
     fields: [],
   },
   telegram: {
-    name: "Telegram", blurb: t("Get the messages in a Telegram chat. Needs a small bot that you make in 2 minutes."),
+    name: "Telegram", tag: t("A Telegram chat"), blurb: t("Get the messages in a Telegram chat. Needs a small bot that you make in 2 minutes."),
     fields: [
       { key: "bot_token", label: t("Bot token"), secret: true, placeholder: "123456789:AA…", hint: t("Write to @BotFather in Telegram, send /newbot and copy the token you get.") },
       { key: "chat_id", label: t("Chat ID"), placeholder: "123456789", hint: t("Write to @userinfobot to get your ID. Then send a message to your new bot so it may write to you.") },
     ],
   },
   pushover: {
-    name: "Pushover", blurb: t("Reliable push app (one-off purchase, about $5). Can break through 'Do Not Disturb' on errors."),
+    name: "Pushover", tag: t("Paid push app"), blurb: t("Reliable push app (one-off purchase, about $5). Can break through 'Do Not Disturb' on errors."),
     fields: [
       { key: "user_key", label: t("User key"), secret: true, hint: t("Shown at the top of pushover.net when you're logged in.") },
       { key: "app_token", label: t("App token"), secret: true, hint: t("Create an app on pushover.net (Create an Application) and copy its token.") },
     ],
   },
   discord: {
-    name: "Discord", blurb: t("Messages in a Discord channel, e.g. if several of you share the printers."),
+    name: "Discord", tag: t("A Discord channel"), blurb: t("Messages in a Discord channel, e.g. if several of you share the printers."),
     fields: [{ key: "webhook_url", label: t("Webhook address"), secret: true, placeholder: "https://discord.com/api/webhooks/…", hint: t("Channel settings → Integrations → Webhooks → New webhook → Copy URL.") }],
   },
   email: {
-    name: t("E-mail"), blurb: t("Mails to your work mail or Gmail. Each person picks what they get, right away or once a day."),
+    name: t("E-mail"), tag: t("Work mail or Gmail"), blurb: t("Mails to your work mail or Gmail. Each person picks what they get, right away or once a day."),
     fields: [{ key: "to", label: t("E-mail address"), placeholder: "name@company.com",
       hint: t("One person per recipient, so each can choose. A shared mailbox works too.") }],
   },
   webhook: {
-    name: t("Webhook"), blurb: t("For Home Assistant, Node-RED and the like. We send JSON with title, text and event."),
-    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/printfarm" }],
+    name: t("Webhook"), tag: t("Home Assistant and more"), blurb: t("For Home Assistant, Node-RED and the like. We send JSON with title, text and event."),
+    fields: [{ key: "url", label: t("Address"), placeholder: "http://homeassistant.local:8123/api/webhook/spoolmill" }],
   },
 };
 
@@ -68,7 +68,7 @@ registerPage({
   id: "notify", title: "Notifications", icon: "bell", order: 88,
   match: /^notify$/,
   render(main) {
-    main.innerHTML = pageHead(t("Notifications"), t("Get a message on your phone or by e-mail when a print is done or fails, so you don't have to go and check the printers."))
+    main.innerHTML = pageHead(t("Notifications"), t("A message when a print is done or fails."))
       + `<div id="nbody"><div class="empty"><span class="spinner"></span></div></div>`;
     load();
   },
@@ -83,8 +83,8 @@ async function load() {
 }
 
 function serviceCards() {
-  return `<div class="choices">${Object.entries(SERVICES).map(([k, s]) => `<button class="choice" data-new="${k}">
-    <span class="choice-icon">${icon(SERVICE_ICON[k])}</span><strong>${esc(s.name)} ${s.badge ? `<span class="badge st-success">${s.badge}</span>` : ""}</strong><p>${s.blurb}</p></button>`).join("")}</div>`;
+  return `<div class="svc-pick">${Object.entries(SERVICES).map(([k, s]) => `<button type="button" class="svc" data-new="${k}">
+    <span class="svc-icon">${icon(SERVICE_ICON[k])}</span><span><strong>${esc(s.name)}</strong><small>${s.badge ? `<span class="ok">${s.badge}</span> · ` : ""}${s.tag}</small></span></button>`).join("")}</div>`;
 }
 
 function draw() {
@@ -101,27 +101,25 @@ function draw() {
         <div class="meta">${c.kind === "email" ? `${esc(c.config.to)} · ${deliveryLabel(c.config)} · ` : ""}${eventsLabel(c)}</div></div>
         <button class="btn sm" data-test="${c.id}">${t("Send test")}</button><button class="btn sm" data-edit="${c.id}">${t("Edit")}</button></div>`).join("")}
       ${pushHere()}</section>`
-    : `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Where do you want the messages?")}</h2></div>
-      <p class="hint" style="margin-top:0">${t("If in doubt, take the PrintFarm app: open this page on your phone and turn messages on. No extra app and no account.")}</p>${serviceCards()}</section>`}
+    : `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Where do you want the messages?")}</h2></div>${serviceCards()}</section>`}
     <div id="mailcard"></div>
-    <div class="cols">
+    <div class="${log.length ? "cols" : "cols one"}">
       <form class="card form" id="ns"><div class="card-head"><h2>${t("Quiet hours")}</h2></div>
-        <label class="toggle-row" style="padding:0 0 .4rem;border:0"><div><strong>${t("Only errors at night")}</strong><p>${t("In this time span, only messages about failed prints and printer errors are sent.")}</p></div>
+        <label class="toggle-row" style="padding:0 0 .4rem;border:0"><div><strong>${t("Only errors at night")}</strong></div>
           <span class="switch"><input type="checkbox" id="qe" ${st.quiet_enabled ? "checked" : ""}><span></span></span></label>
-        <div class="two"><div class="field"><label for="qs">${t("From")}</label><input id="qs" type="time" value="${esc(st.quiet_start)}"></div>
+        <div class="two" id="q-times" ${st.quiet_enabled ? "" : "hidden"}><div class="field"><label for="qs">${t("From")}</label><input id="qs" type="time" value="${esc(st.quiet_start)}"></div>
           <div class="field"><label for="qend">${t("To")}</label><input id="qend" type="time" value="${esc(st.quiet_end)}"></div></div>
-        <div class="field"><label for="url">${t("PrintFarm's address")} <span class="hint">(${t("optional")})</span></label>
-          <input id="url" value="${esc(st.app_url)}" placeholder="${esc(location.origin)}">
-          <span class="hint">${t("Then you can tap the message and go straight to the printer.")} <a href="javascript:void 0" id="use-here">${t("Use this address")}</a></span></div>
+        <details class="more" ${st.app_url ? "open" : ""}><summary>${t("Open the printer from a message")}</summary>
+          <div class="field"><label for="url">${t("Spoolmill's address")}</label>
+          <div class="row"><input id="url" value="${esc(st.app_url)}" placeholder="${esc(location.origin)}"><button type="button" class="btn sm" id="use-here">${t("Use this address")}</button></div></div></details>
         <div class="btn-row"><span class="spacer"></span><button class="btn primary">${t("Save")}</button></div></form>
-      <section class="card"><div class="card-head"><h2>${t("Recent messages")}</h2></div>
-        ${log.length ? log.map((l) => `<div class="frow"><div class="main"><div class="title">${esc(l.title)}</div>
+      ${log.length ? `<section class="card"><div class="card-head"><h2>${t("Recent messages")}</h2></div>
+        ${log.map((l) => `<div class="frow"><div class="main"><div class="title">${esc(l.title)}</div>
           <div class="meta">${new Date(l.at * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })} · ${esc(l.channel_name || "")}
-          ${l.ok ? `<span class="badge st-success">${t("sent")}</span>` : `<span class="badge st-failed" title="${esc(l.error || "")}">${t("failures")}</span> ${esc(l.error || "")}`}</div></div></div>`).join("")
-        : `<p class="hint">${t("No messages sent yet.")}</p>`}</section>
+          ${l.ok ? `<span class="badge st-success">${t("sent")}</span>` : `<span class="badge st-failed" title="${esc(l.error || "")}">${t("failures")}</span> ${esc(l.error || "")}`}</div></div></div>`).join("")}</section>` : ""}
     </div>`;
   body.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => newChannel(b.dataset.new));
-  if (mailState?.configured || chans.some((c) => c.kind === "email") || !chans.length) mountMailCard($("#mailcard"), load);
+  if (mailState?.configured || chans.some((c) => c.kind === "email")) mountMailCard($("#mailcard"), load);
   else $("#mailcard").innerHTML = "";
   body.querySelector("#add")?.addEventListener("click", () => {
     const m = openModal(`<h2>${t("Add recipient")}</h2>${serviceCards()}<div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("Cancel")}</button></div>`, { wide: true });
@@ -141,6 +139,7 @@ function draw() {
     b.disabled = false;
     load();
   });
+  $("#qe").onchange = (e) => { $("#q-times").hidden = !e.target.checked; };
   $("#use-here").onclick = () => $("#url").value = location.origin;
   $("#ns").onsubmit = async (e) => {
     e.preventDefault();
@@ -216,13 +215,13 @@ function channelForm(kind, ch = null) {
   };
 }
 
-// ---------------------------------------------------------------- the PrintFarm app on this device (Web Push)
+// ---------------------------------------------------------------- the Spoolmill app on this device (Web Push)
 // A line under the recipients: turn messages on for the device you are looking at, or what to do first.
 function pushHere() {
   if (here && chans.some((c) => c.kind === "push" && c.config.endpoint === here)) return "";
   const st = pushState();
   return `<div class="frow"><div class="main"><div class="title">${t("Messages on this device")}</div>
-    <div class="meta">${st === "ok" ? t("Get the messages here in the PrintFarm app, also when the page is closed.") : pushHelp(st)}</div></div>
+    <div class="meta">${st === "ok" ? t("Get the messages here in the Spoolmill app, also when the page is closed.") : pushHelp(st)}</div></div>
     ${st === "ok" ? `<button class="btn sm primary" id="push-here">${icon("bell")}${t("Turn on")}</button>` : ""}</div>`;
 }
 

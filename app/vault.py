@@ -1,12 +1,12 @@
 """Encryption of stored secrets (printer access codes, passwords, API tokens) in the database.
 
-A random 256-bit key lives in ``<data>/.secret-key`` (readable only by the PrintFarm user). Values are
+A random 256-bit key lives in ``<data>/.secret-key`` (readable only by the Spoolmill user). Values are
 encrypted with a stream cipher built from HMAC-SHA256 in counter mode and authenticated with a second
 HMAC-SHA256 (encrypt-then-MAC), so it needs only the standard library and runs fine on a Raspberry Pi.
 
 What it protects: the database file on its own, e.g. a backup on a USB stick or NAS, a copy sent for
 help, or a stolen SD card image without the key file. Backups never include the key (files starting with
-"." are skipped), so codes in a backup can only be read by this PrintFarm. Moving to a new computer:
+"." are skipped), so codes in a backup can only be read by this Spoolmill. Moving to a new computer:
 copy ``.secret-key`` along, or type the printer codes again.
 """
 from __future__ import annotations

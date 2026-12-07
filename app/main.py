@@ -44,6 +44,7 @@ from .maintenance import routes as maintenance_routes
 from .firmware import routes as firmware_routes
 from .inhouse import routes as inhouse_routes
 from .localname import routes as localname_routes
+from .brand import routes as brand_routes
 from .gettingstarted import routes as gettingstarted_routes
 from .osupdate import routes as osupdate_routes
 from .printernet import routes as printernet_routes
@@ -122,7 +123,7 @@ class LanguageMiddleware:
 
 
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
-    data_dir = Path(data_dir or os.environ.get("PRINTFARM_DATA", "data"))
+    data_dir = Path(data_dir or os.environ.get("SPOOLMILL_DATA", "data"))
     apply_pending_restore(data_dir)  # a backup chosen in the app is put in place before the database opens
     db = Database(data_dir / "printfarm.db")
     manager = PrinterManager(db)
@@ -137,9 +138,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     async def lifespan(app):
         await manager.start()
         app.state.notify.loop = asyncio.get_running_loop()  # so thread-pool API handlers can send messages too
-        mdns = asyncio.create_task(app.state.localname.start())  # printfarm.local; in the background, never blocks
+        mdns = asyncio.create_task(app.state.localname.start())  # spoolmill.local; in the background, never blocks
         bg = None
-        if not os.environ.get("PRINTFARM_NO_DISCOVERY"):
+        if not os.environ.get("SPOOLMILL_NO_DISCOVERY"):
             async def first_scan():
                 await asyncio.sleep(3)
                 try:
@@ -165,7 +166,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         await app.state.camera.close()
         await manager.stop()
 
-    app = FastAPI(title="PrintFarm", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="Spoolmill", version=__version__, lifespan=lifespan)
     # Login guard first, so the language middleware (added after = runs before it) applies to its messages.
     app.include_router(auth_routes.create_router(app, db))
     app.state.api_keys = ApiKeys(db)
@@ -412,6 +413,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(picture_routes.create_router(app, db, manager, data_dir))
     app.include_router(publiclink_routes.create_router(app, db, manager, data_dir))
     app.include_router(localname_routes.create_router(app, db))
+    app.include_router(brand_routes.create_router(app, data_dir))
     app.include_router(printernet_routes.create_router(app, db, manager))
     app.include_router(osupdate_routes.create_router(app, db, manager, data_dir))
     app.include_router(wifi_routes.create_router(app))

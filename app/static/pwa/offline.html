@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5146e5">
-<title>PrintFarm</title>
+<title>Spoolmill</title>
 <style>
   :root { --bg: #f5f6fa; --panel: #fff; --ink: #1b1d29; --ink-2: #555a70; --accent: #5146e5; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0f1017; --panel: #181a24; --ink: #eceef6; --ink-2: #a3a8bd; } }
@@ -21,18 +21,18 @@
 <body>
 <div class="card">
   <img src="/static/pwa/icon-192.png" alt="">
-  <h1 data-t="h">Can't reach PrintFarm</h1>
-  <p data-t="p">Your phone has no connection to the computer PrintFarm runs on.</p>
+  <h1 data-t="h">Can't reach Spoolmill</h1>
+  <p data-t="p">Your phone has no connection to the computer Spoolmill runs on.</p>
   <ul>
     <li data-t="a">At home: are you on your home Wi-Fi?</li>
     <li data-t="b">Away: is the Tailscale app connected?</li>
-    <li data-t="c">Is the PrintFarm computer turned on?</li>
+    <li data-t="c">Is the Spoolmill computer turned on?</li>
   </ul>
   <button onclick="location.reload()" data-t="r">Try again</button>
 </div>
 <script>
-  var DA = { h: "Kan ikke få forbindelse til PrintFarm", p: "Din telefon har ingen forbindelse til computeren, PrintFarm kører på.",
-    a: "Hjemme: er du på dit wifi derhjemme?", b: "Ude: er Tailscale-appen forbundet?", c: "Er PrintFarm-computeren tændt?", r: "Prøv igen" };
+  var DA = { h: "Kan ikke få forbindelse til Spoolmill", p: "Din telefon har ingen forbindelse til computeren, Spoolmill kører på.",
+    a: "Hjemme: er du på dit wifi derhjemme?", b: "Ude: er Tailscale-appen forbundet?", c: "Er Spoolmill-computeren tændt?", r: "Prøv igen" };
   try { if (localStorage.getItem("printfarm.lang") === "da") {
     document.documentElement.lang = "da";
     document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = DA[el.dataset.t]; });

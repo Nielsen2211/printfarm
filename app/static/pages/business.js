@@ -170,7 +170,7 @@ export function values(form) {
 const isHome = (c) => ["danmark", "denmark", "dk"].includes(String(c || "").trim().toLowerCase());
 export const field = (name, label, { type = "text", value = "", hint = "", attrs = "", unit = "" } = {}) =>
   `<div class="field"><label for="f-${name}">${label}</label>
-    <div class="${unit ? "biz-unit" : ""}"><input id="f-${name}" name="${name}" type="${type}" value="${esc(value ?? "")}" ${attrs}>${unit ? `<span>${unit}</span>` : ""}</div>
+    <div class="${unit ? "biz-unit" : "biz-in"}"><input id="f-${name}" name="${name}" type="${type}" value="${esc(value ?? "")}" ${attrs}>${unit ? `<span>${unit}</span>` : ""}</div>
     ${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
 
 // ---------------------------------------------------------------- overview
@@ -179,42 +179,40 @@ async function renderOverview(main) {
   const s = B.settings;
   const steps = [
     [products.length > 0, t("Create your first product"), "#/business/products", t("E.g. a hook or a figure, with how many fit on a plate.")],
-    [boxes.length > 0, t("Add the boxes you ship in"), "#/business/shipping", t("Then PrintFarm can work out which boxes an order goes in.")],
+    [boxes.length > 0, t("Add the boxes you ship in"), "#/business/shipping", t("Then Spoolmill can work out which boxes an order goes in.")],
     [!!s.sender?.name, t("Enter your sender address"), "#settings", t("It goes on address labels.")],
     [ov.runs.length > 0 || ov.stock_units > 0, t("Start a production run or count your stock"), "#/business/runs", t("E.g. 500 pcs. It counts up by itself as prints finish.")],
   ];
   const done = steps.filter((x) => x[0]).length;
-  main.innerHTML = pageHead(t("Business"), t("From finished print to parcel on its way."), `
-      <button class="btn ghost" id="biz-settings">${icon("settings")}${t("Settings")}</button>
+  const next = steps.find((x) => !x[0]);
+  const orders = [...ov.late_orders.filter((o) => o.state !== "packed"), ...ov.to_pack, ...ov.waiting].filter((o, i, a) => a.findIndex((x) => x.id === o.id) === i);
+  main.innerHTML = pageHead(t("Business"), t("Orders, stock and shipping."), `
+      <button class="btn ghost icon-only" id="biz-settings" title="${t("Settings")}" aria-label="${t("Settings")}">${icon("settings")}</button>
       <a class="btn" href="#/business/orders/new">${icon("plus")}${t("New order")}</a>
       <button class="btn primary" id="new-run">${icon("plus")}${t("New production run")}</button>`) + `
-    ${done < steps.length ? `<section class="panel biz-start"><div class="biz-start-head"><h2>${t("Get started")}</h2>
-      <span class="hint">${t("{n} of {m} steps", { n: done, m: steps.length })}</span></div>
-      <div class="bar"><i style="width:${100 * done / steps.length}%"></i></div>
-      <ol>${steps.map(([ok, label, href, hint]) => `<li class="${ok ? "ok" : ""}"><span class="check">${ok ? icon("check") : ""}</span>
-        <div><a href="${href}" ${href === "#settings" ? 'data-settings="1"' : ""}>${label}</a><div class="hint">${hint}</div></div></li>`).join("")}</ol></section>` : ""}
+    ${next ? `<a class="biz-nextstep" href="${next[2]}" ${next[2] === "#settings" ? 'data-settings="1"' : ""}>
+      <span class="biz-nextstep-n">${t("{n} of {m}", { n: done, m: steps.length })}</span>
+      <span><strong>${next[1]}</strong><span class="hint">${next[3]}</span></span>${icon("chevron")}</a>` : ""}
     <section class="stats biz-gap">
-      ${statCard(t("In production"), ov.runs.length, ov.runs.length ? t("{n} pcs missing", { n: num(ov.runs.reduce((a, r) => a + r.remaining, 0)) }) : t("no runs in progress"), "#/business/runs", "printing", "layers")}
-      ${statCard(t("Ready to pack"), ov.to_pack.length, ov.waiting.length ? t("{n} waiting for items", { n: ov.waiting.length }) : t("orders"), "#/business/shipping", "success", "box")}
-      ${statCard(t("Ready to ship"), ov.to_ship.length, t("packed orders"), "#/business/shipping", "ready", "upload")}
-      ${statCard(t("Low stock"), ov.low_stock.length, ov.low_stock.length ? ov.low_stock.slice(0, 2).map((p) => esc(p.name)).join(", ") : t("everything is in stock"), "#/business/stock", ov.low_stock.length ? "paused" : "ready", "alert")}
+      ${statCard(t("In production"), ov.runs.length, ov.runs.length ? t("{n} pcs missing", { n: num(ov.runs.reduce((a, r) => a + r.remaining, 0)) }) : "", "#/business/runs", "printing", "layers")}
+      ${statCard(t("Ready to pack"), ov.to_pack.length, ov.waiting.length ? t("{n} waiting for items", { n: ov.waiting.length }) : "", "#/business/shipping", "success", "box")}
+      ${statCard(t("Ready to ship"), ov.to_ship.length, "", "#/business/shipping", "ready", "upload")}
+      ${statCard(t("Low stock"), ov.low_stock.length, ov.low_stock.slice(0, 2).map((p) => esc(p.name)).join(", "), "#/business/stock", ov.low_stock.length ? "paused" : "ready", "alert")}
     </section>
     <div class="biz-cols">
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Production runs")}</h2><a href="#/business/runs">${t("See all")}</a></div>
-        ${ov.runs.length ? ov.runs.slice(0, 6).map(runRow).join("") : `<p class="hint biz-pad">${t("No runs in progress. A production run is e.g. \"500 pcs hook\", and it counts up as plates finish.")}</p>`}
+        ${ov.runs.length ? ov.runs.slice(0, 6).map(runRow).join("") : `<p class="hint biz-pad">${t("No runs in progress.")}</p>`}
       </section>
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Orders waiting")}</h2><a href="#/business/orders">${t("See all")}</a></div>
-        ${[...ov.late_orders.filter((o) => o.state !== "packed"), ...ov.to_pack, ...ov.waiting].filter((o, i, a) => a.findIndex((x) => x.id === o.id) === i).slice(0, 8).map(orderRow).join("")
-          || `<p class="hint biz-pad">${t("No open orders.")}</p>`}
+        ${orders.slice(0, 8).map(orderRow).join("") || `<p class="hint biz-pad">${t("No open orders.")}</p>`}
       </section>
     </div>
-    <div id="biz-sales"></div>
-    <section class="biz-stats small">
-      ${miniStat(t("Produced in the last 7 days"), plural(ov.produced_week, "pcs", "pcs"))}
-      ${miniStat(t("Shipped in the last 7 days"), plural(ov.shipped_week, "order", "orders"))}
-      ${miniStat(t("In stock"), plural(ov.stock_units, "pcs", "pcs"), t("sales value {v}", { v: money(ov.stock_value) }))}
-      ${miniStat(t("Quality"), `${num(ov.scrap_pct, 1)} %`, t("scrapped · {f} % failed plates", { f: num(ov.fail_pct, 1) }))}
-    </section>`;
+    <p class="biz-facts" id="biz-sales" hidden></p>
+    <p class="biz-facts"><span>${t("Last 7 days")}</span>
+      <span><b>${plural(ov.produced_week, "pcs", "pcs")}</b> ${t("produced")}</span>
+      <span><b>${plural(ov.shipped_week, "order", "orders")}</b> ${t("shipped")}</span>
+      <span><b>${plural(ov.stock_units, "pcs", "pcs")}</b> ${t("in stock")} (${money(ov.stock_value)})</span>
+      <span><b>${num(ov.scrap_pct, 1)} %</b> ${t("scrapped")}</span></p>`;
   $("#new-run").onclick = () => runForm();
   $("#biz-settings").onclick = settingsForm;
   salesOverview($("#biz-sales", main));
@@ -223,8 +221,7 @@ async function renderOverview(main) {
 }
 
 export const statCard = (label, value, sub, href, cls, ic) => `<a class="card stat hover st-${cls} biz-stat" href="${href}">
-  <span class="si">${icon(ic)}</span><span><span class="v">${num(value)}</span><span class="l">${label}</span><span class="hint">${sub}</span></span></a>`;
-const miniStat = (label, value, sub = "") => `<div class="card biz-mini"><span class="label">${label}</span><strong>${value}</strong>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
+  <span class="si">${icon(ic)}</span><span><span class="v">${num(value)}</span><span class="l">${label}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</span></a>`;
 
 function runRow(r) {
   return `<div class="biz-run" data-run="${r.id}">
@@ -300,7 +297,7 @@ async function renderProducts(main) {
         <td class="r num">${p.margin_per_unit != null ? money(p.margin_per_unit) : "–"}</td>
         <td class="r num ${p.low ? "biz-warn" : ""}">${num(p.available)}${p.in_production ? ` <span class="hint">+${num(p.in_production)}</span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="panel empty"><div class="empty-art">${icon("box")}</div><h2>${t("No products yet")}</h2>
-      <p>${t("A product is what you sell. Say how many fit on a plate, and PrintFarm works out time, price and stock for you.")}</p>
+      <p>${t("A product is what you sell. Say how many fit on a plate, and Spoolmill works out time, price and stock for you.")}</p>
       <button class="btn primary" id="new-prod2">${icon("plus")}${t("Create your first product")}</button></div>`}
     ${archived.length ? `<details class="biz-archived"><summary>${t("Archived products")} (${archived.length})</summary>
       <div class="panel biz-table"><table><tbody>${archived.map((p) => `<tr data-id="${p.id}" class="click"><td>${esc(p.name)}</td><td class="r num">${num(p.on_hand)} ${t("in stock")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
@@ -359,12 +356,11 @@ async function renderProductPage(main, id) {
       <span class="spacer"></span><a class="btn" href="#/business/calc/product/${p.id}">${icon("sparkles")}${t("Price for a customer")}</a>
       <button class="btn" id="edit">${t("Edit")}</button>
       <button class="btn primary" id="run">${icon("plus")}${t("Production run")}</button></div>
-    <section class="biz-stats">
-      ${miniStat(t("In stock"), num(p.on_hand), p.reserved ? t("{n} reserved for orders", { n: num(p.reserved) }) : t("none reserved"))}
-      ${miniStat(t("Available"), `<span class="${p.low ? "biz-warn" : ""}">${num(p.available)}</span>`, p.min_stock ? t("minimum {n}", { n: num(p.min_stock) }) : "")}
-      ${miniStat(t("In production"), num(p.in_production), "")}
-      ${miniStat(t("Per piece"), p.price ? money(p.price) : "–", t("cost price {c}", { c: money(p.cost_per_unit) }))}
-    </section>
+    <p class="biz-facts">
+      <span><b>${num(p.on_hand)}</b> ${t("in stock")}${p.reserved ? ` · ${t("{n} reserved for orders", { n: num(p.reserved) })}` : ""}</span>
+      <span class="${p.low ? "biz-warn" : ""}"><b>${num(p.available)}</b> ${t("available")}${p.min_stock ? ` (${t("minimum {n}", { n: num(p.min_stock) })})` : ""}</span>
+      <span><b>${num(p.in_production)}</b> ${t("in production")}</span>
+      <span><b>${p.price ? money(p.price) : "–"}</b> ${t("per piece")} · ${t("cost price {c}", { c: money(p.cost_per_unit) })}</span></p>
     <div class="biz-cols">
       <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Facts")}</h2></div><dl class="kv biz-pad">
         <dt>${t("Pcs per plate")}</dt><dd>${num(p.units_per_plate)}</dd>
@@ -609,7 +605,7 @@ async function renderOrders(main) {
         <td>${pill(ORDER_STATE[o.state])}${o.state === "waiting" ? `<div class="hint">${t("{n} pcs missing", { n: num(o.missing_units) })}</div>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`
     : `<div class="panel empty"><div class="empty-art">${icon("edit")}</div>${all.length ? `<p>${t("No orders in this view.")}</p>` : `<h2>${t("No orders yet")}</h2>
-      <p>${t("Enter your orders here, e.g. from Etsy, your web shop or a market. PrintFarm checks whether the items are in stock and tells you what to produce.")}</p>
+      <p>${t("Enter your orders here, e.g. from Etsy, your web shop or a market. Spoolmill checks whether the items are in stock and tells you what to produce.")}</p>
       <a class="btn primary" href="#/business/orders/new">${icon("plus")}${t("Create first order")}</a>`}</div>`}`;
   main.querySelectorAll("[data-f]").forEach((c) => c.onclick = () => { orderFilter = c.dataset.f; renderOrders(main); });
   main.querySelectorAll("tr[data-id]").forEach((tr) => tr.onclick = () => { location.hash = `#/business/orders/${tr.dataset.id}`; });
@@ -860,10 +856,10 @@ async function renderShipping(main) {
         ${boxes.map((b) => `<tr class="${b.archived ? "biz-dim" : ""}"><td><strong>${esc(b.name)}</strong></td><td class="num">${num(b.length_mm)} × ${num(b.width_mm)} × ${num(b.height_mm)} mm <span class="hint">${num(b.volume_l, 1)} L</span></td>
           <td class="r num">${num(b.max_weight_g / 1000, 1)} kg</td><td class="r num">${b.cost ? money(b.cost) : "–"}</td>
           <td class="r num">${b.stock == null ? "–" : num(b.stock)}</td><td class="r"><button class="btn sm" data-box="${b.id}">${t("Edit")}</button></td></tr>`).join("")}
-        </tbody></table>` : `<div class="empty"><p>${t("Add the boxes and bags you ship in, with inside sizes. Then PrintFarm works out which box each order goes in, and how many boxes you need today.")}</p>
+        </tbody></table>` : `<div class="empty"><p>${t("Add the boxes and bags you ship in, with inside sizes. Then Spoolmill works out which box each order goes in, and how many boxes you need today.")}</p>
         <button class="btn primary" id="add-box2">${icon("plus")}${t("Add your first box")}</button></div>`}</section>
-    <section class="panel biz-block"><div class="biz-block-head"><h2>${t("Sender")}</h2><button class="btn sm" id="sender">${t("Edit")}</button></div>
-      <div class="biz-pad biz-addr">${senderLines().length ? senderLines().map(esc).join("<br>") : `<span class="hint">${t("Not filled in yet. It goes on address labels.")}</span>`}</div></section>`;
+    <p class="biz-hintline"><span>${t("Sender on labels")}:</span> ${senderLines().length ? `<b>${senderLines().map(esc).join(", ")}</b>` : `<span class="hint">${t("not filled in yet")}</span>`}
+      <button class="btn sm ghost" id="sender">${icon("edit")}${t("Edit")}</button></p>`;
   main.querySelectorAll("#add-box,#add-box2").forEach((b) => b.onclick = () => boxForm(null));
   main.querySelectorAll("[data-box]").forEach((b) => b.onclick = () => boxForm(boxes.find((x) => x.id === +b.dataset.box)));
   $("#sender").onclick = settingsForm;

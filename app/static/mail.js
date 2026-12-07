@@ -34,14 +34,14 @@ const KINDS = {
 
 const STEPS = {
   microsoft365: () => [
-    t("Open <b>entra.microsoft.com</b> → App registrations → <b>New registration</b>. Name it PrintFarm and press Register."),
+    t("Open <b>entra.microsoft.com</b> → App registrations → <b>New registration</b>. Name it Spoolmill and press Register."),
     t("API permissions → Add a permission → Microsoft Graph → <b>Application permissions</b> → <b>Mail.Send</b>. Then press <b>Grant admin consent</b>."),
     t("Certificates & secrets → <b>New client secret</b>. Copy the <b>Value</b> (it is only shown once)."),
     t("From the Overview page, copy the <b>Application (client) ID</b> and <b>Directory (tenant) ID</b> into the fields below."),
   ],
   gmail: () => [
     t("Turn on 2-step verification on the Google account that should send the mails."),
-    t("Open <b>myaccount.google.com/apppasswords</b>, make an app password called PrintFarm and copy the 16 letters."),
+    t("Open <b>myaccount.google.com/apppasswords</b>, make an app password called Spoolmill and copy the 16 letters."),
   ],
 };
 
@@ -60,7 +60,7 @@ const FIELDS = {
     { key: "host", label: () => t("Server"), placeholder: "smtp.company.com" },
     { key: "port", label: () => t("Port"), type: "number", short: true },
     { key: "security", label: () => t("Security"), select: [["starttls", "STARTTLS"], ["ssl", "SSL/TLS"], ["none", () => t("None (only inside your network)")]], short: true },
-    { key: "username", label: () => t("Login"), optional: true, hint: () => t("Leave empty if the server lets PrintFarm send without login.") },
+    { key: "username", label: () => t("Login"), optional: true, hint: () => t("Leave empty if the server lets Spoolmill send without login.") },
     { key: "password", label: () => t("Password"), secret: true, optional: true },
     { key: "from_addr", label: () => t("Send from"), placeholder: "print@company.com" },
   ],
@@ -87,7 +87,7 @@ export async function openMailServer(onDone) {
   const draft = { ...st };
   const draw = () => {
     const m = openModal(`<h2>${t("Send e-mail")}</h2>
-      ${preset ? "" : `<p class="hint" style="margin-top:0">${t("Which mail do you use? PrintFarm sends from one address, e.g. print@company.com.")}</p>`}
+      ${preset ? "" : `<p class="hint" style="margin-top:0">${t("Which mail do you use? Spoolmill sends from one address, e.g. print@company.com.")}</p>`}
       ${preset ? `<form class="form" id="ms-form"></form>` : `<div class="choices" id="ms-kinds">${Object.entries(KINDS).map(([k, s]) => `<button class="choice" data-p="${k}">
         <span class="choice-icon">${icon(s.icon)}</span><strong>${s.name()} ${s.badge ? `<span class="badge">${s.badge()}</span>` : ""}</strong><p>${s.blurb()}</p></button>`).join("")}</div>
         <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button></div>`}`, { wide: true });
@@ -169,15 +169,12 @@ export async function mountMailCard(el, onChange) {
       ${st.configured ? `<button class="btn sm" id="mc-test">${t("Send test mail")}</button>` : ""}
       <button class="btn sm ${st.configured ? "" : "primary"}" id="mc-setup">${st.configured ? t("Change") : t("Set up e-mail")}</button></div>
     ${st.configured
-      ? `<p class="hint" style="margin-top:0">${t("Sending from <b>{from}</b> with {how}.", { from: esc(st.from_addr), how: esc(how) })}
-          ${t("Add a recipient of the type E-mail for each person in the print room. Each person picks what they get and how often.")}</p>`
+      ? `<p class="hint" style="margin-top:0">${t("Sending from <b>{from}</b> with {how}.", { from: esc(st.from_addr), how: esc(how) })}</p>`
       : `<p class="hint" style="margin-top:0">${t("Get notifications as e-mail, e.g. in your work mail. Set up the sending address once, then add each person who wants mails.")}</p>`}
     ${st.configured ? `<div class="panel toggle-list">
-      <div class="toggle-row"><div><strong>${t("At most this many mails a day per person")}</strong>
-        <p>${t("Above this, the rest waits for that person's daily summary. Errors always get through.")}</p></div>
+      <div class="toggle-row"><div><strong>${t("At most this many mails a day per person")}</strong></div>
         <input id="mc-cap" class="input" type="number" min="1" max="500" value="${st.daily_cap}" style="width:6rem" aria-label="${t("At most this many mails a day per person")}"></div>
-      ${inhouse ? `<label class="toggle-row"><div><strong>${t("E-mail colleagues about their own requests")}</strong>
-        <p>${t("Colleagues only get a mail about the parts they asked for, never about printers. They can turn it off on the request page.")}</p></div>
+      ${inhouse ? `<label class="toggle-row"><div><strong>${t("E-mail colleagues about their own requests")}</strong></div>
         <span class="switch"><input type="checkbox" id="mc-col" ${st.colleagues ? "checked" : ""}><span></span></span></label>
       <div class="toggle-row" id="mc-colev" ${st.colleagues ? "" : "hidden"}><div class="btn-row" style="margin:0">${COLLEAGUE.map(([k, l]) => `<button type="button" class="chip" data-ce="${k}" aria-pressed="${st.colleague_events.includes(k)}">${l()}</button>`).join("")}</div></div>` : ""}
     </div>` : ""}
@@ -217,7 +214,7 @@ export function emailExtra(cfg) {
       <div><strong>${l()}</strong><p>${h()}</p></div><input type="radio" name="em-del" value="${k}" ${k === d ? "checked" : ""}></label>`).join("")}</div></div>
     <div class="two"><div class="field" id="em-at-f" ${d === "instant" ? "hidden" : ""}><label for="em-at">${t("Summary at")}</label><input id="em-at" type="time" value="${esc(cfg.digest_at || "16:00")}"></div>
       <div class="field"><label for="em-lang">${t("Language of the mails")}</label><select id="em-lang">
-        <option value="" ${!cfg.lang ? "selected" : ""}>${t("Same as PrintFarm")}</option><option value="en" ${cfg.lang === "en" ? "selected" : ""}>English</option>
+        <option value="" ${!cfg.lang ? "selected" : ""}>${t("Same as Spoolmill")}</option><option value="en" ${cfg.lang === "en" ? "selected" : ""}>English</option>
         <option value="da" ${cfg.lang === "da" ? "selected" : ""}>Dansk</option></select></div></div>`;
 }
 

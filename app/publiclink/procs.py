@@ -1,4 +1,4 @@
-"""Child processes for the tunnel programs: output capture, restarts, and cleanup after a restart of PrintFarm."""
+"""Child processes for the tunnel programs: output capture, restarts, and cleanup after a restart of Spoolmill."""
 from __future__ import annotations
 
 import asyncio
@@ -142,7 +142,7 @@ class Daemon:
 
 
 class PidFile:
-    """Remembers our child processes, so a restarted PrintFarm (same PID after exec) can stop the old ones."""
+    """Remembers our child processes, so a restarted Spoolmill (same PID after exec) can stop the old ones."""
 
     def __init__(self, path: Path):
         self.path = Path(path)

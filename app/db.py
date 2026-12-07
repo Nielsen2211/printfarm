@@ -286,7 +286,7 @@ MIGRATIONS: list[str] = [
         mode INTEGER NOT NULL DEFAULT 0,        -- 1: in maintenance, takes no new prints
         mode_since REAL,
         mode_note TEXT NOT NULL DEFAULT '',
-        hours_offset REAL NOT NULL DEFAULT 0,   -- print hours before PrintFarm knew the printer
+        hours_offset REAL NOT NULL DEFAULT 0,   -- print hours before Spoolmill knew the printer
         seeded INTEGER NOT NULL DEFAULT 0       -- recommended tasks were added once
     );
     CREATE TABLE IF NOT EXISTS maint_tasks (

@@ -93,3 +93,20 @@ body.rq { background: var(--bg); }
 }
 #f-work { display: grid; gap: inherit; }
 #f-work[hidden] { display: none; }
+
+/* ---- lighter form (walk-through Dec 2026): one row for urgency, optional fields tucked away ---- */
+.rq-prio, .rq-prio-opt { all: unset; }
+.rq-prio { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+.rq-prio-opt { position: relative; display: grid; place-items: center; padding: .6rem .3rem; cursor: pointer; border-left: 1px solid var(--line-2); font-size: .92rem; background: var(--panel); }
+.rq-prio-opt:first-child { border-left: 0; }
+.rq-prio-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.rq-prio-opt b { font-weight: 600; }
+.rq-prio-opt:has(input:checked) { background: var(--accent-soft); color: var(--accent); }
+.rq-prio-opt.ih-prio-urgent:has(input:checked) { background: var(--failed-bg); color: var(--failed); }
+.rq-prio-opt.ih-prio-high:has(input:checked) { background: var(--paused-bg); color: var(--paused); }
+.rq-prio-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+#f-prio-hint { margin-top: .35rem; }
+.rq-qty { max-width: 9rem; }
+.rq-more > summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.rq-more > .form { margin-top: .9rem; }
+.rq-more[open] { padding-bottom: .2rem; }

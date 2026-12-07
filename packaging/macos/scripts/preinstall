@@ -1,5 +1,10 @@
 #!/bin/sh
-# Before installing or updating: stop a running PrintFarm so its files can be replaced.
+# Before installing or updating: stop a running Spoolmill so its files can be replaced.
 launchctl bootout system/dk.printfarm.server 2>/dev/null || true
-rm -rf /Library/PrintFarm/python /Library/PrintFarm/python-arm64 /Library/PrintFarm/python-x86_64 /Library/PrintFarm/printfarm
+rm -rf /Library/Spoolmill/python /Library/Spoolmill/python-arm64 /Library/Spoolmill/python-x86_64 /Library/Spoolmill/printfarm
+# Spoolmill was called PrintFarm before: its data moves to the new folder, the old app and program files go
+OLD="/Library/Application Support/PrintFarm"  # legacy-name
+NEW="/Library/Application Support/Spoolmill"
+if [ -d "$OLD" ] && [ ! -e "$NEW" ]; then mv "$OLD" "$NEW"; fi
+rm -rf /Library/PrintFarm /Applications/PrintFarm.app /Library/Logs/PrintFarm.log  # legacy-name
 exit 0

@@ -46,7 +46,7 @@ function render(main) {
     const name = store.settings.farm_name;
     main.innerHTML = `<div class="first-run"><section class="hero"><div>
         <h1>${esc(name ? `${greeting()} · ${name}` : greeting())}</h1>
-        <p>${t("Add your first printer, and you are ready to print. PrintFarm finds most printers on your network by itself.")}</p></div>
+        <p>${t("Add your first printer, and you are ready to print. Spoolmill finds most printers on your network by itself.")}</p></div>
         ${store.settings["dev.demo"] ? `<button class="btn lg" id="demo">${icon("sparkles")}${t("Try with demo printers")}</button>` : ""}</section></div>`;
     if ($("#demo")) $("#demo").onclick = async () => { await act(() => api("/api/demo", { method: "POST", body: { count: profile() === "farm" ? 18 : ["business", "inhouse"].includes(profile()) ? 6 : 2 } })); };
     const gs = document.createElement("div");

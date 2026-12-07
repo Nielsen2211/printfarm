@@ -266,7 +266,7 @@ export function editPrinterForm(el, p, { onDone }) {
     if (r?.id) { store.printers.set(r.id, r); onDone?.(); }
   };
   $("#del", el).onclick = async () => {
-    if (!(await confirmModal(t("Delete {name}?", { name: p.name }), t("The printer and its history are removed from PrintFarm. The printer itself is not affected."), t("Delete"), true))) return;
+    if (!(await confirmModal(t("Delete {name}?", { name: p.name }), t("The printer and its history are removed from Spoolmill. The printer itself is not affected."), t("Delete"), true))) return;
     if (await act(() => api(`/api/printers/${p.id}`, { method: "DELETE" }), t("{name} was deleted", { name: p.name }))) {
       store.printers.delete(p.id); onDone?.();
     }

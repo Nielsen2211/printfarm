@@ -156,7 +156,7 @@ class OctoPrintAuthorizer:
         if probe.status_code != 204:
             await client.aclose()
             raise AdapterError(tr("This OctoPrint doesn't support one-click approval. Use an API key instead."))
-        r = await client.post("/plugin/appkeys/request", json={"app": "PrintFarm"})
+        r = await client.post("/plugin/appkeys/request", json={"app": "Spoolmill"})
         if r.status_code not in (200, 201):
             await client.aclose()
             raise AdapterError(tr("OctoPrint refused the request ({code})", code=r.status_code))

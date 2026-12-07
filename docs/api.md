@@ -1,22 +1,22 @@
-# PrintFarm API (v1)
+# Spoolmill API (v1)
 
-A small, stable local API so other programs can work with PrintFarm: a webshop can send orders and print
+A small, stable local API so other programs can work with Spoolmill: a webshop can send orders and print
 jobs, a spreadsheet can show printer status, a script can upload files. Everything stays on your network.
 
 - Base address: `http://<printfarm>:8080/api/v1` (or `https://<printfarm>:8443/api/v1` with HTTPS on).
-- Make a key in the app under **Settings → API for other programs**. It is shown once; PrintFarm only
+- Make a key in the app under **Settings → API for other programs**. It is shown once; Spoolmill only
   keeps a hash. One key per program, so you can stop one without the others.
 - Send it with every call: `Authorization: Bearer pf_...` (or `X-API-Key: pf_...`).
 - **Read only** keys can use every `GET`. **Read and change** keys can also add files, jobs and orders and
   pause/resume/cancel printers.
 - Answers are JSON. Lists can be fetched as CSV with `?format=csv` (Excel: Data → From Web → Advanced, add
-  the `Authorization` header). Durations are seconds; times are ISO 8601 in PrintFarm's time zone.
+  the `Authorization` header). Durations are seconds; times are ISO 8601 in Spoolmill's time zone.
 - Errors: `{"detail": "..."}` with 400 (bad input), 401 (no/unknown key), 403 (read-only key),
   404 (not found, or the business module is off), 409 (the printer can't do that now).
 - Machine-readable description: `GET /api/v1/openapi.json` (no key needed).
 
-The program must be able to reach PrintFarm: run it on a computer at home, or connect it with Tailscale.
-Don't open a port on your router. A hosted webshop (Shopify, WooCommerce) can't call your home PrintFarm
+The program must be able to reach Spoolmill: run it on a computer at home, or connect it with Tailscale.
+Don't open a port on your router. A hosted webshop (Shopify, WooCommerce) can't call your home Spoolmill
 directly; let a small script at home fetch new orders from the shop and post them here.
 
 ## Endpoints
@@ -62,7 +62,7 @@ The answer is the order with `state`: `waiting` (missing stock), `ready`, `packe
 ## Examples
 
 ```bash
-KEY=pf_...; PF=http://printfarm.local:8080
+KEY=pf_...; PF=http://spoolmill.local:8080
 curl -H "Authorization: Bearer $KEY" $PF/api/v1/printers
 curl -H "Authorization: Bearer $KEY" -F file=@hook.3mf -F copies=3 -F reference=order-1001 $PF/api/v1/files
 curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
@@ -71,7 +71,7 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
 
 ```python
 import requests
-BASE, H = "http://printfarm.local:8080/api/v1", {"Authorization": "Bearer pf_..."}
+BASE, H = "http://spoolmill.local:8080/api/v1", {"Authorization": "Bearer pf_..."}
 for p in requests.get(f"{BASE}/printers", headers=H).json():
     print(p["name"], p["status"], p["progress"])
 ```

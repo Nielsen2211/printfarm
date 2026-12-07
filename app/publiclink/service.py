@@ -1,14 +1,14 @@
-"""Public link service: one switch that makes PrintFarm reachable from anywhere, with login required.
+"""Public link service: one switch that makes Spoolmill reachable from anywhere, with login required.
 
 Two ways, both without port forwarding and without anything to install for the people who open the link:
 
-* **Tailscale Funnel** (recommended): a free, fixed https://printfarm.<tailnet>.ts.net address. The owner logs in
+* **Tailscale Funnel** (recommended): a free, fixed https://spoolmill.<tailnet>.ts.net address. The owner logs in
   to Tailscale once with a link; the first time Tailscale may ask them to allow Funnel with a second link.
 * **Cloudflare Tunnel**: with a domain on Cloudflare a fixed address like https://print.company.com (log in once with
   a link, or paste a tunnel token); without a domain a free quick link (*.trycloudflare.com) that changes every
   time the tunnel restarts.
 
-The programs are installed into the data folder by PrintFarm itself and run as its child processes.
+The programs are installed into the data folder by Spoolmill itself and run as its child processes.
 """
 from __future__ import annotations
 
@@ -35,13 +35,13 @@ DEFAULTS = {
     "cf_mode": "quick",      # quick | domain | token
     "cf_hostname": "",       # print.company.com (domain, token)
     "cf_token": "",          # tunnel token (sealed)
-    "cf_tunnel": "",         # id of the tunnel PrintFarm made (domain)
+    "cf_tunnel": "",         # id of the tunnel Spoolmill made (domain)
     "cf_routed": "",         # host name we already pointed at that tunnel
     "last_url": "",          # last public address, to notice a changed quick link
 }
 SECRET = ["cf_token"]
 LOGIN_WAIT_S = 15 * 60
-TS_HOSTNAME = "printfarm"
+TS_HOSTNAME = "spoolmill"
 TS_NO_URL_S = 45           # no login link from Tailscale after this long: it can't reach its servers
 # Tailscale installed on the computer itself (apt, tailscale.com/install.sh): use it instead of a second copy
 SYSTEM_SOCK = "/var/run/tailscale/tailscaled.sock"
@@ -65,7 +65,7 @@ def _user() -> str:
         import pwd
         return pwd.getpwuid(os.getuid()).pw_name
     except (ImportError, KeyError):
-        return "printfarm"
+        return "spoolmill"
 
 
 class PublicLinkError(Exception):
@@ -94,7 +94,7 @@ class PublicLink:
         self.flow: asyncio.Task | None = None
         self.why_offline = why_offline      # () -> English hint why the computer has no internet, or ""
         self.ts_sock = ""                   # the socket of the Tailscale we use (ours, or the computer's own)
-        self._had_serve = False             # the computer's Tailscale already served PrintFarm privately
+        self._had_serve = False             # the computer's Tailscale already served Spoolmill privately
         self._reset_view()
 
     # ------------------------------------------------------------------ state shown to the browser
@@ -157,7 +157,7 @@ class PublicLink:
         if not provider:
             return
         if not self.auth_enabled():
-            # e.g. after `run.py --reset-password`: never put PrintFarm on the internet without a login
+            # e.g. after `run.py --reset-password`: never put Spoolmill on the internet without a login
             log.info("public link stays off: login is off")
             self.prefs.update({"provider": ""})
             return
@@ -192,7 +192,7 @@ class PublicLink:
         return self.view()
 
     async def stop(self):
-        """Take PrintFarm off the internet (the login stays as it is)."""
+        """Take Spoolmill off the internet (the login stays as it is)."""
         self.prefs.update({"provider": ""})
         await self._halt(reset_funnel=True)
         self._reset_view()
@@ -265,7 +265,7 @@ class PublicLink:
         if exe:
             return exe
         if not tools.can_install():
-            raise PublicLinkError("PrintFarm can install {name} by itself on Linux (e.g. a Raspberry Pi). Here, install it yourself first.", name=name)
+            raise PublicLinkError("Spoolmill can install {name} by itself on Linux (e.g. a Raspberry Pi). Here, install it yourself first.", name=name)
         kind = "tailscale" if name in ("tailscale", "tailscaled") else "cloudflare"
         await self._need_internet(CHECK_HOSTS[f"{kind}-download"], name)
         self._set("installing", progress=0)
@@ -447,7 +447,7 @@ class PublicLink:
             self.detail = out
             low = out.lower()
             if "access denied" in low or "permission denied" in low:
-                raise PublicLinkError("The Tailscale on this computer does not let PrintFarm open a public address. Run this once, then press the button again: {cmd}",
+                raise PublicLinkError("The Tailscale on this computer does not let Spoolmill open a public address. Run this once, then press the button again: {cmd}",
                                       cmd=f"sudo tailscale set --operator={_user()}")
             if "funnel" in low and ("not enabled" in low or "nodeattr" in low or "policy" in low):
                 raise PublicLinkError("Funnel is not allowed on your Tailscale account. Open the Tailscale admin page, Access controls, and allow Funnel.")
@@ -550,7 +550,7 @@ class PublicLink:
             self._set("starting")
         tunnel = self.prefs.get("cf_tunnel")
         if not tunnel or not (cdir / f"{tunnel}.json").exists():
-            name = f"printfarm-{secrets.token_hex(3)}"
+            name = f"spoolmill-{secrets.token_hex(3)}"
             code, out = await self._helper("cloudflared-create", [exe, "tunnel", "create", name], env=env)
             tunnel = parse.first(parse.UUID, out)
             if code != 0 or not tunnel:

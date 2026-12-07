@@ -1,9 +1,9 @@
 #!/usr/bin/python3 -I
-"""PrintFarm system update helper: runs as root (sudo), so PrintFarm itself never needs root.
+"""Spoolmill system update helper: runs as root (sudo), so Spoolmill itself never needs root.
 
-Finds and installs updates for the computer PrintFarm runs on (Raspberry Pi OS, Debian, Ubuntu with apt; Fedora with
+Finds and installs updates for the computer Spoolmill runs on (Raspberry Pi OS, Debian, Ubuntu with apt; Fedora with
 dnf), plus the Raspberry Pi bootloader firmware (rpi-eeprom-update on a Pi 4/5). The install runs as its own systemd
-unit, so restarting PrintFarm never interrupts a half-installed package.
+unit, so restarting Spoolmill never interrupts a half-installed package.
 
   printfarm-osupdate status            what this computer has (JSON)
   printfarm-osupdate check             refresh the package lists, then list what can be updated (JSON)
@@ -11,7 +11,7 @@ unit, so restarting PrintFarm never interrupts a half-installed package.
   printfarm-osupdate progress          how the install is going (JSON)
   printfarm-osupdate reboot            restart the computer
 
-Installed by install.sh as /usr/local/sbin/printfarm-osupdate (root-owned) with a sudoers rule for the PrintFarm user
+Installed by install.sh as /usr/local/sbin/printfarm-osupdate (root-owned) with a sudoers rule for the Spoolmill user
 that allows exactly this program. It takes no package names or options from its caller: only the switch above.
 """
 from __future__ import annotations
@@ -231,9 +231,9 @@ def install(body: dict) -> dict:
     me = os.path.realpath(sys.argv[0])
     job = [sys.executable, "-I", me, "run-install", "1" if eeprom else "0"]
     if os.path.isdir("/run/systemd/system") and shutil.which("systemd-run"):
-        # Its own unit: restarting or stopping PrintFarm never stops a half-done package install.
+        # Its own unit: restarting or stopping Spoolmill never stops a half-done package install.
         run(["systemctl", "reset-failed", f"{UNIT}.service"], timeout=20)
-        r = run(["systemd-run", f"--unit={UNIT}", "--collect", "--quiet", "--description=PrintFarm system update", *job],
+        r = run(["systemd-run", f"--unit={UNIT}", "--collect", "--quiet", "--description=Spoolmill system update", *job],
                 timeout=30)
         if r.returncode != 0:
             save_state(running=False, ok=False, error="start_failed")

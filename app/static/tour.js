@@ -1,4 +1,4 @@
-// Guided tour: a short walk through what PrintFarm can do, adapted to the profile (hobby/business/farm)
+// Guided tour: a short walk through what Spoolmill can do, adapted to the profile (hobby/business/farm)
 // and to the features that are switched on. It starts by itself once per browser after setup, can be
 // skipped at any moment (button, Esc), and can be taken again from the "?" button or Settings.
 //
@@ -189,14 +189,14 @@ const big = (p) => p === "business" || p === "farm" || p === "inhouse";
 
 registerTourStep({
   id: "welcome", order: 0, icon: "sparkles",
-  title: () => t("Welcome to PrintFarm"),
+  title: () => t("Welcome to Spoolmill"),
   text: (p) => p === "inhouse"
     ? t("Want a quick tour? In about a minute you'll see how colleagues send requests, how you approve and print them, and how usage is counted per department.")
     : p === "farm"
-    ? t("Want a quick tour? In about a minute you'll see how PrintFarm keeps your whole farm running: the queue, the plan, filament and the business side.")
+    ? t("Want a quick tour? In about a minute you'll see how Spoolmill keeps your whole farm running: the queue, the plan, filament and the business side.")
     : p === "business"
-      ? t("Want a quick tour? In about a minute you'll see how PrintFarm runs your printers and helps with products, orders and stock.")
-      : t("Want a quick tour? In about a minute you'll see what PrintFarm can do for your printers. You can skip it any time."),
+      ? t("Want a quick tour? In about a minute you'll see how Spoolmill runs your printers and helps with products, orders and stock.")
+      : t("Want a quick tour? In about a minute you'll see what Spoolmill can do for your printers. You can skip it any time."),
 });
 
 registerTourStep({
@@ -229,7 +229,7 @@ registerTourStep({
   id: "add-printer", order: 26, target: nav("printers"), icon: "plus",
   when: () => printersList().length === 0,
   title: () => t("Add your printers"),
-  text: () => t("No printers yet. PrintFarm searches your network and finds most printers by itself: Bambu Lab, Prusa, Klipper, OctoPrint, Elegoo, Creality and Anycubic."),
+  text: () => t("No printers yet. Spoolmill searches your network and finds most printers by itself: Bambu Lab, Prusa, Klipper, OctoPrint, Elegoo, Creality and Anycubic."),
 });
 
 registerTourStep({
@@ -245,7 +245,7 @@ registerTourStep({
   id: "queue", order: 40, target: nav("queue"), module: "queue", icon: "layers",
   title: () => t("Print queue"),
   text: (p) => big(p)
-    ? t("Line up as many jobs as you like. PrintFarm sends each one to the first free printer that fits, with the right model and filament, as soon as the plate is cleared.")
+    ? t("Line up as many jobs as you like. Spoolmill sends each one to the first free printer that fits, with the right model and filament, as soon as the plate is cleared.")
     : t("Line up your next prints. When you clear the plate, the next one starts by itself."),
 });
 
@@ -259,8 +259,8 @@ registerTourStep({
   id: "plan", order: 44, target: nav("plan"), module: "queue", icon: "clock",
   title: () => t("Plan"),
   text: (p) => big(p)
-    ? t("Tell PrintFarm when someone is there to change plates. It plans the jobs so long prints run at night and short ones finish while you're around.")
-    : t("Tell PrintFarm your hours. It picks prints that finish while you are there, so no printer waits all night."),
+    ? t("Tell Spoolmill when someone is there to change plates. It plans the jobs so long prints run at night and short ones finish while you're around.")
+    : t("Tell Spoolmill your hours. It picks prints that finish while you are there, so no printer waits all night."),
 });
 
 registerTourStep({
@@ -280,7 +280,7 @@ registerTourStep({
   title: () => t("Filament"),
   text: (p) => big(p)
     ? t("Your spool stock, what each print uses and what it costs. You get a warning before a colour runs out, with a shopping list.")
-    : t("Keep track of your spools and see how much is left. PrintFarm warns you before a spool runs out."),
+    : t("Keep track of your spools and see how much is left. Spoolmill warns you before a spool runs out."),
 });
 
 registerTourStep({
@@ -300,13 +300,13 @@ registerTourStep({
 registerTourStep({
   id: "notify", order: 85, target: nav("notify"), icon: "bell",
   title: () => t("Notifications"),
-  text: () => t("Get a message on your phone when a print is done or fails, with quiet hours at night. Straight in the PrintFarm app, or by e-mail, Telegram, Discord and more."),
+  text: () => t("Get a message on your phone when a print is done or fails, with quiet hours at night. Straight in the Spoolmill app, or by e-mail, Telegram, Discord and more."),
 });
 
 registerTourStep({
   id: "settings", order: 90, target: nav("settings"), icon: "settings",
   title: () => t("Settings"),
-  text: () => t("Switch features on or off, change between hobby and business, add a password and use PrintFarm away from home. Backups and updates are here too."),
+  text: () => t("Switch features on or off, change between hobby and business, add a password and use Spoolmill away from home. Backups and updates are here too."),
 });
 
 registerTourStep({

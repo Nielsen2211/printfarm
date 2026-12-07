@@ -141,23 +141,12 @@ async function renderList(el) {
   });
   const portal = portalUrl();
   const open = portalOn();
-  el.innerHTML = pageHead(t("Requests"), open ? t("Parts and tools your colleagues ask for. Approve them and they go in the print queue.")
-    : t("Parts and tools the print room makes. Add requests yourself; approve them and they go in the print queue."),
+  el.innerHTML = pageHead(t("Requests"), open ? t("What your colleagues ask the print room for.") : t("What the print room makes."),
     `${open ? `<a class="btn" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open the request page")}</a>` : ""}
      <button class="btn primary" id="ih-new">${icon("plus")}${t("New request")}</button>`) + `
-    <div class="stats ih-stats">
-      ${statTile(c.to_decide ? "clear_plate" : "idle", "inbox", num(c.to_decide), t("Waiting for you"), c.urgent ? `<b class="ih-urgent-text">${t("{n} urgent", { n: c.urgent })}</b>` : "", 'data-f="decide"')}
-      ${statTile("preparing", "ruler", num(c.design), t("Design requests"), "", 'data-f="design"')}
-      ${statTile("printing", "printer", num(c.queued + c.printing), t("In production"), "", 'data-f="making"')}
-      ${statTile("success", "box", num(c.ready), t("Ready for pickup"), "", 'data-f="ready"')}
-      ${statTile(c.late ? "failed" : "offline", "clock", num(c.late), t("Past the date"), "", 'data-f="open"')}
-    </div>
-    ${!ov.departments.length && !list.length ? `<div class="alert info ih-start">${icon("sparkles")}<div><strong>${t("Get started in three steps")}</strong>
-      <ol><li>${t("Add your departments and the colleagues who may order, under <b>Departments & people</b>.")}</li>
-      <li>${t("Put parts you print often in <b>Spare parts</b>, so they can be ordered again with one tap.")}</li>
-      ${open ? `<li>${t("Share the request page: print the poster with a QR code, or send the link.")}</li>` : `<li>${t("Add requests with <b>New request</b> when someone calls or comes by.")}</li>`}</ol>
-      <div class="btn-row"><a class="btn sm primary" href="#/inhouse/people">${icon("users")}${t("Add departments")}</a>
-      ${open ? `<a class="btn sm" href="#/inhouse/share">${icon("qr")}${t("Share the request page")}</a>` : ""}</div></div></div>` : ""}
+    ${!ov.departments.length && !list.length ? `<a class="ih-nextstep" href="#/inhouse/people">${icon("users")}
+      <span><strong>${t("Add your departments and colleagues")}</strong><span class="hint">${open ? t("Then share the request page with them.") : t("Then add requests when someone calls or comes by.")}</span></span>${icon("chevron")}</a>` : ""}
+    ${c.urgent || c.late ? `<p class="ih-hintline">${c.urgent ? `<b class="ih-urgent-text">${t("{n} urgent", { n: c.urgent })}</b>` : ""}${c.urgent && c.late ? " · " : ""}${c.late ? `<b class="ih-late">${c.late === 1 ? t("1 past the date") : t("{n} past the date", { n: c.late })}</b>` : ""}</p>` : ""}
     ${c.accounts ? `<div class="alert info">${icon("users")}<div><strong>${c.accounts === 1 ? t("1 colleague waits for an account") : t("{n} colleagues wait for an account", { n: c.accounts })}</strong>
       <span>${t("They signed up on the request page. Approve them before they can order.")}</span></div><a class="btn sm" href="#/inhouse/people">${t("Review")}</a></div>` : ""}
     ${shop.length ? `<div class="alert warn">${icon("cart")}<div><strong>${t("To buy for design requests")}</strong>
@@ -209,7 +198,7 @@ function card(r) {
       ${r.file?.has_thumb ? `<img class="ih-thumb" src="/api/library/files/${r.file.id}/thumbnail" alt="" loading="lazy">` : `<span class="ih-thumb ih-thumb-empty">${icon(r.kind === "design" ? "ruler" : r.attachments.length ? "upload" : "box")}</span>`}
       <div class="grow"><strong class="ih-title">${esc(r.title)}</strong>
         <div class="muted ih-meta">${[esc(r.requester), esc(r.department), r.location ? `${icon("pin")}${esc(r.location)}` : "", r.project ? esc(r.project) : ""].filter(Boolean).join(" · ")}</div>
-        <div class="ih-next">${esc(nextStep(r))}</div></div>
+        ${r.status !== "new" ? `<div class="ih-next">${esc(nextStep(r))}</div>` : ""}</div>
       <div class="ih-side"><b>${left}</b>
         ${r.needed_by ? `<span class="${r.late ? "ih-late" : "faint"}">${icon("clock")}${fmtDay(r.needed_by)}</span>` : ""}
         ${canQuick ? `<button class="btn sm success" data-quick="${r.id}">${icon("check")}${t("Approve")}</button>` : ""}
@@ -335,6 +324,9 @@ async function renderRequest(el, id) {
   if (OPEN.includes(s) && !before) actions.push(`<button class="btn danger-ghost" data-a="cancel">${icon("x")}${t("Cancel")}</button>`);
   if (["rejected", "cancelled", "collected", "ready"].includes(s)) actions.push(`<button class="btn" data-a="reopen">${icon("refresh")}${t("Open again")}</button>`);
 
+  // The main choices stay as buttons; the rarer ones are quiet links under them.
+  const isMain = (h) => /btn success|data-a="(ask|reject|cancel|reopen)"/.test(h);
+  const mainActs = actions.filter(isMain), moreActs = actions.filter((h) => !isMain(h)).map((h) => h.replace('class="btn ', 'class="btn ghost sm ').replace('class="btn"', 'class="btn ghost sm"'));
   const qi = r.queue_items || [];
   const active = qi.filter((x) => x.status === "queued" || x.printing);
   el.innerHTML = `<div class="ih-detail-head">
@@ -346,7 +338,8 @@ async function renderRequest(el, id) {
         ${fileId && !r.part ? `<button class="btn" id="ih-savepart">${icon("box")}${t("Save as spare part")}</button>` : ""}</div></div>
     <div class="ih-cols">
       <div class="stack">
-        ${actions.length ? `<section class="card pad-lg ih-actions"><h2>${t("What now?")}</h2><div class="btn-row">${actions.join("")}</div>
+        ${actions.length ? `<section class="ih-actions"><div class="btn-row">${mainActs.join("")}</div>
+          ${moreActs.length ? `<div class="btn-row ih-moreacts">${moreActs.join("")}</div>` : ""}
           ${active.length ? `<p class="muted">${icon("layers")} ${t("In the queue: {done} of {n} printed", { done: r.done_qty, n: r.qty })}${r.eta ? ` · ${t("expected ready {when}", { when: fmtEta(r.eta) })}` : ""}</p>` : ""}
           ${r.failed_qty ? `<p class="muted">${icon("alert")} ${r.failed_qty === 1 ? t("1 misprint so far") : t("{n} misprints so far", { n: r.failed_qty })}</p>` : ""}</section>` : ""}
         ${design || r.buy.length ? `<section class="card pad-lg"><div class="section-head"><h2>${icon("cart")} ${t("To buy")}</h2></div>
@@ -366,8 +359,8 @@ async function renderRequest(el, id) {
             <dt>${t("Requested by")}</dt><dd>${esc(r.requester)}</dd>
             <dt>${t("Department")}</dt><dd><select id="ih-d-dept">${deptOptions(depts, r.department_id)}</select></dd>
             ${r.cost_centre ? `<dt>${t("Cost centre")}</dt><dd>${esc(r.cost_centre)}</dd>` : ""}
-            <dt>${t("Cost code")}</dt><dd><input id="ih-d-cc" value="${esc(r.cost_code)}" maxlength="60"></dd>
-            <dt>${t("Project")}</dt><dd><input id="ih-d-proj" value="${esc(r.project)}" maxlength="80"></dd>
+            ${r.cost_code || r.project || st.ask_cost_code ? `<dt>${t("Cost code")}</dt><dd><input id="ih-d-cc" value="${esc(r.cost_code)}" maxlength="60"></dd>
+            <dt>${t("Project")}</dt><dd><input id="ih-d-proj" value="${esc(r.project)}" maxlength="80"></dd>` : ""}
             <dt>${t("Quantity")}</dt><dd><input id="ih-d-qty" type="number" min="1" max="10000" value="${r.qty}" ${["queued", "printing"].includes(s) ? "disabled" : ""}></dd>
             <dt>${t("Needed by")}</dt><dd><input id="ih-d-need" type="date" value="${esc(r.needed_by || "")}" class="${r.late ? "ih-late" : ""}"></dd>
             <dt>${t("Priority")}</dt><dd><select id="ih-d-prio">${Object.entries(PRIORITY).reverse().map(([k, [, l]]) => `<option value="${k}" ${k === r.priority ? "selected" : ""}>${esc(t(l))}</option>`).join("")}</select></dd>
@@ -380,15 +373,16 @@ async function renderRequest(el, id) {
             ${r.grams || r.seconds ? `<dt>${t("Used")}</dt><dd>${fmtG(r.grams)} · ${t("{h} h", { h: hours(r.seconds) })}</dd>` : ""}
           </dl>
           ${r.description ? `<p class="ih-desc">${esc(r.description)}</p>` : ""}</section>
-        ${moduleOn("queue") ? `<section class="card pad-lg"><h2>${t("Print file")}</h2>
+        <section class="card pad-lg">
+          ${moduleOn("queue") ? `<h2>${t("Print file")}</h2>
           ${r.file?.has_thumb ? `<img class="ih-file-thumb" src="/api/library/files/${r.file.id}/thumbnail" alt="">` : ""}
           ${fileSelect(files, fileId, "ih-d-file")}
-          ${r.file ? `<p class="faint">${r.file.est_time_s ? t("{h} h per piece", { h: hours(r.file.est_time_s) }) : ""}${r.file.filament_g ? ` · ${fmtG(r.file.filament_g)}` : ""}</p>` : `<p class="faint">${t("Choose the sliced file to print. Attached 3D models must be sliced first.")}</p>`}</section>` : ""}
-        <section class="card pad-lg"><div class="section-head"><h2>${t("Files")}</h2><span class="spacer"></span>
-          <label class="btn sm">${icon("upload")}${t("Add files")}<input type="file" multiple hidden id="ih-att-add"></label></div>
-          ${att ? `<ul class="ih-atts">${att}</ul>` : `<p class="faint">${t("No files yet. Add photos, drawings, measurements or CAD.")}</p>`}
-          <label class="ih-inline"><input type="checkbox" id="ih-att-internal" ${design ? "checked" : ""}> ${t("New files are for the print room only")}</label></section>
-        <section class="card pad-lg ih-danger"><button class="btn danger-ghost sm" id="ih-del">${icon("trash")}${t("Delete request")}</button></section>
+          ${r.file && (r.file.est_time_s || r.file.filament_g) ? `<p class="faint">${r.file.est_time_s ? t("{h} h per piece", { h: hours(r.file.est_time_s) }) : ""}${r.file.filament_g ? ` · ${fmtG(r.file.filament_g)}` : ""}</p>` : ""}` : ""}
+          <div class="section-head ih-files-head"><h2>${t("Files")}</h2><span class="spacer"></span>
+          <label class="btn sm ghost">${icon("upload")}${t("Add files")}<input type="file" multiple hidden id="ih-att-add"></label></div>
+          ${att ? `<ul class="ih-atts">${att}</ul>` : `<p class="faint">${t("No files yet.")}</p>`}
+          <label class="ih-inline faint"><input type="checkbox" id="ih-att-internal" ${design ? "checked" : ""}> ${t("New files are for the print room only")}</label></section>
+        <div class="ih-danger"><button class="btn danger-ghost sm" id="ih-del">${icon("trash")}${t("Delete request")}</button></div>
       </div>
     </div>`;
 
@@ -421,8 +415,8 @@ async function renderRequest(el, id) {
     else if (a === "reopen") { if (await post({ action: "reopen" }, t("Opened again"))) refresh(); }
   });
   $("#ih-d-dept", el).onchange = async (e) => { await patch({ department_id: +e.target.value || 0 }); refresh(); };
-  $("#ih-d-cc", el).onchange = (e) => patch({ cost_code: e.target.value.trim() });
-  $("#ih-d-proj", el).onchange = (e) => patch({ project: e.target.value.trim() });
+  if ($("#ih-d-cc", el)) $("#ih-d-cc", el).onchange = (e) => patch({ cost_code: e.target.value.trim() });
+  if ($("#ih-d-proj", el)) $("#ih-d-proj", el).onchange = (e) => patch({ project: e.target.value.trim() });
   $("#ih-d-qty", el).onchange = (e) => patch({ qty: +e.target.value || 1 });
   $("#ih-d-need", el).onchange = (e) => patch({ needed_by: e.target.value || "" });
   if ($("#ih-d-loc", el)) $("#ih-d-loc", el).onchange = (e) => patch({ location: e.target.value.trim() });
@@ -543,7 +537,7 @@ function readyModal(r, post) {
 async function renderParts(el) {
   const [parts, depts] = await Promise.all([api("/api/inhouse/parts?archived=true"), api("/api/inhouse/departments")]);
   const live = parts.filter((p) => !p.archived);
-  el.innerHTML = pageHead(t("Spare parts"), t("Parts you print again and again. Colleagues order them with one tap, and with a print file they go straight to the queue."),
+  el.innerHTML = pageHead(t("Spare parts"), t("Parts colleagues can order again with one tap."),
     `<button class="btn primary" id="ih-addpart">${icon("plus")}${t("Add spare part")}</button>`) +
     (live.length ? `<div class="ih-parts">${live.map((p) => `<div class="card ih-part">
       ${p.file?.has_thumb ? `<img src="/api/library/files/${p.file.id}/thumbnail" alt="" loading="lazy">` : `<span class="ih-part-empty">${icon("box")}</span>`}
@@ -610,7 +604,7 @@ async function renderPeople(el) {
   const bar = (d) => d.budget_used == null ? `<span class="faint">${t("No budget")}</span>`
     : `<div class="bar ih-bar ${d.over_budget ? "over" : d.budget_used > .8 ? "warn" : ""}"><i style="width:${Math.min(100, d.budget_used * 100)}%"></i></div>
        <span class="faint">${[d.budget_g ? `${fmtG(d.month_g)} / ${fmtG(d.budget_g)}` : "", d.budget_h ? `${hours(d.month_s)} / ${num(d.budget_h)} h` : ""].filter(Boolean).join(" · ")}</span>`;
-  el.innerHTML = pageHead(t("Departments & people"), t("Who may order, and which department their usage counts on.")) + `
+  el.innerHTML = pageHead(t("Departments & people"), t("Who may order, and where their usage counts.")) + `
     ${pending.length ? pendingHtml(pending, live) : ""}
     <section class="panel"><div class="section-head ih-pad"><h2>${icon("building")} ${t("Departments")}</h2><span class="meta">${live.length}</span><span class="spacer"></span>
       <button class="btn sm primary" id="ih-adddept">${icon("plus")}${t("Add department")}</button></div>
@@ -687,7 +681,7 @@ function pendingHtml(pending, depts) {
 
 function declineModal(p) {
   const box = openModal(`<h2>${t("Decline {name}?", { name: esc(p.name) })}</h2>
-    <p class="muted">${t("They can't log in. If PrintFarm can send e-mail, they get a short message.")}</p>
+    <p class="muted">${t("They can't log in. If Spoolmill can send e-mail, they get a short message.")}</p>
     <form class="form" id="ih-dec">${field("dec-why", t("Reason") + optional(), `<textarea id="dec-why" rows="3" maxlength="1000" placeholder="${esc(t("E.g. Only for employees at the factory."))}"></textarea>`)}
       <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn danger" type="submit">${t("Decline")}</button></div></form>`);
   $("[data-x]", box).onclick = closeModal;
@@ -779,7 +773,7 @@ async function renderUsage(el, month) {
   S.settings = st;
   const maxG = Math.max(1, ...u.months.map((m) => m.grams));
   const mName = (m) => new Date(m + "-15").toLocaleDateString(LOCALE, { month: "short" });
-  el.innerHTML = pageHead(t("Usage"), t("What each department and project used: filament and print hours, no prices."),
+  el.innerHTML = pageHead(t("Usage"), t("Filament and print hours per department and project."),
     `<input type="month" id="ih-month" value="${u.month}" aria-label="${t("Month")}">
      <a class="btn" href="/api/inhouse/usage.csv?month=${u.month}" download>${icon("download")}${t("Export for finance (CSV)")}</a>`) + `
     <div class="stats ih-stats">
@@ -830,7 +824,7 @@ async function renderStats(el, daysArg) {
   const kinds = [["print", "Print a part"], ["file", "Own file or link"], ["design", "Design"]];
   const rate = m.misprint_rate == null ? "–" : `${num(m.misprint_rate * 100, 1)} %`;
   const dmax = Math.max(1, ...st.departments.map((d) => d.cost));
-  el.innerHTML = pageHead(t("Statistics"), t("How much the print room makes for the company, and what it costs. Costs are estimates for filament, power and machine wear."),
+  el.innerHTML = pageHead(t("Statistics"), t("What the print room makes, and what it costs."),
     `<div class="segmented">${[14, 30, 90].map((d) => `<button type="button" data-days="${d}" aria-pressed="${d === days}">${t("{n} days", { n: d })}</button>`).join("")}</div>`) + `
     <h2 class="ih-h2">${t("This month")}</h2>
     <div class="stats ih-stats ih-stats-wide">
@@ -838,10 +832,10 @@ async function renderStats(el, daysArg) {
       ${statTile("success", "box", num(m.parts), t("Parts made"), t("{n} requests finished", { n: num(m.finished) }))}
       ${statTile("printing", "spool", fmtG(m.grams), t("Filament"), t("{h} print hours", { h: num(m.hours, 1) }))}
       ${statTile("preparing", "chart", money(m.cost.total, cur), t("Estimated cost"), `${money(m.cost.filament, cur)} ${t("filament")} · ${money(m.cost.power + m.cost.machine, cur)} ${t("power and wear")}`)}
-      ${statTile(m.misprint_rate > .1 ? "failed" : "offline", "alert", rate, t("Misprints"), t("{n} pcs", { n: num(m.misprints) }))}
-      ${statTile("idle", "clock", m.avg_turnaround_h == null ? "–" : t("{h} h", { h: num(m.avg_turnaround_h, 1) }), t("Request to ready"),
-        m.avg_decision_h == null ? "" : t("{h} h to a decision", { h: num(m.avg_decision_h, 1) }))}
     </div>
+    <p class="ih-facts"><span class="${m.misprint_rate > .1 ? "ih-late" : ""}"><b>${rate}</b> ${t("misprints")} (${t("{n} pcs", { n: num(m.misprints) })})</span>
+      <span><b>${m.avg_turnaround_h == null ? "–" : t("{h} h", { h: num(m.avg_turnaround_h, 1) })}</b> ${t("from request to ready")}</span>
+      ${m.avg_decision_h == null ? "" : `<span><b>${t("{h} h", { h: num(m.avg_decision_h, 1) })}</b> ${t("to a decision")}</span>`}</p>
     <div class="ih-cols">
       <section class="card pad-lg"><h2>${t("Requests per day")}</h2>
         ${columns(st.series, { value: (x) => x.requests, label: (x) => dayLabel(x.day), every: Math.ceil(st.series.length / 7),
@@ -891,7 +885,7 @@ function bindTips(el) {
 export function portalSwitchHtml(on, id = "ih-portal") {
   return `<div class="ih-switch-card"><div><h2>${t("Request page for colleagues")}</h2>
       <p class="muted">${on ? t("On. Colleagues log in on their own page and send requests. They never see the printers or settings.")
-        : t("Off. Only the print room uses PrintFarm. You add requests yourself, and the request page and its links are closed.")}</p></div>
+        : t("Off. Only the print room uses Spoolmill. You add requests yourself, and the request page and its links are closed.")}</p></div>
     <label class="switch" title="${esc(on ? t("Turn off") : t("Turn on"))}"><input type="checkbox" id="${id}" ${on ? "checked" : ""} aria-label="${esc(t("Request page for colleagues"))}"><span></span></label></div>`;
 }
 export async function setPortal(on) {
@@ -906,52 +900,52 @@ async function renderShare(el) {
   const url = portalUrl();
   const local = /^(localhost|127\.)/.test(new URL(url).hostname);
   const on = st.portal;
-  el.innerHTML = pageHead(t("Request page"), t("Your colleagues' own page. They only see their requests and the spare parts, never the printers or settings.")) + `
+  el.innerHTML = pageHead(t("Request page"), t("Where colleagues send requests.")) + `
     <section class="card pad-lg">${portalSwitchHtml(on)}</section>
     ${on ? `<div class="ih-cols" style="margin-top:1.2rem">
       <section class="card pad-lg ih-share"><h2>${icon("qr")} ${t("Share it")}</h2>
         <div class="ih-invite">${qrSvg(url, { label: t("QR code") })}<div class="grow">
           <div class="field"><label>${t("Address")}</label><input readonly value="${esc(url)}" id="ih-url"></div>
-          ${local ? `<div class="alert warn">${icon("alert")}<span>${t("This address only works on this computer. Open PrintFarm with its network address, or set the address under Notifications → Link in messages.")}</span></div>` : ""}
+          ${local ? `<div class="alert warn">${icon("alert")}<span>${t("This address only works on this computer. Open Spoolmill by its network address to share it.")}</span></div>` : ""}
           <div class="btn-row"><button class="btn" id="ih-copyurl">${icon("copy")}${t("Copy link")}</button>
             <a class="btn primary" href="#/inhouse/print/poster" target="_blank" rel="noopener">${icon("download")}${t("Print poster")}</a>
             <a class="btn" href="/request" target="_blank" rel="noopener">${icon("globe")}${t("Open")}</a></div>
-          <p class="hint">${t("Hang the poster in the canteen or by the machines. On a phone the page can be added to the home screen like an app.")}</p></div></div></section>
+          <p class="hint">${t("Hang the poster in the canteen or by the machines.")}</p></div></div></section>
       <section class="card pad-lg form"><h2>${icon("shield")} ${t("Approval")}</h2>
-        <div class="choices ih-choices3">${[
-          ["always", "Approve everything", "Every request waits for you or a department approver."],
-          ["parts", "Spare parts go straight through", "Known spare parts with a print file go to the queue by themselves. New things wait for approval."],
-          ["never", "No approval", "Everything is approved at once. Parts with a print file go straight to the queue."],
-        ].map(([k, a, b]) => `<button type="button" class="choice" data-ap="${k}" aria-pressed="${st.approval === k}"><span class="check">${icon("check")}</span><strong>${t(a)}</strong><p>${t(b)}</p></button>`).join("")}</div>
-        ${field("ih-max", t("Most pieces without approval"), `<input id="ih-max" type="number" min="0" max="10000" value="${st.auto_max_qty}">`, t("Larger orders of a spare part wait for approval."))}
+        <div class="ih-opts" role="radiogroup">${[
+          ["always", "Approve everything", "Every request waits for you."],
+          ["parts", "Spare parts go straight through", "Known parts with a print file skip approval."],
+          ["never", "No approval", "Everything goes to the queue at once."],
+        ].map(([k, a, b]) => `<button type="button" class="ih-opt" role="radio" data-ap="${k}" aria-checked="${st.approval === k}"><strong>${t(a)}</strong><span>${t(b)}</span></button>`).join("")}</div>
+        ${st.approval === "parts" ? `<label class="ih-inline">${t("Up to")} <input id="ih-max" type="number" min="0" max="10000" value="${st.auto_max_qty}" style="width:5.5rem"> ${t("pcs without approval")}</label>` : ""}
         <p class="hint">${t("Design requests always go through you.")}</p></section>
     </div>
     <section class="card pad-lg form" style="margin-top:1.2rem" id="ih-signup"><h2>${icon("users")} ${t("Who can get an account")}</h2>
-      <div class="choices ih-choices3">${[
-        ["approve", "Anyone asks, you approve", "Colleagues create an account themselves. You get a message and approve or decline it."],
-        ["code", "Anyone with the code", "Colleagues with the sign-up code get in at once. Put it on the poster or the intranet."],
-        ["invite", "Only people you add", "No sign-up. You add colleagues under Departments & people and send them a link."],
-      ].map(([k, a, b]) => `<button type="button" class="choice" data-su="${k}" aria-pressed="${st.signup_mode === k}"><span class="check">${icon("check")}</span><strong>${t(a)}</strong><p>${t(b)}</p></button>`).join("")}</div>
+      <div class="ih-opts" role="radiogroup">${[
+        ["approve", "Anyone asks, you approve", "You approve each new account."],
+        ["code", "Anyone with the code", "The code on the poster lets them in."],
+        ["invite", "Only people you add", "You add them under Departments & people."],
+      ].map(([k, a, b]) => `<button type="button" class="ih-opt" role="radio" data-su="${k}" aria-checked="${st.signup_mode === k}"><strong>${t(a)}</strong><span>${t(b)}</span></button>`).join("")}</div>
       ${st.signup_mode === "approve" ? field("ih-doms", t("Approve these work e-mails at once") + optional(), `<input id="ih-doms" maxlength="300" value="${esc(st.signup_domains)}" placeholder="firma.dk" autocapitalize="off" autocomplete="off">`,
         t("E-mail domains, separated by commas. Everyone else waits for you.")) : ""}
       ${st.signup_mode === "code" ? field("ih-code", t("Sign-up code"), `<input id="ih-code" maxlength="60" value="${esc(st.signup_code)}" autocomplete="off">`, t("At least 4 characters.")) : ""}
     </section>
     <section class="card pad-lg" style="margin-top:1.2rem"><h2>${icon("sparkles")} ${t("How it looks")}</h2>
-      <p class="muted" style="margin:.3rem 0 1rem">${t("Your logo, name and colour on the request page. The preview shows what colleagues see on their phone.")}</p>
+      <p class="muted" style="margin:.3rem 0 1rem">${t("Your logo, name and colour.")}</p>
       <div id="ih-brand"></div></section>` : ""}
     <section class="card pad-lg form" style="margin-top:1.2rem"><h2>${icon("settings")} ${t("Settings")}</h2>
-      ${on ? `<div class="two">${field("ih-pickup", t("Where are finished parts picked up?"), `<input id="ih-pickup" maxlength="200" value="${esc(st.pickup)}" placeholder="${esc(t("E.g. the shelf by the print room door"))}">`, t("Shown when a part is ready."))}
-        <div></div></div>` : ""}
-      <div class="two">${field("ih-xlabel", t("Name of the non-work category"), `<input id="ih-xlabel" maxlength="40" value="${esc(st.personal_label)}" placeholder="${esc(t("Non-production"))}">`, t("For things that aren't for work, like Christmas decorations. Low priority, counted apart from work."))}
-        <div class="field"><label>${esc(extrasLabel(st))}</label>
-          <label class="ih-inline"><input type="checkbox" id="ih-xon" ${st.personal_allowed ? "checked" : ""}> ${t("Colleagues may ask for it")}</label>
-          <label class="ih-inline">${t("At most")} <input id="ih-xmax" type="number" min="1" max="10000" value="${st.personal_max_qty}" style="width:5.5rem"> ${t("pcs per request")}</label></div></div>
-      <div class="two">${field("ih-next", t("Next request number"), `<input id="ih-next" type="number" min="1" value="${st.next_number}">`)}
-        <div class="field"><label>${t("Request form")}</label>
-          <label class="ih-inline"><input type="checkbox" id="ih-askcc" ${st.ask_cost_code ? "checked" : ""}> ${t("Ask for cost code and project")}</label>
-          ${on ? `<label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who turned them on")}</label>` : ""}
-          <label class="ih-inline"><input type="checkbox" id="ih-autorel" ${st.auto_release ? "checked" : ""}> ${t("Ready for pickup as soon as it's printed (skip the check)")}</label></div></div>
-      <p class="hint">${icon("bell")} ${t("You get new requests as phone messages too. Set it up under <a href=\"#/notify\">Notifications</a>.")}</p></section>`;
+      ${on ? field("ih-pickup", t("Where are finished parts picked up?"), `<input id="ih-pickup" maxlength="200" value="${esc(st.pickup)}" placeholder="${esc(t("E.g. the shelf by the print room door"))}">`) : ""}
+      <div class="ih-checks">
+        <label class="ih-inline"><input type="checkbox" id="ih-askcc" ${st.ask_cost_code ? "checked" : ""}> ${t("Ask for cost code and project")}</label>
+        ${on ? `<label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who turned them on")}</label>` : ""}
+        <label class="ih-inline"><input type="checkbox" id="ih-autorel" ${st.auto_release ? "checked" : ""}> ${t("Ready for pickup as soon as it's printed (skip the check)")}</label>
+        <label class="ih-inline"><input type="checkbox" id="ih-xon" ${st.personal_allowed ? "checked" : ""}> ${t("Colleagues may ask for things not for work")}</label></div>
+      <details class="ih-more"><summary>${t("More settings")}</summary><div class="form">
+        <div class="two">${field("ih-xlabel", t("Name of the non-work category"), `<input id="ih-xlabel" maxlength="40" value="${esc(st.personal_label)}" placeholder="${esc(t("Non-production"))}">`, t("E.g. Christmas decorations. Low priority, counted apart."))}
+          ${field("ih-xmax", t("At most, per request"), `<input id="ih-xmax" type="number" min="1" max="10000" value="${st.personal_max_qty}">`)}</div>
+        <div class="two">${field("ih-next", t("Next request number"), `<input id="ih-next" type="number" min="1" value="${st.next_number}">`)}<div></div></div>
+      </div></details>
+      <p class="hint">${icon("bell")} ${t("Your own messages about new requests: <a href=\"#/notify\">Notifications</a>.")}</p></section>`;
   $("#ih-portal", el).onchange = async (e) => {
     if (await setPortal(e.target.checked)) renderShare(el); else e.target.checked = !e.target.checked;
   };
@@ -968,8 +962,8 @@ async function renderShare(el) {
   mountBrandEditor($("#ih-brand", el), { fallbackName: store.settings.farm_name || "" });
   const save = (body) => act(() => api("/api/inhouse/settings", { method: "PUT", body }), t("Saved"));
   $("#ih-copyurl", el).onclick = async () => { try { await navigator.clipboard.writeText(url); toast(t("Copied"), "ok"); } catch { $("#ih-url", el).select(); } };
-  $$("[data-ap]", el).forEach((b) => b.onclick = async () => { $$("[data-ap]", el).forEach((x) => x.setAttribute("aria-pressed", x === b)); await save({ approval: b.dataset.ap }); });
-  $("#ih-max", el).onchange = (e) => save({ auto_max_qty: +e.target.value || 0 });
+  $$("[data-ap]", el).forEach((b) => b.onclick = async () => { if (await save({ approval: b.dataset.ap })) renderShare(el); });
+  if ($("#ih-max", el)) $("#ih-max", el).onchange = (e) => save({ auto_max_qty: +e.target.value || 0 });
   $("#ih-pickup", el).onchange = (e) => save({ pickup: e.target.value.trim() });
   $$("[data-su]", el).forEach((b) => b.onclick = async () => {
     const mode = b.dataset.su;
@@ -994,7 +988,7 @@ async function renderShare(el) {
 // ---------------------------------------------------------------- printable label and poster
 async function renderPrint(main, kind, id) {
   let sheet = "", page = "";
-  const name = store.settings.farm_name || "PrintFarm";
+  const name = store.settings.farm_name || "Spoolmill";
   if (kind === "label") {
     const r = await api(`/api/inhouse/requests/${id}`);
     const url = `${portalUrl()}#/scan/${r.token}`;
@@ -1119,7 +1113,7 @@ registerSetupStep({
   id: "inhouse-portal", order: 46,
   when: (draft) => draft.modules.inhouse,
   title: "A request page for your colleagues?",
-  lead: "Colleagues can order parts on their own simple page, from their phone. Or keep PrintFarm for the print room only. You can change this any time under Settings.",
+  lead: "Colleagues can order parts on their own simple page, from their phone. Or keep Spoolmill for the print room only. You can change this any time under Settings.",
   render(el, draft) {
     if (draft.portal === undefined) draft.portal = portalOn();
     const drawIt = () => {

@@ -1,4 +1,4 @@
-"""Where PrintFarm itself looks up the newest firmware (PrintFarm's computer has internet even when the
+"""Where Spoolmill itself looks up the newest firmware (Spoolmill's computer has internet even when the
 printers don't). Only makers that publish it openly:
 
 - Bambu Lab: the firmware release history pages on wiki.bambulab.com (one per printer family). The offline
@@ -15,7 +15,7 @@ import re
 
 import httpx
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (PrintFarm; +self-hosted) firmware check",
+HEADERS = {"User-Agent": "Mozilla/5.0 (Spoolmill; +self-hosted) firmware check",
            "Accept": "text/html,application/json;q=0.9,*/*;q=0.8"}
 
 WIKI = "https://wiki.bambulab.com/en"

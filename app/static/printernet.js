@@ -1,9 +1,9 @@
 // Printer network: keep the printers on a network of their own. Two setups:
 // * "router": the printers have their own router on the Pi's network cable (often without internet), and the Pi's
-//   Wi-Fi is on the normal network. PrintFarm makes the Pi use the Wi-Fi for internet (it does this by itself when
+//   Wi-Fi is on the normal network. Spoolmill makes the Pi use the Wi-Fi for internet (it does this by itself when
 //   the cable clearly has none).
 // * "ap": the Raspberry Pi's Wi-Fi becomes the printers' own network, while the Pi stays on the normal network by
-//   cable. After "Turn on", this browser checks that it still reaches PrintFarm and confirms; without that the
+//   cable. After "Turn on", this browser checks that it still reaches Spoolmill and confirms; without that the
 //   server turns the printer network off again by itself after two minutes.
 // Page #/printer-network (Settings → Printer network), a card on Settings and a note in the getting-started list.
 // Both setups show the live state of the cable and the Wi-Fi: network, address, internet, printers on it.
@@ -27,7 +27,7 @@ export function confirmSoon() {
     try {
       const st = await api("/api/printernet/confirm", { method: "POST" });
       confirming = null;
-      if (st.enabled) toast(t("Printer network is on. PrintFarm can still be reached over the cable."), "ok");
+      if (st.enabled) toast(t("Printer network is on. Spoolmill can still be reached over the cable."), "ok");
       return;
     } catch { /* not reachable (yet): try again */ }
     if (tries < 30) confirming = setTimeout(go, 3000); else confirming = null;
@@ -41,7 +41,7 @@ function mapHtml(st, mode) {
   const model = esc(st.machine?.model?.replace(/ Model B.*| Rev .*/g, "") || "Raspberry Pi");
   const node = (ic, title, sub, cls = "") => `<div class="pn-node ${cls}"><span class="pn-ic">${icon(ic)}</span><strong>${title}</strong><span>${sub}</span></div>`;
   const link = (kind, ok) => `<div class="pn-link ${kind === "cable" ? "cable" : "wifi"} ${ok ? "ok" : ""}"><i></i><span>${kind === "cable" ? t("Cable") : t("Wi-Fi")}</span></div>`;
-  const me = node("monitor", "PrintFarm", model, "me");
+  const me = node("monitor", "Spoolmill", model, "me");
   if (mode === "router") {
     const w = L.wifi || {}, c = L.cable || {};
     return `<div class="pn-map" aria-hidden="true">
@@ -116,19 +116,19 @@ function routerHtml(st) {
         <div class="row pn-title"><span class="badge st-ready">${icon("check")}${t("On")}</span><h2>${t("Printers on their own router")}</h2></div>
         <dl class="kv">
           <dt>${t("Printers' router")}</dt><dd>${esc(r.gateway || "–")}</dd>
-          <dt>${t("PrintFarm on the printers' network")}</dt><dd>${esc(ip || "–")}</dd>
+          <dt>${t("Spoolmill on the printers' network")}</dt><dd>${esc(ip || "–")}</dd>
           <dt>${t("Your network (Wi-Fi)")}</dt><dd>${esc(r.wifi_name || "–")}</dd>
-          <dt>${t("Printers in PrintFarm on it")}</dt><dd>${names.length ? esc(names.join(", ")) : "0"}</dd>
+          <dt>${t("Printers in Spoolmill on it")}</dt><dd>${names.length ? esc(names.join(", ")) : "0"}</dd>
         </dl>
-        ${cable.found ? `<div class="alert info pn-gap">${icon("printer")}<span style="flex:1">${t("{n} printers found on the printers' network that are not in PrintFarm yet.", { n: cable.found })}</span>
+        ${cable.found ? `<div class="alert info pn-gap">${icon("printer")}<span style="flex:1">${t("{n} printers found on the printers' network that are not in Spoolmill yet.", { n: cable.found })}</span>
           <a class="btn primary sm" href="#/printers/new">${icon("plus")}${t("Add")}</a></div>` : ""}
-        ${c.wifi_internet ? "" : `<div class="alert warn pn-gap">${icon("alert")}<span>${t("The Wi-Fi has no internet right now. PrintFarm works, but updates, notifications and remote access need internet.")}</span></div>`}
-        <p class="hint pn-gap">${t("The Pi uses the Wi-Fi for internet and the cable only for the printers. It does not pass anything between the two networks, so your network can't reach the printers. Colleagues open PrintFarm over the Wi-Fi.")}</p>
+        ${c.wifi_internet ? "" : `<div class="alert warn pn-gap">${icon("alert")}<span>${t("The Wi-Fi has no internet right now. Spoolmill works, but updates, notifications and remote access need internet.")}</span></div>`}
+        <p class="hint pn-gap">${t("The Pi uses the Wi-Fi for internet and the cable only for the printers. It does not pass anything between the two networks, so your network can't reach the printers. Colleagues open Spoolmill over the Wi-Fi.")}</p>
         <div class="btn-row pn-gap"><button class="btn sm" id="pn-refresh">${icon("search")}${t("Look for printers")}</button></div>
       </section>
       <details class="card pad-lg pn-howto"><summary><h2>${t("How to put a printer on the printers' router")}</h2></summary>
-        <p class="muted">${t("On the printer's screen, open the Wi-Fi settings and pick the router's Wi-Fi (or plug the printer into the router with a cable). PrintFarm finds it on the cable network.")}</p>
-        <p class="hint">${t("A printer you already added keeps its name, history and queue. If its address changes, PrintFarm follows it.")}</p>
+        <p class="muted">${t("On the printer's screen, open the Wi-Fi settings and pick the router's Wi-Fi (or plug the printer into the router with a cable). Spoolmill finds it on the cable network.")}</p>
+        <p class="hint">${t("A printer you already added keeps its name, history and queue. If its address changes, Spoolmill follows it.")}</p>
       </details>
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Stop")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("The cable may carry internet again. Use this if the cable now goes to your normal network.")}</p></div>
@@ -141,9 +141,9 @@ function routerHtml(st) {
       ${check(c.cable, t("Network cable to the printers' router ({ip})", { ip: esc(ip || "") }), t("Plug the network cable into a LAN port on the printers' router (not its internet/WAN port)."))}
       ${check(c.wifi, t("The Pi's Wi-Fi is on your normal network ({name})", { name: esc(r.wifi_name || "") }),
         `${t("Connect the Pi's Wi-Fi to your normal network first.")} <a href="#/wifi">${t("Wi-Fi settings")}</a>`)}
-      ${c.wifi ? check(c.wifi_internet, t("The Wi-Fi has internet (updates, remote access)"), t("The Wi-Fi has no internet. PrintFarm works, but updates and remote access need internet.")) : ""}
+      ${c.wifi ? check(c.wifi_internet, t("The Wi-Fi has internet (updates, remote access)"), t("The Wi-Fi has no internet. Spoolmill works, but updates and remote access need internet.")) : ""}
     </ul>
-    <p class="muted pn-gap">${t("PrintFarm makes the Pi use the Wi-Fi for internet and the cable only for the printers. Nothing changes on the router, and you can stop it again at any time.")}</p></section>
+    <p class="muted pn-gap">${t("Spoolmill makes the Pi use the Wi-Fi for internet and the cable only for the printers. Nothing changes on the router, and you can stop it again at any time.")}</p></section>
     <div class="btn-row end"><button class="btn primary lg" id="pn-router-on" ${ready ? "" : "disabled"}>${icon("check")}${t("Use this setup")}</button></div>`;
 }
 
@@ -155,8 +155,8 @@ function checksHtml(st) {
   const ip = eth?.addresses?.[0]?.split("/")[0];
   return `<ul class="pn-checks">
     ${check(c.cable, t("Network cable connected ({ip})", { ip: esc(ip || "") }), t("Plug a network cable into the Pi. It keeps the Pi on your normal network."))}
-    ${c.cable ? check(c.internet_on_cable, t("The cable has internet (updates, remote access)"), t("The cable has no internet. PrintFarm works, but updates and remote access need internet.")) : ""}
-    ${check(c.via_cable, t("You are using PrintFarm over the cable"), t("You are connected over the Pi's Wi-Fi. Open PrintFarm over the cable first, or you lose the connection."))}
+    ${c.cable ? check(c.internet_on_cable, t("The cable has internet (updates, remote access)"), t("The cable has no internet. Spoolmill works, but updates and remote access need internet.")) : ""}
+    ${check(c.via_cable, t("You are using Spoolmill over the cable"), t("You are connected over the Pi's Wi-Fi. Open Spoolmill over the cable first, or you lose the connection."))}
     ${check(c.uplink_ok, t("The Wi-Fi is free for the printers"), t("The Pi reaches the internet over Wi-Fi now. Plug in a cable with internet first."))}
   </ul>`;
 }
@@ -183,7 +183,7 @@ function formHtml(st) {
         <span class="hint">${t("2.4 GHz, which every printer understands. Change it only if the Wi-Fi is slow.")}</span></div>
     </div>
     <label class="toggle-row pn-toggle"><span class="ti">${icon("globe")}</span>
-      <div><strong>${t("Printers may use the internet")}</strong><p>${t("Off: the printers only talk to PrintFarm. On: they can also reach the internet, e.g. for Bambu firmware updates or the Bambu Handy app, but never your network.")}</p></div>
+      <div><strong>${t("Printers may use the internet")}</strong><p>${t("Off: the printers only talk to Spoolmill. On: they can also reach the internet, e.g. for Bambu firmware updates or the Bambu Handy app, but never your network.")}</p></div>
       <span class="switch"><input type="checkbox" id="pn-net" ${s.internet ? "checked" : ""}><span></span></span></label>
   </div>`;
 }
@@ -192,8 +192,8 @@ function warningsHtml(st) {
   const cap = st.capacity;
   return `<div class="pn-warn">
     ${cap ? `<div class="alert warn">${icon("alert")}<span>${t("The Raspberry Pi's Wi-Fi handles about {n} printers at once. With more printers, use a cable for some of them or a separate access point.", { n: cap })}</span></div>` : ""}
-    <div class="alert info">${icon("info")}<span>${t("Printers on your current Wi-Fi must be moved to the new network once (on the printer's screen). PrintFarm finds them again by itself. Printers on a cable are not affected.")}</span></div>
-    <div class="alert info">${icon("info")}<span>${t("Slicers on other computers (Bambu Studio, OrcaSlicer, PrusaSlicer) can no longer send straight to the printers. Upload the file to PrintFarm instead.")}</span></div>
+    <div class="alert info">${icon("info")}<span>${t("Printers on your current Wi-Fi must be moved to the new network once (on the printer's screen). Spoolmill finds them again by itself. Printers on a cable are not affected.")}</span></div>
+    <div class="alert info">${icon("info")}<span>${t("Slicers on other computers (Bambu Studio, OrcaSlicer, PrusaSlicer) can no longer send straight to the printers. Upload the file to Spoolmill instead.")}</span></div>
   </div>`;
 }
 
@@ -214,7 +214,7 @@ function clientsHtml(st) {
       const f = c.found;
       const title = known ? esc(c.printer_name) : f ? esc(f.name || f.model || f.kind) : esc(c.hostname || t("Unknown device"));
       const sub = [c.ip, signal(c.signal), c.connected_s ? t("connected {d}", { d: fmtDur(c.connected_s) }) : ""].filter(Boolean).join(" · ");
-      const action = known ? `<span class="tag">${t("In PrintFarm")}</span>`
+      const action = known ? `<span class="tag">${t("In Spoolmill")}</span>`
         : f ? `<a class="btn primary sm" href="#/printers/new">${icon("plus")}${t("Add")}</a>`
         : `<span class="tag">${t("Not a printer we know")}</span>`;
       return `<div class="todo-item ${known ? "st-ready" : f ? "st-printing" : "st-offline"}"><span class="ti">${icon(known || f ? "printer" : "wifi")}</span>
@@ -233,7 +233,7 @@ function howToHtml(st) {
       ${row("Creality, Elegoo, Anycubic", t("Settings → Network (or Wi-Fi) on the touch screen."))}
       ${row("Klipper", t("On the printer's own computer: its screen, or run sudo nmtui on it."))}
     </ul>
-    <p class="hint">${t("PrintFarm knows each printer by its hardware address, so it keeps its name, history and queue. You don't have to add it again.")}</p>
+    <p class="hint">${t("Spoolmill knows each printer by its hardware address, so it keeps its name, history and queue. You don't have to add it again.")}</p>
   </details>`;
 }
 
@@ -249,7 +249,7 @@ function onHtml(st) {
             <button class="btn ghost sm" id="pn-show">${icon("eye")}${t("Show")}</button>
             <button class="btn ghost sm icon-only" id="pn-copy" title="${t("Copy")}" aria-label="${t("Copy")}">${icon("copy")}</button></dd>
           <dt>${t("Printers get addresses")}</dt><dd>${esc(st.subnet.replace(/\.0\/24$/, ".x"))}</dd>
-          <dt>${t("PrintFarm on this network")}</dt><dd>${esc(st.address)}</dd>
+          <dt>${t("Spoolmill on this network")}</dt><dd>${esc(st.address)}</dd>
           <dt>${t("Country")}</dt><dd>${esc(s.country ? countryName(s.country) : "")}</dd>
         </dl>
       </div>
@@ -257,9 +257,9 @@ function onHtml(st) {
     </div>
     <label class="toggle-row pn-toggle" style="margin-top:1rem"><span class="ti">${icon("globe")}</span>
       <div><strong>${t("Printers may use the internet")}</strong><p>${s.internet ? t("On: printers can reach the internet (e.g. firmware updates), but never your network.")
-        : t("Off: the printers only talk to PrintFarm. Turn on for a while to update Bambu firmware.")}</p></div>
+        : t("Off: the printers only talk to Spoolmill. Turn on for a while to update Bambu firmware.")}</p></div>
       <span class="switch"><input type="checkbox" id="pn-net-live" ${s.internet ? "checked" : ""}><span></span></span></label>
-    <p class="hint" style="margin:.8rem 0 0">${t("Your network can't reach the printers, and the printers can't reach your network. Colleagues use PrintFarm over the cable as before, and remote access (Tailscale, public link) keeps working.")}</p>
+    <p class="hint" style="margin:.8rem 0 0">${t("Your network can't reach the printers, and the printers can't reach your network. Colleagues use Spoolmill over the cable as before, and remote access (Tailscale, public link) keeps working.")}</p>
   </section>`;
 }
 
@@ -283,7 +283,7 @@ registerPage({
     });
     const draw = () => {
       if (!alive || !st) return;
-      const head = pageHead(t("Printer network"), t("Keep the printers on a network of their own, apart from your normal network. Colleagues reach PrintFarm as before, and the printers are hidden behind it."));
+      const head = pageHead(t("Printer network"), t("The printers on a network of their own, hidden behind Spoolmill."));
       let body = "";
       if (st.notice === "auto_router") body += `<div class="alert ok">${icon("check")}<span style="flex:1">${t("The printers' router on the cable has no internet, so the Pi now uses the Wi-Fi for internet. Nothing else changed.")}</span>
         <button class="btn ghost sm" id="pn-dismiss3">${t("OK")}</button></div>`;
@@ -294,9 +294,9 @@ registerPage({
         body += `<section class="card pad-lg"><h2>${t("Not available here")}</h2><p class="muted">${esc(st.reason_text || "")}</p>
           ${["no_helper", "no_sudo"].includes(st.reason) ? `<div class="url-row"><code>${esc(st.install_cmd)}</code>
             <button class="btn ghost sm" data-copy="${esc(st.install_cmd)}">${icon("copy")}${t("Copy")}</button></div>
-            <p class="hint">${t("Then reload this page. New Raspberry Pi images from PrintFarm have it already.")}</p>` : ""}</section>`;
+            <p class="hint">${t("Then reload this page. New Raspberry Pi images from Spoolmill have it already.")}</p>` : ""}</section>`;
       } else if (st.helper_outdated) {
-        body += `<section class="card pad-lg"><h2>${t("One more step")}</h2><p class="muted">${t("The printer network helper on this computer is older than PrintFarm. Run this once, then reload the page:")}</p>
+        body += `<section class="card pad-lg"><h2>${t("One more step")}</h2><p class="muted">${t("The printer network helper on this computer is older than Spoolmill. Run this once, then reload the page:")}</p>
           <div class="url-row"><code>${esc(st.install_cmd)}</code><button class="btn ghost sm" data-copy="${esc(st.install_cmd)}">${icon("copy")}${t("Copy")}</button></div></section>`;
       } else if (st.busy) {
         const text = st.busy === "starting" ? t("Starting the printer network…") : st.busy === "router" ? t("Changing the network settings…") : t("Turning the printer network off…");
@@ -307,7 +307,7 @@ registerPage({
         body += mapHtml(st, mode) + linksHtml(st, mode);
         if (mode === "router") body += routerHtml(st);
         else if (st.on) {
-          if (st.confirm_in) body += `<div class="alert info"><span class="spinner"></span><span>${t("Checking that PrintFarm can still be reached… If not, the printer network turns off by itself in {s} seconds.", { s: st.confirm_in })}</span></div>`;
+          if (st.confirm_in) body += `<div class="alert info"><span class="spinner"></span><span>${t("Checking that Spoolmill can still be reached… If not, the printer network turns off by itself in {s} seconds.", { s: st.confirm_in })}</span></div>`;
           if (st.moved?.length) body += `<div class="alert ok">${icon("check")}<span style="flex:1">${st.moved.map((m) => t("{name} moved to the printer network ({ip}).", { name: `<b>${esc(m.name)}</b>`, ip: esc(m.new) })).join("<br>")}</span>
             <button class="btn ghost sm" id="pn-dismiss2">${t("OK")}</button></div>`;
           body += onHtml(st) + clientsHtml(st) + howToHtml(st) +
@@ -320,7 +320,7 @@ registerPage({
             <section class="card pad-lg"><h2>${t("The printers' Wi-Fi")}</h2>${formHtml(st)}</section>
             ${warningsHtml(st)}
             <div class="btn-row end"><button class="btn primary lg" id="pn-on" ${ready ? "" : "disabled"}>${icon("wifi")}${t("Turn on printer network")}</button></div>
-            <p class="hint" style="text-align:right;margin-top:-.3rem">${t("Safe to try: if this browser can't reach PrintFarm afterwards, it turns off again by itself after two minutes.")}</p>`;
+            <p class="hint" style="text-align:right;margin-top:-.3rem">${t("Safe to try: if this browser can't reach Spoolmill afterwards, it turns off again by itself after two minutes.")}</p>`;
         }
       }
       main.innerHTML = head + `<div class="stack pn-page">${body}</div>`;
@@ -403,7 +403,7 @@ export async function mountPrinterNetCard(el) {
     <h2>${t("Printer network")} ${st.mode ? `<span class="tag accent">${t("On")}</span>` : ""}</h2>
     <p class="muted" style="margin:.3rem 0 0">${st.mode === "router" ? t("The printers have their own router on the cable. The Pi uses the Wi-Fi for internet.")
       : st.on ? t("The printers have their own Wi-Fi, {ssid}, hidden from the rest of the network.", { ssid: `<b>${esc(st.settings.ssid)}</b>` })
-      : t("Keep the printers on a network of their own: their own router on the Pi's cable, or the Pi's Wi-Fi.")}</p></div>
+      : t("The printers on a network of their own.")}</p></div>
     <a class="btn" href="#/printer-network">${icon("wifi")}${st.mode ? t("Open") : t("Set up")}</a></div></section>`;
 }
 

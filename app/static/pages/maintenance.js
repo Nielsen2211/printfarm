@@ -186,7 +186,7 @@ async function addFromList(printerId, name) {
 }
 
 function hoursBefore(pr) {
-  const box = openModal(`<h2>${icon("clock")} ${t("Print hours before PrintFarm")}</h2>
+  const box = openModal(`<h2>${icon("clock")} ${t("Print hours before Spoolmill")}</h2>
     <p class="muted">${t("If {name} printed before you added it here, type about how many hours. It only changes the total, not the reminders.", { name: esc(pr.name) })}</p>
     <form class="form" id="mh"><div class="field"><label for="hh">${t("Print hours")}</label><input id="hh" type="number" min="0" step="1" value="${Math.round(pr.hours_offset || 0)}"></div>
     <div class="btn-row end"><button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn primary" type="submit">${t("Save")}</button></div></form>`);
@@ -249,7 +249,7 @@ function printerDetail(p) {
   return `<div class="section-head"><h2>${esc(p.name)}</h2>
       <span class="meta">${esc([p.model, t(p.family)].filter(Boolean).join(" · "))} · ${t("{n} print hours", { n: num(p.hours_total) })}</span>
       ${p.mode ? `<span class="badge st-offline">${icon("wrench")}${t("In maintenance")}</span>` : ""}<span class="spacer"></span>
-      <button class="btn sm ghost" data-hours="${p.printer_id}">${icon("clock")}${t("Hours before PrintFarm")}</button>
+      <button class="btn sm ghost" data-hours="${p.printer_id}">${icon("clock")}${t("Hours before Spoolmill")}</button>
       <button class="btn sm ghost" data-add="${p.printer_id}">${icon("plus")}${t("Add task")}</button>${modeButton(p)}</div>
     ${p.mode && p.mode_note ? `<div class="alert info" style="margin-bottom:.8rem">${icon("wrench")}<span>${esc(p.mode_note)}</span></div>` : ""}
     ${p.task_list.length ? `<div class="panel todo">${p.task_list.map((x) => taskRow(x, p)).join("")}</div>`
@@ -260,7 +260,7 @@ function drawPage(el) {
   if (!ov) return;
   const ps = ov.printers;
   if (!ps.length) {
-    el.innerHTML = emptyState({ art: icon("wrench", "lg"), title: t("No printers yet"), text: t("Add a printer, and PrintFarm suggests the maintenance it needs."),
+    el.innerHTML = emptyState({ art: icon("wrench", "lg"), title: t("No printers yet"), text: t("Add a printer, and Spoolmill suggests the maintenance it needs."),
       actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` });
     return;
   }
