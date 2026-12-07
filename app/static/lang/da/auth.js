@@ -118,4 +118,20 @@ addTranslations("da", {
   "Scan the code with your phone's camera to open PrintFarm, or type the address:": "Scan koden med telefonens kamera for at åbne PrintFarm, eller skriv adressen:",
   "On a plain http address the phone adds a shortcut instead of a full app. With the secure https address from step 3 above you get the real app.":
     "På en almindelig http-adresse lægger telefonen en genvej i stedet for en rigtig app. Med den sikre https-adresse fra trin 3 ovenfor får du den rigtige app.",
+  // first-run setup (simpler guide)
+  "Add a username": "Tilføj et brugernavn",
+  "Change username": "Skift brugernavn",
+  "Choose a username and password, or press Skip to do it later.": "Vælg brugernavn og adgangskode, eller tryk Spring over for at gøre det senere.",
+  "Choose a username.": "Vælg et brugernavn.",
+  "Create your login": "Opret dit login",
+  "Only people with the login can see and control your printers, also from your phone when you are away. Without it, anyone on your Wi-Fi can.": "Kun dem med login kan se og styre dine printere, også fra telefonen når du er væk. Uden login kan alle på dit Wi-Fi.",
+  "E.g. your first name": "F.eks. dit fornavn",
+  "From now on you log in with the username and the password.": "Fremover logger du ind med brugernavnet og adgangskoden.",
+  "Hide password": "Skjul adgangskode",
+  "Log in to see and control your printers.": "Log ind for at se og styre dine printere.",
+  "Login is on. You log in as {name}.": "Login er slået til. Du logger ind som {name}.",
+  "Right now anyone on your Wi-Fi can open PrintFarm and stop a print. With a login, only you can, also from your phone when you are away.": "Lige nu kan alle på dit Wi-Fi åbne PrintFarm og stoppe et print. Med et login kan kun du, også fra telefonen når du er væk.",
+  "You can change the username or password, or see logged-in devices, under Settings → Access.": "Du kan skifte brugernavn eller adgangskode og se loggede ind enheder under Indstillinger → Adgang.",
+  "You log in as {name}. Only people who know the login can see and control your printers.": "Du logger ind som {name}. Kun dem, der kender login, kan se og styre dine printere.",
+  "You log in with this and the password.": "Du logger ind med dette og adgangskoden.",
 });

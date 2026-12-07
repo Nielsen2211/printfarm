@@ -478,3 +478,28 @@ details[open] > summary::before { transform: rotate(90deg); }
 .pf-alert ol { margin: .2rem 0 .5rem 1.2rem; padding: 0; }
 .pf-alert li { margin: .15rem 0; }
 .pf-alert a.hint { display: inline-block; margin-top: .2rem; }
+
+/* setup guide summary: each line opens its step */
+button.wz-sum { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+button.wz-sum:hover { background: var(--accent-soft); }
+button.wz-sum > div { flex: 1; min-width: 0; }
+.wz-change { display: inline-flex; align-items: center; gap: .2rem; color: var(--ink-3); font-size: .86rem; flex: none; }
+button.wz-sum:hover .wz-change { color: var(--accent); }
+
+/* add printer: live search state, found printers (add-printer.js) */
+.scan-ico { position: relative; }
+.scan-card.scanning .scan-ico::after { content: ""; position: absolute; inset: -4px; border-radius: 16px; border: 2px solid var(--accent);
+  opacity: 0; animation: scan-pulse 1.6s ease-out infinite; }
+@keyframes scan-pulse { 0% { opacity: .55; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.35); } }
+.scan-wait { display: grid; gap: .6rem; padding: .4rem 0; }
+.scan-bar { display: block; height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.scan-bar i { display: block; width: 35%; height: 100%; border-radius: 99px; background: var(--accent); animation: scan-slide 1.4s ease-in-out infinite; }
+@keyframes scan-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .scan-card.scanning .scan-ico::after, .scan-bar i { animation: none; } }
+#added-count .badge { font-size: .78rem; vertical-align: middle; margin-left: .4rem; }
+.found-main .ppic { flex: none; }
+.found-row .pw-field { flex: 1 1 180px; max-width: 260px; }
+.found-row .pw-field .input { max-width: none; }
+.more-ways > summary, .sub-more > summary { cursor: pointer; font-weight: 650; }
+.more-ways > section:first-of-type { margin-top: 1.1rem !important; padding-top: 1rem; border-top: 1px solid var(--line); }
+.sub-more { padding-top: 1rem; border-top: 1px solid var(--line); }
