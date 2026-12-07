@@ -1,6 +1,7 @@
 import { registerPage, go } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
-import { PROFILES, bindLanguagePicker, languagePicker, t } from "../i18n.js";
+import { bindLanguagePicker, languagePicker, t } from "../i18n.js";
+import { AUDIENCES, audienceOf } from "../setup.js";
 import { moduleOn, printersList, reloadSettings, store } from "../store.js";
 import { auth } from "../auth.js";
 import { startTour } from "../tour.js";
@@ -19,10 +20,11 @@ registerPage({
         <p class="muted" style="margin:.3rem 0 0">${t("English is the main language. Phone notifications use the language you pick here.")}</p></div>
         ${languagePicker()}</div></section>
       <section class="card pad-lg form">
-        <h2>${t("Profile")}</h2>
-        <div class="choices choices-2">${Object.entries(PROFILES).map(([k, p]) => `
-          <button class="choice" data-p="${k}" aria-pressed="${s.profile === k}"><span class="check">${icon("check")}</span>
-          <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
+        <h2>${t("Who do you print for?")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Decides which features are on to begin with. Changing it never deletes anything.")}</p>
+        <div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
+          <button class="choice" data-p="${k}" aria-pressed="${audienceOf(s.profile) === k}"><span class="check">${icon("check")}</span>
+          <span class="choice-icon">${icon(a.icon)}</span><strong>${a.label()}</strong><p>${a.text()}</p></button>`).join("")}</div>
         <div class="field"><label for="fname">${t("Name of workshop or business")}</label>
           <input id="fname" maxlength="40" value="${esc(s.farm_name || "")}" placeholder="Spoolmill"></div>
       </section>
@@ -70,9 +72,11 @@ registerPage({
       // Going up (hobby → business → farm), or to in-house, switches on that profile's features.
       // Nothing is ever deleted or turned off, so switching back and forth keeps every request, order and file.
       const rank = { hobby: 0, business: 1, inhouse: 1, farm: 2 };
-      const values = { profile: b.dataset.p };
-      const up = b.dataset.p !== store.settings.profile && (b.dataset.p === "inhouse" || rank[b.dataset.p] > rank[store.settings.profile]);
-      if (up) for (const m of store.modules) if (m.ready && m.default_for.includes(b.dataset.p)) values[`modules.${m.id}`] = true;
+      if (audienceOf(store.settings.profile) === b.dataset.p) return;   // e.g. a farm stays a farm
+      const to = AUDIENCES[b.dataset.p].profile;
+      const values = { profile: to };
+      const up = to === "inhouse" || rank[to] > rank[store.settings.profile];
+      if (up) for (const m of store.modules) if (m.ready && m.default_for.includes(to)) values[`modules.${m.id}`] = true;
       await save(values, up ? t("Profile saved. The new features are on, and everything you had is kept.") : t("Profile saved"));
       if (up) this.render(main);
     });

@@ -9,11 +9,25 @@ import { registerDashboardSection } from "./extensions.js";
 import { qrSvg } from "./qr.js";
 import { printerNetNote } from "./printernet.js";
 
+// Optional extras under the list: not counted, never in the way. Tick themselves when set up.
+const OPTIONAL = {
+  remote: {
+    icon: "globe", title: () => t("Use Spoolmill away from home"),
+    text: () => t("Through Tailscale or a Cloudflare link. A few minutes, whenever you like."),
+    href: "#/access",
+  },
+  notify: {
+    icon: "bell", title: () => t("Messages on your phone"),
+    text: () => t("Know when a print is done or fails, without opening Spoolmill."),
+    href: "#/notify",
+  },
+};
+
 const STEP = {
   printer: {
     icon: "printer", title: () => t("Add your printer"),
     text: () => t("Spoolmill finds it on your network. You type at most one code."),
-    action: () => `<a class="btn primary sm" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`,
+    action: () => `<a class="btn sm" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`,
   },
   filament: {
     icon: "spool", title: () => t("Add your filament"),
@@ -46,6 +60,7 @@ export function mountGettingStarted(el) {
     if (!st || st.hidden || st.complete || store.settings["setup.done"] === false) { el.innerHTML = ""; return; }
     const left = st.steps.filter((s) => !s.done).length;
     const done = st.steps.length - left;
+    const next = st.steps.find((s) => !s.done)?.id;   // the one to do now gets the big button
     el.innerHTML = `<section class="card gs" aria-label="${t("Get started")}">
       <div class="gs-head"><div><h2>${t("Get started")}</h2>
         <p class="muted">${t("{done} of {n} done. A few minutes and you are printing.", { done, n: st.steps.length })}</p></div>
@@ -54,12 +69,19 @@ export function mountGettingStarted(el) {
       <ol class="gs-steps">${st.steps.map((s) => {
         const d = STEP[s.id];
         const extra = s.id === "printer" && st.demo ? `<span class="tag">${t("Using demo printers")}</span>` : "";
-        return `<li class="${s.done ? "done" : ""}" data-step="${s.id}">
+        return `<li class="${s.done ? "done" : s.id === next ? "now" : ""}" data-step="${s.id}">
           <span class="gs-tick">${s.done ? icon("check") : icon(d.icon)}</span>
           <div class="txt"><strong>${d.title()} ${extra}</strong>${s.done ? "" : `<span>${d.text(st)}</span>`}</div>
           ${s.done ? "" : `<div class="btn-row">${d.action(st)}</div>`}
         </li>`;
       }).join("")}</ol>
+      ${st.optional?.length ? `<div class="gs-opt"><h3>${t("Optional")}</h3><div class="gs-opt-grid">${st.optional.map((o) => {
+        const d = OPTIONAL[o.id];
+        return d ? `<a class="gs-opt-card${o.done ? " done" : ""}" href="${d.href}">
+          <span class="gs-tick">${o.done ? icon("check") : icon(d.icon)}</span>
+          <span class="txt"><strong>${d.title()}</strong><span>${o.done ? t("This is set up.") : d.text()}</span></span>
+          ${o.done ? "" : `<span class="gs-go">${icon("chevron")}</span>`}</a>` : "";
+      }).join("")}</div></div>` : ""}
       ${printerNetNote(st.printer_network)}
       ${qrOpen && home ? `<div class="away-ready gs-qr"><div class="qr-box">${qrSvg(home, { label: home })}</div><div>
         <strong>${t("At home, on your Wi-Fi")}</strong>

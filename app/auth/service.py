@@ -1,6 +1,6 @@
-"""Password login for Spoolmill: one owner password, cookie sessions, brute-force protection.
+"""Owner login for Spoolmill: a username and password, cookie sessions, brute-force protection.
 
-Login is off until a password is set (in the setup wizard or under Adgang). Once set,
+Login is off until a password is set (in the setup wizard or under Access). Once set,
 every /api/... call and the live WebSocket need a valid session cookie.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from . import da  # noqa: F401  (Danish texts)
 
 COOKIE = "pf_session"
 MIN_LENGTH = 8
+MAX_USERNAME = 40
 REMEMBER_DAYS = 90           # "Husk mig" sessions
 SHORT_HOURS = 12             # browser sessions without "Husk mig"
 _SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
@@ -89,7 +90,8 @@ class Limiter:
 class AuthService:
     def __init__(self, db: Database):
         self.db = db
-        self.prefs = Prefs(db, "auth", {"password": ""})
+        # username "" = set up before usernames existed: the password alone logs in
+        self.prefs = Prefs(db, "auth", {"password": "", "username": ""})
         self.limiter = Limiter()
 
     # ---- password -------------------------------------------------
@@ -101,14 +103,41 @@ class AuthService:
         stored = self.prefs.get("password")
         return bool(stored) and check_password(password or "", stored)
 
-    def set_password(self, new: str, current: str | None = None, force: bool = False) -> None:
+    @property
+    def username(self) -> str:
+        return self.prefs.get("username") or ""
+
+    @staticmethod
+    def clean_username(name: str) -> str:
+        name = " ".join((name or "").split())
+        if not name:
+            raise ValueError(tr("Choose a username."))
+        if len(name) > MAX_USERNAME:
+            raise ValueError(tr("The username can be at most {n} characters.", n=MAX_USERNAME))
+        return name
+
+    def check_login(self, username: str, password: str) -> bool:
+        """Username is compared without case and extra spaces; installs without a username only check the password."""
+        stored = self.username
+        if stored and " ".join((username or "").split()).casefold() != stored.casefold():
+            check_password(password or "", self.prefs.get("password") or hash_password("x"))  # same time either way
+            return False
+        return self.verify(password)
+
+    def set_username(self, name: str, current: str) -> None:
+        if not self.verify(current or ""):
+            raise PermissionError(tr("The password is wrong."))
+        self.prefs.update({"username": self.clean_username(name)})
+
+    def set_password(self, new: str, current: str | None = None, force: bool = False, username: str | None = None) -> None:
         if self.enabled and not force and not self.verify(current or ""):
             raise PermissionError(tr("The current password is wrong."))
+        user = self.clean_username(username) if username is not None else None
         if len(new or "") < MIN_LENGTH:
             raise ValueError(tr("The password must be at least {n} characters.", n=MIN_LENGTH))
         if new.strip() != new:
             raise ValueError(tr("The password can't start or end with a space."))
-        self.prefs.update({"password": hash_password(new)})
+        self.prefs.update({"password": hash_password(new)} | ({"username": user} if user is not None else {}))
 
     def remove_password(self, current: str) -> None:
         if not self.verify(current):
@@ -117,7 +146,7 @@ class AuthService:
 
     def reset(self) -> None:
         """Turn login off and log every device out (also used by `python run.py --reset-password`)."""
-        self.prefs.update({"password": ""})
+        self.prefs.update({"password": "", "username": ""})
         self.db.execute("DELETE FROM auth_sessions")
 
     # ---- sessions -------------------------------------------------

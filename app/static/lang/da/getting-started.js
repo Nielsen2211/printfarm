@@ -36,4 +36,8 @@ addTranslations("da", {
   "Off.": "Slået fra.",
   "Not available here: {why}. Use the IP address instead.": "Ikke muligt her: {why}. Brug IP-adressen i stedet.",
   "If a phone cannot open it, use the IP address: {ip}": "Kan en telefon ikke åbne den, så brug IP-adressen: {ip}",
+  "Through Tailscale or a Cloudflare link. A few minutes, whenever you like.": "Via Tailscale eller et Cloudflare-link. Et par minutter, når det passer dig.",
+  "Messages on your phone": "Beskeder på telefonen",
+  "Know when a print is done or fails, without opening Spoolmill.": "Få besked når et print er færdigt eller fejler, uden at åbne Spoolmill.",
+  "This is set up.": "Det er sat op.",
 });

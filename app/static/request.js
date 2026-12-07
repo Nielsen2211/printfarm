@@ -1,6 +1,7 @@
 // The request page for colleagues (/request): log in, ask for a part, a design or a print of their own file,
 // follow the status and pick it up. Only /api/inhouse/portal/... is used: colleagues never reach the print room.
 import "./inhouse-common.js";
+import "./pw-peek.js";
 import "./lang/da/mail.js";
 import { $, $$, act, api, esc, icon, toast, confirmModal, emptyState } from "./ui.js";
 import { LANGUAGES, LOCALE, lang, setLang, t } from "./i18n.js";

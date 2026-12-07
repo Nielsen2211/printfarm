@@ -74,7 +74,7 @@ tests/               pytest; API tests drive simulated printers end to end
 6. **Live data**: if the UI needs push updates, call `manager.broadcast({"type": "<feature>.update", ...})`; `app.js` receives every message on the WebSocket.
 7. **Tests**: add `tests/test_<feature>.py`; use the `client` fixture pattern from `tests/test_api.py` with simulator printers (`speed` makes jobs finish fast). `python -m pytest -q` must pass before merging.
 8. **Modules (switchable features)**: `queue`, `filament`, `rounds` and `business` are pre-declared in `app/settings.py` with `ready=False` so the setup wizard can offer them. When your feature lands, set `ready=True` there (or call `register_module(Module(...))` with the same id). Check `is_enabled(db, "<id>")` on the server and `moduleOn("<id>")` in the browser. Read and write your own settings with `app.state.settings.get/set("<feature>.<key>")`.
-9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). Built-in order: welcome 0, profile 10, modules 20, printers 70, done 100; use 30–60. Use `when: (draft) => draft.modules.<id>` so it only shows when the module is chosen.
+9. **Setup wizard**: a feature can add a step with `registerSetupStep({id, order, when, quick, title, lead, render})` from `static/setup.js` (comment at the top shows the shape). The first run is short and the same for every profile: only `quick: true` steps (welcome 0, Wi-Fi 5 when the setup hotspot is on, login 7, "Who do you print for?" 10, printers 70, summary 100). Feature steps (default `quick: false`) only show when the owner runs the guide again from Settings; put feature setup in the feature's own page or the Get started list instead. Use order 30–60 and `when: (draft) => draft.modules.<id>`. The summary's lines open their step and come back. Demo printers are a developer tool: `python run.py --demo` / `SPOOLMILL_DEMO=1` (setting `dev.demo`).
 10. **Dashboard and printer window**: a module can add a section to the dashboard with `registerDashboardSection({id, order, module, render(el) → cleanup})` and to the printer drawer with `registerPrinterSection({id, order, module, render(p) → html, bind(el, p)})` from `static/extensions.js`. `registerPrinterCardNote({id, order, module, render(p) → html})` adds one short line under the job on a printer card (only the first non-empty note is shown). `registerSettingsSection({id, order, module, render(el)})` adds a card to the Settings page after "Features". Render nothing (empty string / empty element) when there is nothing to show, so the dashboard stays calm.
 11. **Guided tour**: the tour (`static/tour.js`) shows what Spoolmill can do. It starts by itself once per browser
    (localStorage `printfarm.tour`, after setup), can be skipped at any step (button, ✕, Esc) and is started again from the
@@ -83,7 +83,7 @@ tests/               pytest; API tests drive simulated printers end to end
    `target` is a CSS selector (usually its menu item `#nav a[href="#/<id>"]`), and a stop whose target is not on the page
    is left out. Built-in order: welcome 0, overview 10–30, pages 40–90, help 95, done 100. Tailor the text to
    `profile` (hobby short, business/farm about scale). `?notour` in the address keeps it from starting (screenshots).
-12. **Profiles**: `hobby`, `business`, `farm` (`store.settings.profile`). Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
+12. **Profiles**: `hobby`, `business`, `farm`, `inhouse` (`store.settings.profile`). Owners never see the word: they answer "Who do you print for?" (`AUDIENCES` in `static/setup.js`: For myself → hobby, For customers → business, For colleagues → inhouse; business with 10+ printers becomes farm when the guide ends). Profiles only decide which features are on to begin with; every profile has the same setup and the same layout. Keep hobby simple: hide farm-only details unless the profile or the number of printers calls for them.
 
 ## Feature modules
 
@@ -302,7 +302,7 @@ with a different address it takes `printfarm-2`, and so on; it follows a new IP 
 
 **Getting started** (`app/gettingstarted/`, `static/getting-started.js`): dashboard checklist (order 0, also on the
 empty dashboard): add your printer (simulators don't count), add filament (only with the filament module), first
-successful print, open on your phone (ticks itself when a phone asks). Done steps stay done (`gettingstarted.done`);
+successful print, open on your phone (ticks itself when a phone asks), plus optional extras that never block it: reach Spoolmill away from home (`remote`, public link on) and phone messages (`notify`, a channel exists). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
 ## Printer firmware (`app/firmware/`)
@@ -442,7 +442,7 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 
 ## Login and remote access (`app/auth/`)
 
-- **Off until a password is set** (setup-wizard step order 25, or Settings → Access, page `pages/access.js`). One owner password, scrypt-hashed in settings key `auth.password`.
+- **Off until a login is made** (first setup-guide step after the welcome, order 7, or Settings → Access, page `pages/access.js`). One owner login: a username (`auth.username`, compared without case) and a scrypt-hashed password (`auth.password`). Installs from before usernames have `username` "" and log in with the password alone until the owner adds one (`POST /api/auth/username`, needs the password). `/api/auth/status` says `has_username`, and the name itself only to a logged-in browser. Every password field gets a show/hide eye from `static/pw-peek.js` (skip one with `data-peek`).
 - **Sessions**: random token in an HttpOnly, SameSite=Lax cookie `pf_session` (Secure on https); only its SHA-256 is stored (`auth_sessions` migration). "Keep me logged in" = 90 days, sliding; otherwise 12 hours. Changing the password logs out other devices.
 - **`AuthGuard`** (pure ASGI middleware in `auth/routes.py`) protects every `/api/...` route and `/ws` once login is on. Public: `/`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/info`, `/api/auth/status|login|logout`. A new feature needs nothing to be protected; add a path to `PUBLIC_EXACT` only if it must work logged out. The live WebSocket closes with code 4401 when its session is revoked.
 - **Cross-site guard**, also with login off: a POST/PUT/PATCH/DELETE or WebSocket whose `Origin` is not this host (or `X-Forwarded-Host`) gets 403, so a web page cannot stop prints on your network.
@@ -450,7 +450,7 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 - **Browser**: `auth.js` (login screen, `authGate()` before `loadAll()`, log out in the sidebar, dashboard nudge, PWA registration); `api()` fires `pf:login-required` on a 401.
 - **Remote access**: `GET /api/auth/remote` reads (never changes) `tailscale status/serve --json` and the LAN addresses; the Access page shows the address and a QR code (`static/qr.js`). We recommend Tailscale (+ `tailscale serve` for https); never port forwarding.
 - **Phone app (PWA)**: `static/pwa/` (manifest, icons, `sw.js`, `offline.html`). The service worker only answers page loads that fail with the offline page; it caches nothing else.
-- Forgot the password: `python run.py --reset-password` turns login off and logs every device out.
+- Forgot the password: `python run.py --reset-password` turns login off (password and username) and logs every device out.
 - **Public link** (`app/publiclink/`, `static/publiclink.js`, Danish in `lang/da/publiclink.js`): one click puts Spoolmill on
   the internet without port forwarding, and only while login is on. Tailscale Funnel (recommended: fixed
   `https://spoolmill.<tailnet>.ts.net`) or Cloudflare Tunnel (`domain`: log in once, Spoolmill creates the tunnel and DNS

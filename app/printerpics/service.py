@@ -119,6 +119,21 @@ class PictureService:
             catalog.BY_KEY[v["model"]], v["combo"]))
         return (f, CTYPE.get(f.suffix[1:], "application/octet-stream")) if f else None
 
+    def model_image(self, model_text: str, kind: str = "") -> tuple[Path, str] | None:
+        """The maker's picture of a model before the printer is added (the "found on your network" list).
+        Starts the download when it isn't cached yet; the list asks again on its next redraw."""
+        m = catalog.match(model_text, kind)
+        if m is None or not self.settings()["official"]:
+            return None
+        key = catalog.picture_key(m, False)
+        f = self._model_file(key)
+        if f:
+            return f, CTYPE.get(f.suffix[1:], "application/octet-stream")
+        info = self.meta.get(key) or {}
+        if not (info.get("failed_at") and time.time() - info["failed_at"] < RETRY_S):
+            self._schedule(key, m, False)
+        return None
+
     # ---- downloads ---------------------------------------------------
     def _schedule(self, key: str, m: catalog.Model, combo: bool):
         if key in self._busy or not self.auto_download:

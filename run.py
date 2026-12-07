@@ -49,7 +49,10 @@ if __name__ == "__main__":
     ap.add_argument("--reset-password", action="store_true",
                     help="remove the login password and log every device out, then exit")
     ap.add_argument("--no-https", action="store_true", help="turn HTTPS off (if a certificate stopped working)")
+    ap.add_argument("--demo", action="store_true", help="show demo printers in the app (for testing Spoolmill without printers)")
     a = ap.parse_args()
+    if a.demo:
+        os.environ["SPOOLMILL_DEMO"] = "1"
     if a.reset_password:
         from app.auth.service import AuthService
         from app.db import Database

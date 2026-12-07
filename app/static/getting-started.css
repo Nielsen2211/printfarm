@@ -15,8 +15,26 @@
   background: var(--accent-soft); color: var(--accent); }
 .gs-steps li.done .gs-tick { background: var(--done-bg); color: var(--done); }
 .gs-steps li.done strong { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.gs-steps li.now { background: var(--accent-soft); border-radius: 12px; border-top-color: transparent; padding: .9rem .8rem; margin: .25rem 0; }
+.gs-steps li.now + li { border-top-color: transparent; }
+.gs-steps li.now .gs-tick { background: var(--accent); color: #fff; }
+.gs-steps li.now .txt strong { font-size: 1.02rem; }
+.gs-steps li.now .btn { background: var(--accent); border-color: var(--accent); color: #fff; }
+.gs-opt { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.gs-opt h3 { margin: 0 0 .6rem; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.gs-opt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .6rem; }
+.gs-opt-card { display: flex; align-items: center; gap: .8rem; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: 12px;
+  color: inherit; text-decoration: none; transition: border-color .15s, background .15s; }
+.gs-opt-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.gs-opt-card .gs-tick { width: 32px; height: 32px; background: var(--bg-2); color: var(--ink-2); }
+.gs-opt-card.done .gs-tick { background: var(--done-bg); color: var(--done); }
+.gs-opt-card .txt { flex: 1; min-width: 0; }
+.gs-opt-card .txt strong { display: block; font-size: .94rem; }
+.gs-opt-card .txt span { display: block; color: var(--ink-2); font-size: .85rem; margin-top: .1rem; }
+.gs-go { color: var(--ink-3); display: grid; }
 .gs-qr { margin-top: .8rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.gs-empty { max-width: 760px; margin: 0 auto; }
+.gs-empty { max-width: 860px; margin: 0 auto; }
+.first-run { max-width: 860px; margin: 0 auto; }
 @media (max-width: 600px) {
   .gs-steps li { flex-wrap: wrap; }
   .gs-steps li .btn-row { width: 100%; padding-left: calc(36px + .9rem); }

@@ -1,7 +1,6 @@
 // Notifications page: get a message on your phone when a print is done or fails.
 import "../lang/da/notify.js";
 import { registerPage } from "../router.js";
-import { registerSetupStep } from "../setup.js";
 import { t, LOCALE } from "../i18n.js";
 import { $, esc, api, act, confirmModal, icon, pageHead } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
@@ -254,27 +253,3 @@ async function enablePush(name, key = info?.push_key) {
   });
 }
 
-// ---------------------------------------------------------------- setup wizard step
-registerSetupStep({
-  id: "notify", order: 60,
-  title: "Do you want messages on your phone?",
-  lead: "When a print is done or fails, you get a message from Spoolmill. No extra app and no account.",
-  render(el, d) {
-    const st = pushState();
-    const phone = /iPhone|Android/.test(navigator.userAgent);
-    el.innerHTML = `<div class="card pad-lg">
-      ${st === "ok" ? `<p style="margin-top:0">${phone ? t("Press the button and allow messages. A test message arrives right away.")
-          : t("Press the button to get the messages on this computer. For your phone: open Spoolmill on the phone later and turn messages on under Notifications.")}</p>
-        <button class="btn primary" id="wz-push">${icon("bell")}${phone ? t("Turn on messages on this phone") : t("Turn on messages here")}</button> <span class="hint" id="wz-res"></span>`
-      : `<p style="margin-top:0">${pushHelp(st)}</p><p class="hint">${t("You can do it any time under Notifications, on the phone itself.")}</p>`}
-      </div>`;
-    el.querySelector("#wz-push")?.addEventListener("click", async () => {
-      const id = d.pushChannel || await enablePush(deviceName());
-      if (!id) return;
-      d.pushChannel = id;
-      const ok = await act(() => api(`/api/notify/channels/${id}/test`, { method: "POST" }), t("Test message sent"));
-      el.querySelector("#wz-res").textContent = ok ? t("Sent. Did it arrive?") : "";
-    });
-    return { canSkip: true, save: async () => {} };
-  },
-});
