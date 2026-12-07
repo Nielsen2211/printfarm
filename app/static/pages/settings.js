@@ -7,6 +7,7 @@ import { startTour } from "../tour.js";
 import { mountPrinterNetCard } from "../printernet.js";
 import { mountWifiCard } from "../wifi.js";
 import { renderSettingsSections } from "../extensions.js";
+import { mountLogoField } from "../brand-settings.js";
 
 registerPage({
   id: "settings", title: "Settings", icon: "settings", order: 90,
@@ -25,6 +26,7 @@ registerPage({
           <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
         <div class="field"><label for="fname">${t("Name of workshop or business")}</label>
           <input id="fname" maxlength="40" value="${esc(s.farm_name || "")}" placeholder="PrintFarm"></div>
+        <div id="logo-field"></div>
       </section>
       <section class="panel"><div style="padding:1.3rem 1.5rem .3rem"><h2>${t("Features")}</h2>
         <p class="muted" style="margin:.3rem 0 .6rem">${t("Turn on the parts you need. The rest is hidden.")}</p></div>
@@ -61,6 +63,7 @@ registerPage({
         <button class="btn danger-ghost" id="nodemo">${icon("trash")}${t("Remove demo printers")}</button></div></section>` : ""}
     </div>`;
     bindLanguagePicker(main);
+    mountLogoField($("#logo-field", main));
     mountWifiCard($("#wifi-card", main));
     mountPrinterNetCard($("#pn-card", main));
     renderSettingsSections($("#ext-settings", main));

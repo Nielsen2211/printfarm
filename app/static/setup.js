@@ -17,6 +17,7 @@ import { KIND_INFO, PROFILES, bindLanguagePicker, languagePicker, t } from "./i1
 import { printersList, reloadSettings, store } from "./store.js";
 import { addPrinterFlow } from "./printer-ui.js";
 import { maybeStartTour } from "./tour.js";
+import { logoHtml } from "./brand.js";
 
 const steps = [];
 export function registerSetupStep(step) {
@@ -52,7 +53,7 @@ function draw(main) {
   const step = list[index];
   const isFirst = index === 0, isLast = index === list.length - 1;
   main.innerHTML = `<div class="wizard">
-    <div class="wz-top"><span class="brand" style="padding:0"><span class="logo">${icon("printer")}</span><span>PrintFarm</span></span>
+    <div class="wz-top"><span class="brand" style="padding:0">${logoHtml()}<span>PrintFarm</span></span>
       <div class="wz-steps" aria-label="${t("Step {a} of {b}", { a: index + 1, b: list.length })}">${list.map((_, i) => `<i class="${i === index ? "on" : i < index ? "done" : ""}"></i>`).join("")}</div></div>
     <div class="wz-body" id="wz-body"></div>
     ${step.hideFooter ? "<div></div>" : `<div class="wz-foot">
@@ -85,7 +86,7 @@ function next(main) { index++; draw(main); }
 registerSetupStep({
   id: "welcome", order: 0, hideFooter: true,
   render(el, d, nav) {
-    el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div><div class="logo">${icon("printer")}</div>
+    el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div>${logoHtml("app-logo lg")}
       <h1>${t("Welcome to PrintFarm")}</h1>
       <p class="lead" style="max-width:520px">${t("Control all your 3D printers in one place. We'll ask a few questions and set up the app to suit you. It takes about two minutes.")}</p>
       <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>

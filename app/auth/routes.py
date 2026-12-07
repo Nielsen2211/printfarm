@@ -15,7 +15,8 @@ from .service import COOKIE, MIN_LENGTH, AuthService
 
 # Reachable without logging in: the app shell, the login API and the files a phone needs to install the app.
 PUBLIC_EXACT = {"/", "/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/info",
-                "/manifest.webmanifest", "/sw.js", "/favicon.ico", "/request"}
+                "/manifest.webmanifest", "/sw.js", "/favicon.ico", "/request",
+                "/api/brand/public", "/api/brand/image"}  # app/brand: read-only paths, the logo is changed on /api/brand/logo
 # The request page for colleagues (app/inhouse) checks its own login, so the owner's login doesn't guard it.
 PUBLIC_PREFIX = ("/static/", "/api/inhouse/portal/")
 API_V1 = "/api/v1"                       # the open API: API keys only (see app/publicapi)
