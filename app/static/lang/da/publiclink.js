@@ -69,4 +69,5 @@ addTranslations("da", {
   "With the Tailscale app on your phone, PrintFarm is not on the internet at all. Only your own devices can reach it.":
     "Med Tailscale-appen på telefonen er PrintFarm slet ikke på internettet. Kun dine egne enheder kan nå den.",
   "A public link is turned off too.": "Et offentligt link bliver også slået fra.",
+  "A link that works on any phone. Nothing to set up on your router.": "Et link, der virker på alle telefoner. Intet at sætte op på routeren.",
 });

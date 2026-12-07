@@ -315,4 +315,7 @@ addTranslations("da", {
   "Saved prices": "Gemte priser",
   "Start selling more? Turn on Business under Settings. Your saved prices become quotes you can send.": "Begynder du at sælge mere? Slå Forretning til under Indstillinger. Dine gemte priser bliver til tilbud, du kan sende.",
   "Delete the saved price?": "Slet den gemte pris?",
+  "A fair price for a print, e.g. for a friend.": "En fair pris for et print, fx til en ven.",
+  "How the price is made": "Sådan er prisen regnet ud",
+  "per kg": "pr. kg",
 });

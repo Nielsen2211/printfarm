@@ -202,4 +202,8 @@ addTranslations("da", {
   "Paused: takes the next print when the plate is clear.": "På pause: tager næste print, når pladen er tømt.",
   "Queue": "Kø",
   "The queue is empty.": "Køen er tom.",
+  "{n} set times a day": "{n} faste tider om dagen",
+  "When to come by the printers.": "Hvornår du skal forbi printerne.",
+  "Prints start by themselves when a printer is ready.": "Print starter af sig selv, når en printer er klar.",
+  "Add files and they start when a printer is ready.": "Tilføj filer, så starter de, når en printer er klar.",
 });

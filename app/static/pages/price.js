@@ -30,26 +30,24 @@ registerPage({
 
 function draw(main) {
   main.innerHTML = `<div class="page-head"><div><h1>${t("What should it cost?")}</h1>
-      <p class="sub">${t("Pick what you printed, and get a fair price for it. Handy when a friend wants a print.")}</p></div>
+      <p class="sub">${t("A fair price for a print, e.g. for a friend.")}</p></div>
       ${moduleOn("business") ? `<span class="spacer"></span><a class="btn" href="#/business/calc">${t("Open the full calculator")}</a>` : ""}</div>
     <div class="calc hobby">
       <section class="card calc-in form">
-        <h2 class="biz-h2">1. ${t("What did you print?")}</h2>
-        <div class="field"><input class="input" id="h-search" type="search" placeholder="${esc(t("Find a file in your library…"))}" autocomplete="off">
+        <div class="field"><label for="h-search">${t("What did you print?")}</label>
+          <input class="input" id="h-search" type="search" placeholder="${esc(t("Find a file in your library…"))}" autocomplete="off">
           <div class="calc-files" id="h-files"></div></div>
-        <details class="calc-more" id="h-manual" ${P.src ? "" : "open"}><summary>${P.src ? t("Change the time and filament") : t("Or type the print time and filament yourself")}</summary>
-          <div class="two"><div class="field"><label for="h-h">${t("Print time")}</label><div class="biz-time calc-time">
-              <div class="biz-unit"><input id="h-h" name="hours" type="number" min="0" value="${P.hours}"><span>${t("h")}</span></div>
-              <div class="biz-unit"><input name="minutes" type="number" min="0" max="59" value="${P.minutes}" aria-label="${t("minutes")}"><span>min</span></div></div></div>
-            <div class="field"><label for="h-g">${t("Filament")}</label><div class="biz-unit"><input id="h-g" name="grams" type="number" min="0" step="any" value="${P.grams}"><span>g</span></div>
-              <span class="hint">${t("Your slicer shows both before you print.")}</span></div></div>
-          <div class="field"><label for="h-kg">${t("Price of a 1 kg roll")}</label><div class="biz-unit"><input id="h-kg" name="perKg" type="number" min="0" step="any" value="${P.perKg ?? ""}"><span>${esc(P.rates.currency)}</span></div></div>
-        </details>
-        <h2 class="biz-h2">2. ${t("How many?")}</h2>
-        <div class="counter"><button type="button" data-step="-1" aria-label="−">−</button><input id="h-qty" name="qty" type="number" min="1" value="${P.qty}" aria-label="${t("How many?")}"><button type="button" data-step="1" aria-label="+">+</button></div>
-        <h2 class="biz-h2">3. ${t("Who is it for?")}</h2>
-        <div class="choices hobby-levels">${LEVELS.map(([v, l, d]) => `<button type="button" class="choice" data-level="${v}" aria-pressed="${P.level === v}">
-          <span class="check">${icon("check")}</span><strong>${t(l)}</strong><p>${t(d)}</p></button>`).join("")}</div>
+        <div class="hobby-row">
+          <div class="field"><label for="h-h">${t("Print time")}</label><div class="biz-time calc-time">
+            <div class="biz-unit"><input id="h-h" name="hours" type="number" min="0" value="${P.hours}"><span>${t("h")}</span></div>
+            <div class="biz-unit"><input name="minutes" type="number" min="0" max="59" value="${P.minutes}" aria-label="${t("minutes")}"><span>min</span></div></div></div>
+          <div class="field"><label for="h-g">${t("Filament")}</label><div class="biz-unit"><input id="h-g" name="grams" type="number" min="0" step="any" value="${P.grams}"><span>g</span></div></div>
+          <div class="field"><label for="h-qty">${t("How many?")}</label>
+            <div class="counter"><button type="button" data-step="-1" aria-label="−">−</button><input id="h-qty" name="qty" type="number" min="1" value="${P.qty}"><button type="button" data-step="1" aria-label="+">+</button></div></div>
+        </div>
+        <div class="field"><label>${t("Who is it for?")}</label>
+          <div class="segmented hobby-levels" role="group">${LEVELS.map(([v, l]) => `<button type="button" data-level="${v}" aria-pressed="${P.level === v}">${t(l)}</button>`).join("")}</div>
+          <span class="hint" id="h-level-hint">${t(LEVELS.find(([v]) => v === P.level)?.[2] || "")}</span></div>
       </section>
       <section class="card calc-out" id="h-out" aria-live="polite"><div class="empty"><span class="spinner"></span></div></section>
     </div>
@@ -67,7 +65,9 @@ function draw(main) {
   });
   $$("[data-step]", main).forEach((b) => b.onclick = () => { P.qty = Math.max(1, P.qty + +b.dataset.step); $("#h-qty").value = P.qty; calc(0); });
   $$("[data-level]", main).forEach((b) => b.onclick = () => {
-    P.level = +b.dataset.level; $$("[data-level]", main).forEach((x) => x.setAttribute("aria-pressed", x === b)); calc(0);
+    P.level = +b.dataset.level; $$("[data-level]", main).forEach((x) => x.setAttribute("aria-pressed", x === b));
+    $("#h-level-hint").textContent = t(LEVELS.find(([v]) => v === P.level)[2]);
+    calc(0);
   });
   const inp = $("#h-search", main), list = $("#h-files", main);
   let tm;
@@ -77,7 +77,7 @@ function draw(main) {
     list.innerHTML = r.items.map((f) => `<button type="button" class="calc-file ${P.src?.file_id === f.id ? "on" : ""}" data-id="${f.id}">
       ${f.thumbnail_url ? `<img src="${esc(f.thumbnail_url)}" alt="">` : `<span class="calc-noimg">${icon("layers")}</span>`}
       <span><strong>${esc(f.name)}</strong><span class="hint">${f.est_time_s ? fmtH(f.est_time_s / 3600) : t("no print time")}${f.filament_g ? ` · ${Math.round(f.filament_g)} g` : ""}</span></span></button>`).join("")
-      || `<p class="hint">${inp.value ? t("No files found.") : t("Upload files in the Library, then you can pick them here.")}</p>`;
+      || (inp.value ? `<p class="hint">${t("No files found.")}</p>` : "");
     $$(".calc-file", list).forEach((b) => b.onclick = async () => {
       const s = await api(`/api/business/price/source?file_id=${b.dataset.id}`).catch((e) => { toast(e.message, "err"); return null; });
       if (!s) return;
@@ -108,6 +108,7 @@ function draw(main) {
   function result() {
     const r = P.last, out = $("#h-out");
     if (!out) return;
+    const open = out.querySelector("details.more")?.open;
     const part = (k) => r.breakdown.find((b) => b.key === k)?.amount || 0;
     const wear = part("machine") + part("failures");
     out.innerHTML = `
@@ -115,16 +116,21 @@ function draw(main) {
       <div class="calc-price"><span class="label">${r.qty > 1 ? t("Price for {n} pieces", { n: r.qty }) : t("Price")}</span>
         <strong>${money(r.total)}</strong>
         ${r.qty > 1 ? `<span class="hint">${t("{v} per piece", { v: money(r.unit_price) })}</span>` : ""}</div>
+      <details class="more"><summary>${t("How the price is made")}</summary>
       <ul class="calc-bars hobby-bars">
         <li><span class="calc-bl">${t("Filament")}<span class="hint">${Math.round(r.filament_g)} g</span></span><b>${money(part("filament"))}</b></li>
+        <li><span class="calc-bl">${t("Filament price")}<span class="hint">${t("per kg")}</span></span>
+          <span class="biz-unit hobby-kg"><input id="h-kg" name="perKg" type="number" min="0" step="any" value="${P.perKg ?? ""}" aria-label="${t("Price of a 1 kg roll")}"><span>${esc(P.rates.currency)}</span></span></li>
         <li><span class="calc-bl">${t("Electricity")}<span class="hint">${fmtH(r.print_hours)}</span></span><b>${money(part("energy"))}</b></li>
         <li><span class="calc-bl">${t("Printer wear and failed prints")}</span><b>${money(wear)}</b></li>
         ${r.profit > 0.005 ? `<li><span class="calc-bl">${t("Extra for you")}</span><b>${money(r.profit)}</b></li>` : ""}
       </ul>
-      <p class="hint">${t("It costs you {c}. The price is rounded up to whole {cur}.", { c: money(r.cost), cur: esc(P.rates.currency) })}</p>
+      <p class="hint">${t("It costs you {c}. The price is rounded up to whole {cur}.", { c: money(r.cost), cur: esc(P.rates.currency) })}</p></details>
       <div class="hobby-save"><input class="input" id="h-who" maxlength="120" placeholder="${esc(t("Who is it for? (optional)"))}">
         <button class="btn primary" id="h-save">${icon("check")}${t("Save the price")}</button></div>`;
+    if (open) out.querySelector("details.more").open = true;
     $("#h-save").onclick = save;
+    $("#h-kg").onchange = (e) => { P.perKg = e.target.value === "" ? null : +e.target.value; calc(0); };
   }
 
   async function save() {
@@ -151,7 +157,7 @@ async function drawSaved() {
       <td class="hint">${d.issue_date ? new Date(d.issue_date + "T12:00").toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) : ""}</td>
       <td class="r num biz-strong">${money(d.total)}</td>
       <td class="r"><button class="btn sm ghost icon-only" data-del="${d.id}" aria-label="${t("Delete")}">${icon("trash")}</button></td></tr>`).join("")}</tbody></table>
-    <p class="hint biz-pad">${t("Start selling more? Turn on Business under Settings. Your saved prices become quotes you can send.")}</p>`;
+`;
   $$("[data-del]", el).forEach((b) => b.onclick = async () => {
     if (!await confirmModal(t("Delete the saved price?"), "", t("Delete"), true)) return;
     if (await act(() => api(`/api/business/docs/${b.dataset.del}`, { method: "DELETE" }).then(() => true))) drawSaved();

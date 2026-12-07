@@ -32,3 +32,10 @@
 @media (max-width: 760px) { .sys-stats { grid-template-columns: 1fr; } .hide-sm { display: none; } .show-sm { display: inline; }
   .sys .table-wrap td, .sys .table-wrap th { padding-left: .7rem; padding-right: .7rem; }
   .sys .section-head .meta { display: none; } }
+
+.sys-line { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: 0 0 1rem; }
+.sys-line > span:first-child { display: inline-flex; align-items: center; gap: .4rem; }
+.sys-line .i { width: 16px; height: 16px; }
+.sys-ok .i { color: var(--done); } .sys-warn .i { color: var(--paused); }
+.sys-more { margin: .9rem 0 0; }
+.sys-more[open] > summary { margin-bottom: .6rem; }

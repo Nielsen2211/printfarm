@@ -88,4 +88,6 @@ addTranslations("da", {
   "1–4 h": "1–4 t",
   "4–12 h": "4–12 t",
   "Over 12 h": "Over 12 t",
+  "Your print files.": "Dine printfiler.",
+  "or click to choose. Sliced .gcode, .bgcode or .3mf.": "eller klik for at vælge. Slicede .gcode-, .bgcode- eller .3mf-filer.",
 });

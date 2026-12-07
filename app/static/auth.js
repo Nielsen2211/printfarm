@@ -5,6 +5,7 @@ import { $, act, api, esc, icon } from "./ui.js";
 import { t } from "./i18n.js";
 import { registerSetupStep } from "./setup.js";
 import { registerDashboardSection } from "./extensions.js";
+import { loadBrand, logoHtml } from "./brand.js";
 
 export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "", has_username: false, username: "" };
 
@@ -18,6 +19,7 @@ export async function refreshAuth() {
 export async function authGate() {
   try { await refreshAuth(); } catch { return; }  // server unreachable: let the app show its own offline state
   if (auth.enabled && !auth.logged_in) {
+    await loadBrand();
     showLogin();
     return new Promise(() => {});  // the page reloads after a successful login
   }
@@ -41,7 +43,7 @@ export function showLogin(note = "") {
   const main = $("#main");
   const name = auth.name || "PrintFarm";
   main.innerHTML = `<div class="login-wrap"><form class="login card pad-lg form" id="login" autocomplete="on">
-      <div class="login-logo">${icon("printer")}</div>
+      ${logoHtml("app-logo md")}
       <h1>${esc(name)}</h1>
       <p class="muted login-lead">${auth.has_username ? t("Log in to see and control your printers.") : t("Enter your password to see and control your printers.")}</p>
       ${note ? `<div class="alert info">${icon("info")}<span>${esc(note)}</span></div>` : ""}
