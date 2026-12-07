@@ -204,7 +204,7 @@ registerDashboardSection({
         : st.phase === "approve" ? t("Tailscale asks you to allow public links.")
         : t("Log in to {name} to finish your public link.", { name: st.provider === "cloudflare" ? "Cloudflare" : "Tailscale" });
       el.innerHTML = `<div class="nudge card">${icon("globe")}<div class="txt"><strong>${t("Open PrintFarm from anywhere")}</strong>
-        <span>${what}</span></div><div class="btn-row"><a class="btn primary sm" href="#/access">${t("Finish")}</a></div></div>`;
+        <span>${what}</span></div><div class="btn-row"><a class="btn primary sm" href="#/access">${t("Finish setting up")}</a></div></div>`;
     };
     const off = onMessage("publiclink.update", draw);
     draw();

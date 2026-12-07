@@ -9,7 +9,7 @@ import { onMessage } from "../store.js";
 import { openModal, closeModal, modalOpen, fmtG, fmtMoney, statTile } from "../modal.js";
 
 export const STATE_LABEL = {
-  sealed: t("Sealed"), opened: t("Open"), drying: t("Drying now"), dried: t("Dried"), loaded: t("In printer"), empty: t("Empty"),
+  sealed: t("Sealed"), opened: t("Opened"), drying: t("Drying now"), dried: t("Dried"), loaded: t("In printer"), empty: t("Empty"),
 };
 const STATE_PILL = { sealed: "idle", opened: "idle", drying: "printing", dried: "success", loaded: "printing", empty: "offline" };
 
@@ -180,7 +180,7 @@ function groupModal(g) {
       <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
       <div class="meta">${fmtG(s.remaining_g)} ${t("left")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div>`).join("")}</div>` : ""}
     <div class="btn-row"><button class="btn" data-close>${t("Close")}</button><span class="spacer"></span>
-      <button class="btn" id="more">+ ${t("Add spool in this colour")}</button><button class="btn primary" id="save">${t("Save")}</button></div>`);
+      <button class="btn" id="more">${icon("plus")}${t("Add spool in this colour")}</button><button class="btn primary" id="save">${t("Save")}</button></div>`);
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelectorAll("[data-spool]").forEach((a) => a.onclick = () => spoolDetail(+a.dataset.spool));
   m.querySelector("#more").onclick = () => spoolForm(null, { material: g.material, color_name: g.color_name, color_hex: g.color_hex, ...(list[0] ? { brand: list[0].brand, price: list[0].price, net_weight_g: list[0].net_weight_g } : {}) });

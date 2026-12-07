@@ -121,7 +121,7 @@ function editTask(printerId, task) {
   const f = (k) => v[k] ?? "";
   const box = openModal(`<h2>${icon(task ? "edit" : "plus")} ${task ? t("Edit task") : t("New maintenance task")}</h2>
     <form class="form" id="mtask" novalidate>
-      <div class="field"><label for="tn">${t("What to do")}</label><input id="tn" required maxlength="120" value="${esc(task ? t(v.name) : "")}" placeholder="${esc(t("E.g. Replace the nozzle"))}"></div>
+      <div class="field"><label for="tn">${t("What needs doing")}</label><input id="tn" required maxlength="120" value="${esc(task ? t(v.name) : "")}" placeholder="${esc(t("E.g. Replace the nozzle"))}"></div>
       <div class="field"><label for="th">${t("How")} <span class="faint">(${t("optional")})</span></label><input id="th" maxlength="1000" value="${esc(task ? t(v.how) : "")}"></div>
       <p class="hint" style="margin:0">${t("Remind me after whichever comes first. Leave a box empty to not use it.")}</p>
       <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">

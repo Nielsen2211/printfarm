@@ -102,7 +102,7 @@ export function mountOsCard(el) {
       <p class="muted">${s.os ? esc(s.os) : t("The computer PrintFarm runs on")}</p></div></div>`;
     let body = "";
     if (!s.supported) {
-      body = `<div class="alert info">${icon("info")}<span>${esc(s.reason_text)}<pre class="sys-cmd">cd /opt/printfarm && sudo ./install.sh</pre></span></div>`;
+      body = `<div class="alert info">${icon("info")}<span>${esc(s.reason_text)}${s.install_cmd ? `<pre class="sys-cmd">${esc(s.install_cmd)}</pre>` : ""}</span></div>`;
     } else if (s.running) {
       const log = s.progress?.log || [];
       body = `<div class="os-summary"><div class="row"><span class="spinner sm"></span><strong>${esc(STEP[s.progress?.step] || t("Installing updates"))}</strong></div>

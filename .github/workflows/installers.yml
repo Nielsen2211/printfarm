@@ -91,6 +91,7 @@ jobs:
           sudo rm -f /etc/systemd/system/printfarm.service && sudo systemctl daemon-reload
           sudo apt-get install -y -qq ./dist/printfarm_*_all.deb
           for i in $(seq 1 60); do curl -fsS http://localhost/api/info && break; sleep 1; done
+          curl -fsS http://localhost/api/info >/dev/null || { sudo systemctl status printfarm --no-pager || true; sudo journalctl -u printfarm --no-pager -n 120; exit 1; }
           curl -fsS http://localhost/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["install"]); assert d["install"] == "package"'
           sudo apt-get remove -y -qq printfarm
           ! systemctl is-active --quiet printfarm

@@ -23,7 +23,7 @@ ORDER_STATUSES = ("open", "packed", "shipped", "cancelled")
 # Whether the module is on is the shared module switch "modules.business" (app/settings.py).
 DEFAULT_SETTINGS = {
     "currency": "kr",
-    "filament_price_per_kg": 150.0,
+    "filament_price_per_kg": 180.0,
     "next_order_number": 1001,
     "order_prefix": "",
     "sender": {"name": "", "address": "", "zip": "", "city": "", "country": "Danmark", "phone": "", "email": ""},
@@ -65,12 +65,18 @@ class BusinessService:
         stored = Settings(self.db).get("business") or {}
         s.update({k: v for k, v in stored.items() if k in DEFAULT_SETTINGS and k != "sender"})
         s["sender"] = {**s["sender"], **stored.get("sender", {})}
+        if "filament_price_per_kg" not in stored:
+            # until the owner sets one here, use the filament price from setup / Filament settings,
+            # so product costs, the price calculator and statistics agree
+            s["filament_price_per_kg"] = float(Settings(self.db).get("filament.default_price_per_kg") or 180.0)
         s["enabled"] = self.enabled
         return s
 
     def update_settings(self, changes: dict) -> dict:
-        s = self.settings()
-        s.pop("enabled")
+        # keep only what the owner set, so unset values keep following their defaults
+        stored = Settings(self.db).get("business") or {}
+        s = {k: v for k, v in stored.items() if k in DEFAULT_SETTINGS}
+        s["sender"] = {**DEFAULT_SETTINGS["sender"], **stored.get("sender", {})}
         for k, v in changes.items():
             if v is None:
                 continue

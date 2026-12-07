@@ -3,7 +3,7 @@ import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
   "Sealed": "Forseglet",
-  "Open": "Åben",
+  "Open": "Åbn",
   "Drying now": "Tørrer",
   "Dried": "Tørret",
   "In printer": "I printer",

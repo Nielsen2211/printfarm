@@ -15,7 +15,7 @@ from pathlib import Path
 
 INSTALLED = Path("/usr/local/sbin/printfarm-printernet")       # install.sh (git installs, Raspberry Pi image)
 PACKAGED = Path("/usr/lib/printfarm/printfarm-printernet")      # .deb / .rpm
-VERSION = 1          # the helper version this PrintFarm expects (the helper's own VERSION)
+VERSION = 2          # the helper version this PrintFarm expects (the helper's own VERSION)
 
 
 class HelperError(Exception):
@@ -39,15 +39,30 @@ def command() -> list[str] | None:
     return ["sudo", "-n", str(path)]
 
 
+async def _talk(proc, payload: dict | None) -> tuple[bytes, bytes]:
+    if payload is None:
+        return await proc.communicate()
+    try:
+        return await proc.communicate(json.dumps(payload).encode())
+    except (BrokenPipeError, ConnectionResetError, RuntimeError):
+        # the helper stopped before reading what we sent: keep what it said
+        out, err = await asyncio.gather(proc.stdout.read(), proc.stderr.read())
+        await proc.wait()
+        return out, err
+
+
 async def call(cmd: str, payload: dict | None = None, timeout: float = 90, base: list[str] | None = None) -> dict:
     """Run one helper command. ``base``: another root helper (app/wifi uses printfarm-wifi the same way)."""
     base = base if base is not None else command()
     if not base:
         raise HelperError("no_helper")
     try:
+        # no stdin unless there is something to send: a helper that exits at once (e.g. sudo refused it) must
+        # not make the write fail, which with uvloop is a RuntimeError that would stop PrintFarm from starting
         proc = await asyncio.create_subprocess_exec(
-            *base, cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        out, err = await asyncio.wait_for(proc.communicate(json.dumps(payload or {}).encode()), timeout)
+            *base, cmd, stdin=asyncio.subprocess.PIPE if payload is not None else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await asyncio.wait_for(_talk(proc, payload), timeout)
     except asyncio.TimeoutError:
         raise HelperError("timeout")
     except OSError as e:

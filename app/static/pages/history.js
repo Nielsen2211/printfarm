@@ -29,11 +29,12 @@ registerPage({
         ${stat("printing", "clock", `${Math.round(hours)}<small> ${t("h")}</small>`, t("total print time"))}
         ${stat("ready", "sparkles", done.length ? `${Math.round((ok / done.length) * 100)}<small>%</small>` : "–", t("succeeded"))}
       </div>
-      <div class="panel table-wrap"><table><thead><tr><th>${t("Print")}</th><th>${t("Printer")}</th><th>${t("Started")}</th><th>${t("Duration")}</th><th>${t("Result")}</th></tr></thead><tbody>
+      <div class="panel table-wrap"><table><thead><tr><th>${t("Print")}</th><th class="hide-sm">${t("Printer")}</th><th class="hide-sm">${t("Started")}</th><th>${t("Duration")}</th><th>${t("Result")}</th></tr></thead><tbody>
       ${rows.map((r) => {
         const [st, ic, label] = OUT[r.outcome] || OUT.null;
-        return `<tr class="link" data-p="${r.printer_id}"><td><strong>${esc(r.name || "–")}</strong></td><td>${esc(r.printer_name)}</td>
-          <td class="num">${new Date(r.started_at * 1000).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+        const when = new Date(r.started_at * 1000).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+        return `<tr class="link" data-p="${r.printer_id}"><td><strong>${esc(r.name || "–")}</strong><div class="hint"><span class="show-sm">${esc(r.printer_name)} · ${when}</span></div></td><td class="hide-sm">${esc(r.printer_name)}</td>
+          <td class="num hide-sm">${when}</td>
           <td class="num">${fmtDur((r.ended_at || Date.now() / 1000) - r.started_at)}</td>
           <td><span class="badge st-${st}">${icon(ic)}${t(label)}</span></td></tr>`;
       }).join("")}</tbody></table></div>`

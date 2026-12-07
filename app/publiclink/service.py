@@ -18,8 +18,12 @@ import logging
 import os
 import secrets
 import shutil
+import time
 from pathlib import Path
 
+import httpx
+
+from ..auth.remote import parse_serve as remote_serve
 from ..prefs import Prefs
 from . import parse, tools
 from .procs import Daemon, PidFile, Proc
@@ -38,6 +42,30 @@ DEFAULTS = {
 SECRET = ["cf_token"]
 LOGIN_WAIT_S = 15 * 60
 TS_HOSTNAME = "printfarm"
+TS_NO_URL_S = 45           # no login link from Tailscale after this long: it can't reach its servers
+# Tailscale installed on the computer itself (apt, tailscale.com/install.sh): use it instead of a second copy
+SYSTEM_SOCK = "/var/run/tailscale/tailscaled.sock"
+# What each service needs to reach; checked first, so "no internet" is said plainly instead of a timeout later
+CHECK_HOSTS = {"tailscale": "controlplane.tailscale.com", "cloudflare": "api.cloudflare.com",
+               "tailscale-download": "pkgs.tailscale.com", "cloudflare-download": "github.com"}
+
+
+async def reachable(host: str, port: int = 443, timeout: float = 8) -> bool:
+    """Can this computer open a connection to host (DNS + TCP)? Tests replace this."""
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    w.close()
+    return True
+
+
+def _user() -> str:
+    try:
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_name
+    except (ImportError, KeyError):
+        return "printfarm"
 
 
 class PublicLinkError(Exception):
@@ -49,7 +77,7 @@ class PublicLinkError(Exception):
 
 
 class PublicLink:
-    def __init__(self, db, data_dir: Path, port_fn, auth_enabled, broadcast=None, emit=None):
+    def __init__(self, db, data_dir: Path, port_fn, auth_enabled, broadcast=None, emit=None, why_offline=None):
         self.db = db
         self.root = Path(data_dir) / ".publiclink"   # starts with "." so backups skip it
         self.bin_dir = self.root / "bin"
@@ -64,6 +92,9 @@ class PublicLink:
         self.cfd: Daemon | None = None
         self.helper: Proc | None = None
         self.flow: asyncio.Task | None = None
+        self.why_offline = why_offline      # () -> English hint why the computer has no internet, or ""
+        self.ts_sock = ""                   # the socket of the Tailscale we use (ours, or the computer's own)
+        self._had_serve = False             # the computer's Tailscale already served PrintFarm privately
         self._reset_view()
 
     # ------------------------------------------------------------------ state shown to the browser
@@ -104,7 +135,8 @@ class PublicLink:
             "detail": self.detail,
             "cloudflare": {"mode": p["cf_mode"], "hostname": p["cf_hostname"], "has_token": bool(p["cf_token"]),
                            "logged_in": (self.cf_home / ".cloudflared" / "cert.pem").exists()},
-            "tailscale": {"logged_in": (self.ts_dir / "tailscaled.state").exists()},
+            "tailscale": {"logged_in": (self.ts_dir / "tailscaled.state").exists() or self.ts_sock == SYSTEM_SOCK,
+                          "system": self.ts_sock == SYSTEM_SOCK},
             "installed": {"tailscale": bool(tools.find(self.bin_dir, "tailscale") and tools.find(self.bin_dir, "tailscaled")),
                           "cloudflared": bool(tools.find(self.bin_dir, "cloudflared"))},
             "can_install": tools.can_install(),
@@ -215,6 +247,13 @@ class PublicLink:
             self.helper = None
         if reset_funnel and self.tsd and self.tsd.running:
             await self._ts("funnel", "reset", timeout=10)
+        elif reset_funnel and self.ts_sock == SYSTEM_SOCK:
+            # the computer's own Tailscale: take off only our public address, and keep a private `tailscale serve`
+            port = self.port_fn()
+            await self._ts("funnel", "--bg", "--yes", "--https=443", f"http://127.0.0.1:{port}", "off", timeout=15)
+            if self._had_serve:
+                await self._ts("serve", "--bg", "--yes", f"http://127.0.0.1:{port}", timeout=15)
+        self.ts_sock = ""
         for d in (self.tsd, self.cfd):
             if d:
                 await d.stop()
@@ -227,20 +266,41 @@ class PublicLink:
             return exe
         if not tools.can_install():
             raise PublicLinkError("PrintFarm can install {name} by itself on Linux (e.g. a Raspberry Pi). Here, install it yourself first.", name=name)
+        kind = "tailscale" if name in ("tailscale", "tailscaled") else "cloudflare"
+        await self._need_internet(CHECK_HOSTS[f"{kind}-download"], name)
         self._set("installing", progress=0)
 
         def progress(p):
             if p != self.progress:
                 self.progress = p
                 self._push()
-        if name in ("tailscale", "tailscaled"):
-            await tools.install_tailscale(self.bin_dir, progress)
-        else:
-            await tools.install_cloudflared(self.bin_dir, progress)
+        try:
+            if kind == "tailscale":
+                await tools.install_tailscale(self.bin_dir, progress)
+            else:
+                await tools.install_cloudflared(self.bin_dir, progress)
+        except httpx.HTTPError as e:
+            self.detail = f"{type(e).__name__}: {e}"
+            raise PublicLinkError("Could not download {name}. The connection to the internet broke off. Try again in a moment.", name=name)
         exe = tools.find(self.bin_dir, name)
         if not exe:
             raise PublicLinkError("Could not install the program: {why}", why=name)
         return exe
+
+    async def _need_internet(self, host: str, name: str):
+        if await reachable(host):
+            return
+        hint = ""
+        if self.why_offline:
+            try:
+                hint = self.why_offline() or ""
+            except Exception:  # noqa: BLE001 - only a hint
+                hint = ""
+        self.detail = f"No connection to {host}:443"
+        if hint:
+            raise PublicLinkError(hint)
+        raise PublicLinkError("This computer has no internet right now ({host} can't be reached), so {name} can't start. Check its network cable or Wi-Fi, then press the button again.",
+                              host=host, name=name.capitalize())
 
     async def _helper(self, name: str, args: list[str], env=None, on_line=None, timeout: float = 60) -> tuple[int | None, str]:
         """Run a short command (login, funnel, create) and wait for it."""
@@ -255,7 +315,18 @@ class PublicLink:
 
     # ------------------------------------------------------------------ Tailscale Funnel
     def _sock(self) -> str:
-        return str(self.ts_dir / "tailscaled.sock")
+        return self.ts_sock or str(self.ts_dir / "tailscaled.sock")
+
+    async def _system_tailscale(self) -> bool:
+        """Tailscale already runs (and is logged in) on this computer: use it, so there is one Tailscale, not two."""
+        if not Path(SYSTEM_SOCK).exists() or not tools.find(self.bin_dir, "tailscale"):
+            return False
+        self.ts_sock = SYSTEM_SOCK
+        st = await self._ts_json("status")
+        if st is not None and parse.ts_state(st)["state"] == "Running":
+            return True
+        self.ts_sock = ""
+        return False
 
     async def _ts(self, *args: str, timeout: float = 15) -> tuple[int | None, str]:
         exe = tools.find(self.bin_dir, "tailscale")
@@ -282,30 +353,39 @@ class PublicLink:
             return None
 
     async def _tailscale(self):
-        cli = await self._program("tailscale")
-        daemon = await self._program("tailscaled")
-        if not cli:
-            return
-        self.ts_dir.mkdir(parents=True, exist_ok=True)
+        self.ts_sock = ""
+        await self._need_internet(CHECK_HOSTS["tailscale"], "tailscale")
+        if await self._system_tailscale():
+            log.info("public link: using the Tailscale that already runs on this computer")
+        else:
+            cli = await self._program("tailscale")
+            daemon = await self._program("tailscaled")
+            if not cli:
+                return
+            self.ts_dir.mkdir(parents=True, exist_ok=True)
+            self._set("starting")
+            args = [daemon, "--tun=userspace-networking", f"--statedir={self.ts_dir}", f"--socket={self._sock()}", "--port=0"]
+            self.tsd = Daemon("tailscaled", args, env={"TS_LOGS_DIR": str(self.ts_dir)}, pids=self.pids)
+            self.tsd.start()
+
+            st = None
+            for _ in range(60):  # the daemon needs a moment before it answers
+                st = await self._ts_json("status")
+                if st is not None:
+                    break
+                await asyncio.sleep(0.5)
+            if st is None:
+                self.detail = self.tsd.proc.output(20)
+                raise PublicLinkError("Tailscale did not start. The details below say why.")
+
+            if parse.ts_state(st)["state"] != "Running":
+                await self._ts_login()
         self._set("starting")
-        args = [daemon, "--tun=userspace-networking", f"--statedir={self.ts_dir}", f"--socket={self._sock()}", "--port=0"]
-        self.tsd = Daemon("tailscaled", args, env={"TS_LOGS_DIR": str(self.ts_dir)}, pids=self.pids)
-        self.tsd.start()
-
-        st = None
-        for _ in range(60):  # the daemon needs a moment before it answers
-            st = await self._ts_json("status")
-            if st is not None:
-                break
-            await asyncio.sleep(0.5)
-        if st is None:
-            raise PublicLinkError("Tailscale did not start.")
-
-        if parse.ts_state(st)["state"] != "Running":
-            await self._ts_login()
 
         port = self.port_fn()
-        url = parse.funnel_url(await self._ts_json("funnel", "status") or {}, port)
+        fst = await self._ts_json("funnel", "status") or {}
+        url = parse.funnel_url(fst, port)
+        self._had_serve = self.ts_sock == SYSTEM_SOCK and not url and bool(remote_serve(fst, port))
         if not url:
             await self._ts_funnel(port)
             url = parse.funnel_url(await self._ts_json("funnel", "status") or {}, port)
@@ -319,6 +399,7 @@ class PublicLink:
         login = Proc("tailscale-up", self._ts_line, self.pids)
         self.helper = login
         await login.start([cli, f"--socket={self._sock()}", "up", f"--hostname={TS_HOSTNAME}"])
+        started = time.monotonic()
         for _ in range(int(LOGIN_WAIT_S / 2)):
             st = await self._ts_json("status") or {}
             s = parse.ts_state(st)
@@ -326,6 +407,16 @@ class PublicLink:
                 break
             if s["login_url"] and s["login_url"] != self.login_url:
                 self._set("login", login_url=s["login_url"])
+            if not self.login_url and time.monotonic() - started > TS_NO_URL_S:
+                # no login link and not connected: Tailscale can't reach its servers (no internet, blocked, wrong clock)
+                await login.stop()
+                self.helper = None
+                self.detail = "\n".join(x for x in (login.output(8), self.tsd.proc.output(12) if self.tsd else "") if x)
+                raise PublicLinkError("Tailscale could not reach its servers, so there is no login link. Check that this computer is online and its clock is right, then press the button again.")
+            if not login.running and login.proc and login.proc.returncode not in (0, None) and not self.login_url:
+                self.helper = None
+                self.detail = login.output(12)
+                raise PublicLinkError("Tailscale could not log in. The details below say why.")
             await asyncio.sleep(2)
         else:
             await login.stop()
@@ -355,6 +446,9 @@ class PublicLink:
         if code != 0:
             self.detail = out
             low = out.lower()
+            if "access denied" in low or "permission denied" in low:
+                raise PublicLinkError("The Tailscale on this computer does not let PrintFarm open a public address. Run this once, then press the button again: {cmd}",
+                                      cmd=f"sudo tailscale set --operator={_user()}")
             if "funnel" in low and ("not enabled" in low or "nodeattr" in low or "policy" in low):
                 raise PublicLinkError("Funnel is not allowed on your Tailscale account. Open the Tailscale admin page, Access controls, and allow Funnel.")
             raise PublicLinkError("Tailscale could not open the public address.")
@@ -376,6 +470,9 @@ class PublicLink:
                 self._set("starting")
                 s = parse.ts_state(await self._ts_json("status") or {})
                 if s["state"] and s["state"] != "Running":
+                    if self.ts_sock == SYSTEM_SOCK:   # never log the computer's own Tailscale in or rename it
+                        raise PublicLinkError("Tailscale on this computer is not connected. Run {cmd} on it, then press the button again.",
+                                              cmd="sudo tailscale up")
                     await self._ts_login()
                 await self._ts_funnel(port)
 
@@ -385,6 +482,7 @@ class PublicLink:
         return {"HOME": str(home), "NO_AUTOUPDATE": "true"}
 
     async def _cloudflare(self):
+        await self._need_internet(CHECK_HOSTS["cloudflare"], "cloudflare")
         exe = await self._program("cloudflared")
         mode = self.prefs.get("cf_mode")
         port = self.port_fn()

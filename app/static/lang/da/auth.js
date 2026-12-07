@@ -114,7 +114,7 @@ addTranslations("da", {
   "Android": "Android",
   "Open the address in Safari, tap the Share button {i} and choose Add to Home Screen.": "Åbn adressen i Safari, tryk på Del-knappen {i}, og vælg Føj til hjemmeskærm.",
   "Open the address in Chrome, tap the menu ⋮ and choose Install app (or Add to home screen).": "Åbn adressen i Chrome, tryk på menuen ⋮, og vælg Installér app (eller Føj til startskærm).",
-  "At home, on your Wi-Fi": "Derhjemme, på dit wifi",
+  "At home, on your Wi-Fi": "Hjemme, på dit wifi",
   "Scan the code with your phone's camera to open PrintFarm, or type the address:": "Scan koden med telefonens kamera for at åbne PrintFarm, eller skriv adressen:",
   "On a plain http address the phone adds a shortcut instead of a full app. With the secure https address from step 3 above you get the real app.":
     "På en almindelig http-adresse lægger telefonen en genvej i stedet for en rigtig app. Med den sikre https-adresse fra trin 3 ovenfor får du den rigtige app.",

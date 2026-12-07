@@ -63,7 +63,7 @@ function drawNext(plan) {
   }
   const now = isNow(r.at);
   const li = (ic, a, b, c) => `<li>${icon(ic)}<strong>${esc(a)}</strong><span>${esc(b || "")}</span><small>${esc(c)}</small></li>`;
-  const plates = r.plates.map((p) => li("check", p.printer, p.job, p.finished_at > plan.now ? `${t("complete")} ${fmtClock(new Date(p.finished_at * 1000))}` : t("waiting"))).join("");
+  const plates = r.plates.map((p) => li("check", p.printer, p.job, p.finished_at > plan.now ? t("done at {time}", { time: fmtClock(new Date(p.finished_at * 1000)) }) : t("waiting"))).join("");
   const starts = r.starts.map((s) => li("play", s.printer, s.name, `${t("until")} ${fmtAt(s.end)}`)).join("");
   const fil = r.filament.filter((f) => f.grams > 0).map((f) => `<li>${swatches([f.color].filter(Boolean))}<strong>${esc(f.type || t("Unknown"))}</strong><span></span><small>${fmtGrams(f.grams)}</small></li>`).join("");
   el.innerHTML = `${head}<div class="q-when">${now ? t("Now") : esc(fmtAt(r.at))}${now ? "" : ` <span class="hint">${t("in")} ${fmtDur(r.at - plan.now)}</span>`}</div>
@@ -131,7 +131,7 @@ function drawRounds(plan) {
   const list = all.filter((r) => r.plates.length || r.starts.length || plan.mode === "rounds").slice(0, 30);
   $("#pl-rounds").innerHTML = (list.length ? list.map((r) => {
     const g = r.filament.reduce((n, f) => n + f.grams, 0);
-    const what = [r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("bed") : t("plates")}` : "",
+    const what = [r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("plate") : t("plates")}` : "",
       r.starts.length ? `${r.starts.length} ${t("new prints")}` : ""].filter(Boolean).join(" · ");
     const names = [...new Set(r.plates.map((p) => p.printer))];
     const when = isNow(r.at) && !r.end ? t("Now") : r.end ? `${fmtAt(r.at)}–${fmtClock(new Date(r.end * 1000))}` : fmtAt(r.at);

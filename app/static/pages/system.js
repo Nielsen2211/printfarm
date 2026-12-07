@@ -181,7 +181,7 @@ function backupCard() {
     <div class="toggle-list sys-prefs">
       <label class="toggle-row"><span class="ti">${icon("clock")}</span>
         <div><strong>${t("Automatic backup every night")}</strong><p>${t("Taken at {time}. The newest {n} are kept; older ones are removed.", { time: esc(s.time), n: s.keep })}</p>
-        ${s.auto ? `<div class="sys-fields"><label>${t("Time")} <input type="time" class="input" data-pref="time" value="${esc(s.time)}"></label>
+        ${s.auto ? `<div class="sys-fields"><label>${t("Time of day")} <input type="time" class="input" data-pref="time" value="${esc(s.time)}"></label>
           <label>${t("Keep")} <input type="number" class="input" min="1" max="365" data-pref="keep" value="${s.keep}"></label></div>` : ""}</div>
         <span class="switch"><input type="checkbox" data-pref="auto" ${s.auto ? "checked" : ""}><span></span></span></label>
       <label class="toggle-row"><span class="ti">${icon("layers")}</span>
