@@ -274,6 +274,7 @@ export default {
   "Printing": "Printer",
   "h": "t",
   "sec": "sek",
+  "Colleagues request parts and tools, you approve and print them. Usage per department, no prices.": "Kolleger bestiller dele og værktøj, du godkender og printer dem. Forbrug pr. afdeling, ingen priser.",
   "Queue prints and send them automatically to the next free printer.": "Læg print i kø, og send dem automatisk til næste ledige printer.",
   "Keep track of your spools, colours, drying and what each print costs.": "Hold styr på dine ruller, farver, tørring og hvad hvert print koster.",
   "Rounds and plate changes": "Runder og pladeskift",

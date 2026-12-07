@@ -34,4 +34,18 @@ add_translations("da", {
     "PrintFarm has a new link": "PrintFarm har fået et nyt link",
     "The temporary Cloudflare link changed. Open PrintFarm here: {url}":
         "Det midlertidige Cloudflare-link er skiftet. Åbn PrintFarm her: {url}",
+    "The Pi sends its internet to the printers' router on the network cable, which has no internet. Open Settings, Printer network and choose 'Use this setup', then press the button again.":
+        "Pi'en sender sit internet til printernes router på netværkskablet, som ikke har internet. Åbn Indstillinger, Printernetværk og vælg 'Brug denne opsætning', og tryk så på knappen igen.",
+    "This computer has no internet right now ({host} can't be reached), so {name} can't start. Check its network cable or Wi-Fi, then press the button again.":
+        "Computeren har ikke internet lige nu ({host} kan ikke nås), så {name} kan ikke starte. Tjek netværkskablet eller wifi'en, og tryk så på knappen igen.",
+    "Could not download {name}. The connection to the internet broke off. Try again in a moment.":
+        "Kunne ikke hente {name}. Forbindelsen til internettet blev afbrudt. Prøv igen om lidt.",
+    "Tailscale did not start. The details below say why.": "Tailscale startede ikke. Detaljerne herunder siger hvorfor.",
+    "Tailscale could not reach its servers, so there is no login link. Check that this computer is online and its clock is right, then press the button again.":
+        "Tailscale kunne ikke nå sine servere, så der kom intet login-link. Tjek at computeren er online, og at uret går rigtigt, og tryk så på knappen igen.",
+    "Tailscale could not log in. The details below say why.": "Tailscale kunne ikke logge ind. Detaljerne herunder siger hvorfor.",
+    "The Tailscale on this computer does not let PrintFarm open a public address. Run this once, then press the button again: {cmd}":
+        "Tailscale på denne computer lader ikke PrintFarm åbne en offentlig adresse. Kør dette én gang, og tryk så på knappen igen: {cmd}",
+    "Tailscale on this computer is not connected. Run {cmd} on it, then press the button again.":
+        "Tailscale på denne computer er ikke forbundet. Kør {cmd} på den, og tryk så på knappen igen.",
 })
