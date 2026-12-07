@@ -164,7 +164,7 @@ def test_notification_text(client, app):
     async def fake(kind, cfg, msg):
         sent.append(msg)
     app.state.notify.sender = fake
-    client.post("/api/notify/channels", json={"kind": "ntfy", "config": {"topic": "abc"}})
+    client.post("/api/notify/channels", json={"kind": "discord", "config": {"webhook_url": "https://discord.test/hook"}})
     rewind(app, pid, 11)
     add_job(app, pid, 250, ago_h=1)
     client.put(f"/api/maintenance/printers/{pid}", json={"hours_offset": 0})  # any request: runs on the loop

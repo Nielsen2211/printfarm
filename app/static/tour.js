@@ -300,7 +300,7 @@ registerTourStep({
 registerTourStep({
   id: "notify", order: 85, target: nav("notify"), icon: "bell",
   title: () => t("Notifications"),
-  text: () => t("Get a message on your phone when a print is done or fails, with quiet hours at night. Works with ntfy, Telegram, Discord and more."),
+  text: () => t("Get a message on your phone when a print is done or fails, with quiet hours at night. Straight in the PrintFarm app, or by e-mail, Telegram, Discord and more."),
 });
 
 registerTourStep({

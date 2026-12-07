@@ -7,6 +7,8 @@ add_translations("da", {
     "Couldn't reach the service: {error}": "Kunne ikke nå tjenesten: {error}",
     "Missing setting: {key}": "Mangler indstilling: {key}",
     "Fill in all fields": "Udfyld alle felter",
+    "This browser can't receive messages from PrintFarm.": "Denne browser kan ikke modtage beskeder fra PrintFarm.",
+    "Messages were turned off on this device. Turn them on again under Notifications on the device.": "Beskeder er slået fra på denne enhed. Slå dem til igen under Beskeder på enheden.",
     "Recipient not found": "Kanalen findes ikke",
     "Unexpected error: {error}": "Uventet fejl: {error}",
     "It works! You'll get messages here when your prints are done or fail.": "Det virker! Her får du besked, når dine print er færdige eller fejler.",

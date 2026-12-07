@@ -735,8 +735,7 @@ function personModal(p, depts) {
           <option value="approver" ${p?.role === "approver" ? "selected" : ""}>${t("Can order and approve for the department")}</option></select>`)}</div>
       ${field("pe-pw", (p ? t("New password") : t("Password")) + optional(), `<input id="pe-pw" type="text" minlength="6" maxlength="200" autocomplete="new-password">`,
         p ? t("Leave empty to keep it.") : t("Leave empty and you get a link they use to choose their own password."))}
-      ${field("pe-ntfy", t("Phone messages (ntfy topic)") + optional(), `<input id="pe-ntfy" maxlength="200" value="${esc(p?.ntfy_topic || "")}" placeholder="firma-ole-4821">`,
-        t("They get a message when their part is ready. They can also set it themselves on the request page."))}
+      ${p ? `<p class="hint">${p.phone_messages ? t("Gets messages on the phone.") : t("No messages on the phone yet. They turn them on themselves on the request page, under Me.")}</p>` : ""}
       ${p ? `<label class="ih-inline"><input type="checkbox" id="pe-active" ${p.active ? "checked" : ""}> ${t("Can log in")}</label>` : ""}
       <div class="btn-row">${p ? `<button type="button" class="btn danger-ghost" id="pe-del">${icon("trash")}${t("Remove")}</button>` : ""}<span class="spacer"></span>
         <button type="button" class="btn ghost" data-x>${t("Cancel")}</button><button class="btn primary" type="submit">${t("Save")}</button></div></form>`, { wide: true });
@@ -749,7 +748,7 @@ function personModal(p, depts) {
     e.preventDefault();
     const v = (id) => $(`#${id}`, box)?.value.trim() || "";
     const body = { name: v("pe-name"), login: v("pe-login"), email: v("pe-email"), department_id: +v("pe-dept") || null, role: v("pe-role"),
-      password: $("#pe-pw", box).value, ntfy_topic: v("pe-ntfy"), active: p ? $("#pe-active", box).checked : true };
+      password: $("#pe-pw", box).value, active: p ? $("#pe-active", box).checked : true };
     const r = await act(() => api(p ? `/api/inhouse/people/${p.id}` : "/api/inhouse/people", { method: p ? "PUT" : "POST", body }), t("Saved"));
     if (!r) return;
     closeModal();
@@ -950,7 +949,7 @@ async function renderShare(el) {
       <div class="two">${field("ih-next", t("Next request number"), `<input id="ih-next" type="number" min="1" value="${st.next_number}">`)}
         <div class="field"><label>${t("Request form")}</label>
           <label class="ih-inline"><input type="checkbox" id="ih-askcc" ${st.ask_cost_code ? "checked" : ""}> ${t("Ask for cost code and project")}</label>
-          ${on ? `<label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who set up ntfy")}</label>` : ""}
+          ${on ? `<label class="ih-inline"><input type="checkbox" id="ih-notif" ${st.notify_requesters ? "checked" : ""}> ${t("Send phone messages to colleagues who turned them on")}</label>` : ""}
           <label class="ih-inline"><input type="checkbox" id="ih-autorel" ${st.auto_release ? "checked" : ""}> ${t("Ready for pickup as soon as it's printed (skip the check)")}</label></div></div>
       <p class="hint">${icon("bell")} ${t("You get new requests as phone messages too. Set it up under <a href=\"#/notify\">Notifications</a>.")}</p></section>`;
   $("#ih-portal", el).onchange = async (e) => {

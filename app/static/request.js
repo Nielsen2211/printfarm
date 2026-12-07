@@ -6,6 +6,7 @@ import { $, $$, act, api, esc, icon, toast, confirmModal, emptyState } from "./u
 import { LANGUAGES, LOCALE, lang, setLang, t } from "./i18n.js";
 import { closeModal, openModal } from "./modal.js";
 import { DEFAULT_WELCOME, applyBrand, brandMark } from "./request-brand.js";
+import { pushState, pushHelp, subscribePush, currentEndpoint } from "./push.js";
 import {
   DESIGN, OPEN, PRIORITY, STATUS, buyList, extrasLabel, fmtDay, fmtEta, fmtSize, kindTag, nextStep, priorityTag,
   statusBadge, timeline, today,
@@ -412,14 +413,38 @@ async function approveList() {
 }
 
 // ---------------------------------------------------------------- me
+// Messages on the colleague's own phone (Web Push through /sw.js), turned on with one tap.
+async function drawPush(put) {
+  const box = $("#m-push-body");
+  if (!box) return;
+  const st = pushState();
+  const here = await currentEndpoint().catch(() => null);
+  if (!$("#m-push-body")) return;
+  const on = !!S.me.push_endpoint && here === S.me.push_endpoint;
+  if (on) {
+    box.innerHTML = `<p><span class="badge st-success">${t("On for this phone")}</span></p>
+      <div class="btn-row"><button class="btn ghost" id="m-push-off">${t("Turn off")}</button></div>`;
+    $("#m-push-off").onclick = async () => { await put({ push_off: true }, t("Messages turned off")); drawPush(put); };
+    return;
+  }
+  box.innerHTML = (S.me.push_endpoint ? `<p class="hint">${t("Messages are on for another phone or browser. Turn them on here to move them to this one.")}</p>` : "")
+    + (st === "ok" ? `<button class="btn primary" id="m-push-on">${icon("bell")}${t("Turn on messages")}</button>` : `<p class="hint">${pushHelp(st)}</p>`);
+  const b = $("#m-push-on");
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    const ok = await act(async () => { S.me = await api(`${P}/me`, { method: "PUT", body: { push: await subscribePush(S.me.push_key) } }); }, t("Messages are on"));
+    b.disabled = false;
+    if (ok !== undefined) drawPush(put);
+  };
+}
+
 function mePage() {
   const depts = S.info.departments;
   main.innerHTML = `<div class="rq-hello"><h1>${esc(S.me.name)}</h1><p class="muted">${esc(S.me.login)}${S.me.department ? ` · ${esc(S.me.department)}` : ""}</p></div>
     <div id="m-mail"></div>
-    <section class="card pad-lg form"><h2>${icon("bell")} ${t("Message on your phone")}</h2>
-      <p class="muted">${t("Get a message when your part is ready or the print room asks you something. Install the free app <b>ntfy</b>, subscribe to a topic name only you know, and type it here.")}</p>
-      ${field("m-ntfy", t("ntfy topic"), `<input id="m-ntfy" maxlength="200" value="${esc(S.me.ntfy_topic || "")}" placeholder="${esc(`${(S.me.login || "me").replace(/[^a-z0-9]/gi, "")}-${Math.floor(1000 + Math.random() * 9000)}`)}" autocapitalize="off">`)}
-      <div class="btn-row"><button class="btn primary" id="m-save">${t("Save")}</button><a class="btn ghost" href="https://ntfy.sh/" target="_blank" rel="noopener noreferrer">${t("About ntfy")}</a></div></section>
+    <section class="card pad-lg form" id="m-push"><h2>${icon("bell")} ${t("Message on your phone")}</h2>
+      <p class="muted">${t("Get a message on this phone when your part is ready or the print room asks you something. No extra app needed.")}</p>
+      <div id="m-push-body"></div></section>
     ${depts.length ? `<section class="card pad-lg form"><h2>${t("Department")}</h2>
       <select id="m-dept"><option value="">${t("No department")}</option>${depts.map((d) => `<option value="${d.id}" ${d.id === S.me.department_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></section>` : ""}
     <section class="card pad-lg form"><h2>${icon("lock")} ${t("Change password")}</h2>
@@ -430,7 +455,7 @@ function mePage() {
       <p class="hint">${t("Tip: add this page to your phone's home screen, then it opens like an app.")}</p></section>
     <button class="btn danger-ghost" id="m-out">${icon("logout")}${t("Log out")}</button>`;
   const put = (body, msg) => act(async () => { S.me = await api(`${P}/me`, { method: "PUT", body }); }, msg);
-  $("#m-save").onclick = () => put({ ntfy_topic: $("#m-ntfy").value.trim() }, t("Saved"));
+  drawPush(put);
   if ($("#m-dept")) $("#m-dept").onchange = (e) => put({ department_id: +e.target.value || 0 }, t("Saved"));
   $("#m-pw").onsubmit = async (e) => { e.preventDefault(); if (await put({ current: $("#m-cur").value, new: $("#m-new").value }, t("Password changed"))) e.target.reset(); };
   $$("[data-lang]", main).forEach((b) => b.onclick = () => setLang(b.dataset.lang));

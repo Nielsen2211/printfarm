@@ -89,7 +89,7 @@ tests/               pytest; API tests drive simulated printers end to end
 
 - `app/filament/`: spools (`filament_spools`), reorder targets, filament use per print (`filament_usage`, `filament_job_meta`). `filemeta.py` reads grams/time/colours from sliced G-code and 3MF. When a job ends the grams are taken off the spools loaded in that printer (`printer_id`, `slot`; Bambu slot = AMS unit*4 + tray, 254 = external). Without file data, Bambu AMS remain % is used. `app.state.filament.match(printer_view, file)` is registered as a queue matcher.
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
-- `app/notify/`: phone notifications (ntfy, Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist.
+- `app/notify/`: phone notifications (`push` = Web Push straight to the PrintFarm app, `webpush.py` with VAPID keys in settings `push.vapid`; Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist. The browser side is `static/push.js` (`pushState()`, `subscribePush(key)`) and the `push`/`notificationclick` handlers in `static/pwa/sw.js`; push needs an https address and, on iPhone, the app on the home screen. Colleagues on `/request` turn on their own phone (stored as `push:` JSON in `inhouse_people.ntfy_topic`). ntfy is no longer offered; old ntfy channels are switched off at start.
 - `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
   whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
   Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).
@@ -183,7 +183,7 @@ For companies that print for themselves: colleagues request parts, the print roo
   and cost code, `usage.csv` for the monthly report, `stats(days)` adds costs from `filament.*` and `pricing.*` rates.
 - **QR**: each request has a token; the 62x40 mm label and the A4 poster are bare pages under `#/inhouse/print/...`;
   `/request#/scan/<token>` shows the part and can order it again.
-- Notifications: events `inhouse_request`, `inhouse_urgent`, `inhouse_reply`; colleagues can set a personal ntfy topic.
+- Notifications: events `inhouse_request`, `inhouse_urgent`, `inhouse_reply`; colleagues turn on messages on their own phone on the request page (Web Push).
 - Switching profiles never deletes in-house data.
 - **Request page on/off and its look** (`inhouse.portal*` settings): `portal: false` closes `/request` (a plain 404 page,
   no name), the portal API and colleagues' phone messages; the print room keeps working and adds requests itself
