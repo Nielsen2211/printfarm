@@ -81,11 +81,11 @@ export function showLogin(note = "") {
 
 // ---------------------------------------------------------------- sidebar
 function drawSidebarLogout() {
-  const foot = $(".sidebar-foot");
+  const foot = $("#foot-account") || $(".sidebar-foot");
   if (!foot) return;
   $("#logout", foot)?.remove();
   if (!auth.enabled || !auth.logged_in) return;
-  foot.insertAdjacentHTML("beforeend", `<button id="logout" class="btn ghost sm logout" title="${t("Log out")}">${icon("logout")}<span>${t("Log out")}</span></button>`);
+  foot.insertAdjacentHTML("beforeend", `<button id="logout" type="button" class="side-link logout">${icon("logout")}<span>${t("Log out")}</span></button>`);
   $("#logout", foot).onclick = logout;
 }
 

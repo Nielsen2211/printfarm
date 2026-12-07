@@ -58,7 +58,7 @@ function draw() {
     <section class="stats auto">
       ${statTile("printing", "printer", fmtNum(T.jobs), t("prints"), `${T.success} ${t("done")} · ${T.failed} ${t("failed")}${T.cancelled ? ` · ${T.cancelled} ${t("stopped")}` : ""}`)}
       ${statTile(rate == null ? "ready" : rate >= 90 ? "success" : rate >= 75 ? "paused" : "failed", "check", rate == null ? "–" : `${fmtNum(rate, 1)}<small>%</small>`, t("succeed"), t("of finished and failed prints"))}
-      ${statTile("ready", "clock", `${fmtNum(T.hours, 0)}<small> t</small>`, t("print time"), `${fmtNum(T.kwh, 0)} kWh ${t("power")}`)}
+      ${statTile("ready", "clock", `${fmtNum(T.hours, 0)}<small> ${t("h")}</small>`, t("print time"), `${fmtNum(T.kwh, 0)} kWh ${t("power")}`)}
       ${statTile("ready", "spool", fmtG(T.grams), t("filament used"), T.waste_grams ? `${fmtG(T.waste_grams)} ${t("wasted on failures")}` : t("no waste"))}
       ${statTile("ready", "box", fmtMoney(T.cost, cur()), t("cost"), `${fmtMoney(T.filament_cost, cur())} ${t("filament")} · ${fmtMoney(T.energy_cost, cur())} ${t("power")}`)}
       ${statTile("success", "sparkles", T.avg_cost_success == null ? "–" : fmtMoney(T.avg_cost_success, cur()), t("per finished print"), t("on average"))}
@@ -119,7 +119,7 @@ function wireChart(body) {
     g.onmousemove = (e) => {
       const d = sum.per_day[+g.dataset.i];
       tip.innerHTML = `<strong>${new Date(d.date + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "long" })}</strong><br>
-        ${d.success} ${t("done")} · ${d.failed} ${t("failed")}${d.cancelled ? ` · ${d.cancelled} ${t("stopped")}` : ""} · ${fmtNum(d.hours, 1)} t`;
+        ${d.success} ${t("done")} · ${d.failed} ${t("failed")}${d.cancelled ? ` · ${d.cancelled} ${t("stopped")}` : ""} · ${fmtNum(d.hours, 1)} ${t("h")}`;
       tip.hidden = false;
       tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
       tip.style.top = e.clientY + 14 + "px";

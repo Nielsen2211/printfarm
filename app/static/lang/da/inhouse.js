@@ -565,4 +565,11 @@ addTranslations("da", {
   "They get their own login and see only their requests and the spare parts. You approve and print.": "De får deres eget login og ser kun deres bestillinger og reservedelene. Du godkender og printer.",
   "No, only the print room": "Nej, kun printrummet",
   "No page for colleagues. You add requests yourself when someone calls or comes by.": "Ingen side til kolleger. Du opretter selv bestillinger, når nogen ringer eller kommer forbi.",
+  "Fit": "Tilpas",
+  "Fit the logo": "Tilpas logoet",
+  "Drag the frame or its corners so it fits closely around the logo. Only what is inside the frame is used.": "Træk i rammen eller dens hjørner, så den sidder tæt om logoet. Kun det, der er inden for rammen, bliver brugt.",
+  "Fit to the logo": "Tilpas til logoet",
+  "Use the whole picture": "Brug hele billedet",
+  "Use logo": "Brug logo",
+  "This picture could not be opened.": "Billedet kunne ikke åbnes.",
 });

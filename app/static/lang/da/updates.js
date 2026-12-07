@@ -70,4 +70,6 @@ addTranslations("da", {
   "Look every day": "Kig hver dag",
   "Saved": "Gemt",
   "Printer firmware": "Printerfirmware",
+  "Versions of every printer, and how to update them": "Versionen på hver printer, og hvordan de opdateres",
+  "Backups, restore and the PrintFarm version": "Backup, gendannelse og PrintFarm-versionen",
 });

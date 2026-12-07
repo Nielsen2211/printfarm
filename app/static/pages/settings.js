@@ -1,7 +1,7 @@
 import { registerPage, go } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
 import { PROFILES, bindLanguagePicker, languagePicker, t } from "../i18n.js";
-import { printersList, reloadSettings, store } from "../store.js";
+import { moduleOn, printersList, reloadSettings, store } from "../store.js";
 import { auth } from "../auth.js";
 import { startTour } from "../tour.js";
 import { mountPrinterNetCard } from "../printernet.js";
@@ -20,7 +20,7 @@ registerPage({
         ${languagePicker()}</div></section>
       <section class="card pad-lg form">
         <h2>${t("Profile")}</h2>
-        <div class="choices">${Object.entries(PROFILES).map(([k, p]) => `
+        <div class="choices choices-2">${Object.entries(PROFILES).map(([k, p]) => `
           <button class="choice" data-p="${k}" aria-pressed="${s.profile === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(p.icon)}</span><strong>${p.label}</strong><p>${p.text}</p></button>`).join("")}</div>
         <div class="field"><label for="fname">${t("Name of workshop or business")}</label>
@@ -38,6 +38,12 @@ registerPage({
         <a class="btn ${auth.enabled ? "" : "primary"}" href="#/access">${icon("shield")}${auth.enabled ? t("Open") : t("Protect PrintFarm")}</a></div></section>
       <div id="wifi-card" style="display:contents"></div>
       <div id="pn-card" style="display:contents"></div>
+      <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Backup & update")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Take a backup, restore one, and see which version of PrintFarm you have.")}</p></div>
+        <a class="btn" href="#/system">${icon("shield")}${t("Open")}</a></div></section>
+      ${moduleOn("firmware") ? `<section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Printer firmware")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("See the firmware version of every printer and update it safely.")}</p></div>
+        <a class="btn" href="#/firmware">${icon("printer")}${t("Open")}</a></div></section>` : ""}
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Stored data")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Choose how long print history, files and logs are kept.")}</p></div>
         <a class="btn" href="#/data">${icon("archive")}${t("Open")}</a></div></section>

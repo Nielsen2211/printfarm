@@ -6,7 +6,7 @@
 .q-stats .q-small { font-size: 1.05rem; line-height: 1.5; display: inline-block; }
 .q-auto { display: inline-flex; align-items: center; gap: .55rem; font-weight: 650; color: var(--ink-2); margin-right: .4rem; cursor: pointer; }
 .q-when { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.q-when .hint { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+.q-when .hint { font-size: 1rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 .q-next .hint { margin: .35rem 0 .8rem; }
 
 /* queue list */

@@ -201,7 +201,7 @@ function hoursBefore(pr) {
 let view = { printer: null };
 
 registerPage({
-  id: "maintenance", title: "Maintenance", icon: "wrench", order: 55, module: "maintenance",
+  id: "maintenance", title: "Maintenance", icon: "wrench", order: 86, module: "maintenance",
   match: /^maintenance(?:\/(\d+))?$/,
   render(main, [pid]) {
     view.printer = pid ? +pid : null;

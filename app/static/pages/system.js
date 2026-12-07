@@ -49,11 +49,12 @@ function contents(b) {
 let info = null, backups = [], checkError = "", checking = false, root = null, osEl = null;
 
 registerPage({
-  id: "system", title: "Backup & update", icon: "shield", order: 95,
+  id: "system", title: "Backup & update", icon: "shield", order: 95, nav: false,
   match: /^system$/,
   render(main) {
     root = main;
-    main.innerHTML = pageHead(t("Backup & update"), t("Your printers, history and files are kept safe, and PrintFarm stays up to date."))
+    main.innerHTML = pageHead(t("Backup & update"), t("Your printers, history and files are kept safe, and PrintFarm stays up to date."),
+      `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`)
       + `<div id="sysbody"><div class="empty"><span class="spinner"></span></div></div>`;
     osEl = document.createElement("div");
     const offOs = mountOsCard(osEl);

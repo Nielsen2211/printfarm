@@ -1,4 +1,5 @@
-// The update icon: a small button in the menu that only shows when something can be updated (PrintFarm itself, the
+// The update icon: a small button next to the name at the top of the menu. It is always there (it is also the way to
+// printer firmware and backups), and stands out with a count when something can be updated (PrintFarm itself, the
 // computer's system, printer firmware, ...). Clicking it opens one dialog with everything and a button for each.
 //
 // A feature adds what it can update with registerUpdateSource():
@@ -67,9 +68,8 @@ export function initUpdates() {
   btn.id = "upd-btn";
   btn.type = "button";
   btn.className = "upd-btn";
-  btn.hidden = true;
   btn.onclick = openUpdates;
-  $(".sidebar").append(btn);
+  ($("#upd-slot") || $(".sidebar")).append(btn);
   sources.forEach(listen);
   refreshAll();
   setInterval(refreshAll, 15 * 60 * 1000);
@@ -81,9 +81,9 @@ function draw() {
   const btn = $("#upd-btn");
   if (!btn) return;
   const n = updateCount(), running = [...results.values()].some((r) => r.running);
-  btn.hidden = !n && !running;
   btn.classList.toggle("running", running);
-  const label = running ? t("An update is running") : n === 1 ? t("1 update ready") : t("{n} updates ready", { n });
+  btn.classList.toggle("has", !!n || running);
+  const label = running ? t("An update is running") : !n ? t("Updates and firmware") : n === 1 ? t("1 update ready") : t("{n} updates ready", { n });
   btn.title = label;
   btn.setAttribute("aria-label", label);
   btn.innerHTML = `${icon("update")}<span class="upd-label">${running ? t("Updating…") : t("Update")}</span>${n ? `<span class="upd-dot">${n > 99 ? "99+" : n}</span>` : ""}`;
@@ -119,7 +119,11 @@ function renderDialog() {
   }).join("");
   box.innerHTML = `<div class="upd-head"><span class="upd-logo">${icon("update", "lg")}</span><div><h2>${t("Updates")}</h2>
       <p>${shown.length ? t("Newer versions are ready. Nothing is installed until you press the button.") : t("Everything is up to date.")}</p></div>
-      <button class="btn ghost icon-only" data-x aria-label="${t("Close")}">${icon("x")}</button></div>${body}`;
+      <button class="btn ghost icon-only" data-x aria-label="${t("Close")}">${icon("x")}</button></div>${body}
+    <div class="upd-links">${moduleOn("firmware") ? `<a class="upd-link" href="#/firmware" data-close>${icon("printer")}<span><strong>${t("Printer firmware")}</strong>
+        <small>${t("Versions of every printer, and how to update them")}</small></span>${icon("chevron")}</a>` : ""}
+      <a class="upd-link" href="#/system" data-close>${icon("shield")}<span><strong>${t("Backup & update")}</strong>
+        <small>${t("Backups, restore and the PrintFarm version")}</small></span>${icon("chevron")}</a></div>`;
   $("[data-x]", box).onclick = closeModal;
   $$("[data-close]", box).forEach((a) => a.addEventListener("click", () => closeModal()));
   $$("[data-act]", box).forEach((b) => b.onclick = async () => {

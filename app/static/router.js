@@ -4,7 +4,10 @@
 //     id: "queue", title: "Print queue", icon: "layers", order: 20,
 //     match: /^queue(?:\/(\d+))?$/,     // against the hash without "#/"
 //     module: "queue",                   // optional: hidden unless that module is switched on
-//     nav: true,                         // show in the sidebar
+//     nav: true,                         // show in the sidebar (order < 80: everyday pages at the top;
+//                                        // order >= 80: the second group under a line, e.g. History, Settings.
+//                                        // Rarely used pages, like Firmware or Backup & update, set nav: false and
+//                                        // are reached from Settings or the update icon.)
 //     when: () => true,                  // optional: in the sidebar only while this returns true
 //     render(main, params) { ... },      // draw into <main>; return an optional cleanup function
 //   });
@@ -25,12 +28,19 @@ export function registerPage(page) {
 export const go = (path) => { location.hash = "#/" + path.replace(/^#?\/?/, ""); };
 const visible = (p) => !p.module || moduleOn(p.module);
 
+// Pages from this order on are used less often (history, statistics, settings, ...): they sit in a second group.
+const LESS_USED = 80;
+
 export function renderNav() {
   const cur = current()?.page.id;
   const farmName = store.settings.farm_name;
-  $("#nav").innerHTML = pages.filter((p) => p.nav && visible(p) && (!p.when || p.when())).map((p) =>
-    `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`).join("");
-  $("#brand-name").textContent = farmName || "PrintFarm";
+  const shown = pages.filter((p) => p.nav && visible(p) && (!p.when || p.when()));
+  const link = (p) => `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`;
+  const main = shown.filter((p) => p.order < LESS_USED), more = shown.filter((p) => p.order >= LESS_USED);
+  $("#nav").innerHTML = main.map(link).join("") + (main.length && more.length ? `<hr class="nav-sep">` : "") + more.map(link).join("");
+  const name = farmName || "PrintFarm";
+  $("#brand-name").textContent = name;
+  $("#brand-name").title = name;
 }
 
 function current() {

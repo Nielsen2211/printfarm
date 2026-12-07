@@ -77,7 +77,7 @@ function draw(items, status, done, plan) {
        <p class="hint">${[next.plates.length ? `${next.plates.length} ${next.plates.length === 1 ? t("plate to clear") : t("plates to clear")}` : "",
          next.starts.length ? `${next.starts.length} ${t("new prints start")}` : ""].filter(Boolean).join(" · ")}</p>
        <a class="btn sm" href="#/plan">${icon("clock")}${t("See the plan")}</a>`
-    : `<p class="hint">${t("Nothing planned yet.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Your day")}</a>`);
+    : `<p class="hint">${t("Nothing planned yet.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Working hours")}</a>`);
 
   $("#q-log").innerHTML = status.log.length ? status.log.slice(0, 25).map((l) =>
     `<div class="q-log-${esc(l.kind)}"><time>${esc(new Date(l.at * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }).replace(".", ":"))}</time><span>${esc(l.text)}</span></div>`).join("")

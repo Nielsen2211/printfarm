@@ -9,10 +9,10 @@ function list(main) {
     const ps = printersList();
     main.innerHTML = pageHead(t("Printers"), ps.length ? t("{n} printers in total", { n: ps.length }) : "",
       `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`) +
-      `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th>${t("Placement")}</th><th>${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
+      `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th class="hide-sm">${t("Placement")}</th><th class="hide-sm">${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${ps.map((p) => `<tr class="link" data-id="${p.id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="tag">${esc(p.model)}</span>` : ""}</td>
-        <td>${p.group ? `${icon("pin")} ${esc(p.group)}` : `<span class="faint">–</span>`}</td>
-        <td>${esc(KIND_INFO[p.kind]?.label || p.kind)}</td><td>${statusBadge(p)}</td>
+        <td class="hide-sm">${p.group ? `${icon("pin")} ${esc(p.group)}` : `<span class="faint">–</span>`}</td>
+        <td class="hide-sm">${esc(KIND_INFO[p.kind]?.label || p.kind)}</td><td>${statusBadge(p)}</td>
         <td style="text-align:right"><a class="btn sm ghost" href="#/printers/${p.id}" aria-label="${t("Edit")}">${icon("edit")}</a></td></tr>`).join("")}
       </tbody></table></div>` : emptyState({ title: t("No printers yet"), text: t("Add your first printer. We can find it automatically on the network."),
         actions: `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>` })}</div>`;
@@ -36,7 +36,7 @@ function edit(main, id) {
 }
 
 registerPage({
-  id: "printers", title: "Printers", icon: "printer", order: 50,
+  id: "printers", title: "Printers", icon: "printer", order: 26,
   match: /^printers(?:\/(new|\d+))?$/,
   render(main, [sub]) {
     if (sub === "new") return add(main);

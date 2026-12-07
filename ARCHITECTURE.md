@@ -26,7 +26,8 @@ app/
   discovery.py       find printers on the LAN (Bambu SSDP, Moonraker, PrusaLink, OctoPrint), identify(host) for a typed IP, DiscoveryCache
   static/
     app.js           boot: load data, start live updates, first-run → setup wizard
-    router.js        registerPage(): pages, sidebar and routes
+    router.js        registerPage(): pages, sidebar and routes (order < 80: everyday pages; order >= 80: second group, history/stats/settings)
+    menu.js          the phone menu: on narrow screens the sidebar is a top bar with a menu button (setMenu(open))
     store.js         live printers/settings/modules + subscribe()/onMessage()
     ui.js            shared helpers (api, toast, icons, modal, formatting) — see DESIGN.md
     printer-ui.js    printer card/tile/drawer and the add-printer flow

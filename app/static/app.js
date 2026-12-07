@@ -7,6 +7,7 @@ import { closePrinter } from "./printer-ui.js";
 import { authGate } from "./auth.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { initUpdates } from "./updates.js";
+import { initMenu } from "./menu.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -20,6 +21,7 @@ $("#help-btn").title = t("Show me around");
 $("#help-btn").setAttribute("aria-label", t("Show me around"));
 $("#help-btn").onclick = () => startTour();
 
+initMenu();
 $("#scrim").onclick = closePrinter;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#modal").hidden) closePrinter(); });
 window.addEventListener("hashchange", closePrinter);

@@ -38,7 +38,7 @@ const isHere = () => location.hash.startsWith("#/filament");
 
 // ---------------------------------------------------------------- entry
 registerPage({
-  id: "filament", title: "Filament", icon: "spool", order: 60, module: "filament",
+  id: "filament", title: "Filament", icon: "spool", order: 35, module: "filament",
   match: /^filament(?:\/(.*))?$/,
   render(main, [sub = ""]) {
     render(main, sub);

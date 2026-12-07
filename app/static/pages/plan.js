@@ -1,4 +1,4 @@
-// Plan page (#/plan): when to come by, what happens then, a timeline of the coming hours and "Your day".
+// Plan page (#/plan): when to come by, what happens then, a timeline of the coming hours and "Working hours".
 import "../lang/da/queue.js";
 import { registerPage } from "../router.js";
 import { t } from "../i18n.js";
@@ -15,12 +15,12 @@ registerPage({
     main.innerHTML = pageHead(t("Plan"), t("When to come by the printers, and what happens in the next hours.")) + `
       <div class="card pad-lg q-next" id="pl-next"><span class="spinner"></span></div>
       <div class="card q-tl-card"><div class="section-head" style="margin-top:0"><h2>${t("The next hours")}</h2><span class="spacer"></span>
-        <span class="segmented" id="pl-h">${[12, 24, 48].map((h) => `<button data-h="${h}" aria-pressed="${h === hours}">${h} t</button>`).join("")}</span></div>
+        <span class="segmented" id="pl-h">${[12, 24, 48].map((h) => `<button data-h="${h}" aria-pressed="${h === hours}">${t("{n} h", { n: h })}</button>`).join("")}</span></div>
         <div class="q-tl" id="pl-tl"></div>
         <div class="q-legend"><span><i class="q-l-now"></i>${t("Printing now")}</span><span><i class="q-l-plan"></i>${t("Planned from the queue")}</span>
           <span><i class="q-l-wait"></i>${t("Done, waiting to be cleared")}</span><span id="pl-legend-extra"></span></div></div>
       <div class="q-layout"><div class="card"><h3 class="q-h3">${t("Upcoming visits to the printers")}</h3><div id="pl-rounds"></div></div>
-        <aside class="q-side"><form class="card" id="pl-day"><h3 class="q-h3">${t("Your day")}</h3>
+        <aside class="q-side"><form class="card" id="pl-day"><h3 class="q-h3">${t("Working hours")}</h3>
           <p class="hint">${t("The queue picks prints so they finish when you're there to clear the plate.")}</p>
           <div id="pl-day-form"></div><div class="btn-row end" style="margin-top:1rem"><button class="btn primary" type="submit">${t("Save")}</button></div></form></aside></div>`;
     main.querySelectorAll("#pl-h button").forEach((b) => b.onclick = () => {
@@ -90,9 +90,9 @@ function drawTimeline(plan, sched) {
       const wake = new Date(day); wake.setDate(day.getDate() + i); wake.setHours(ah, am);
       if (wake <= sleep) wake.setDate(wake.getDate() + 1);
       const a = sleep / 1000, b = wake / 1000;
-      if (b > t0 && a < t1) overlays.push(`<div class="q-tl-night" style="left:${pos(a)}%;width:${len(a, b)}%" title="${t("Nobody home")}"></div>`);
+      if (b > t0 && a < t1) overlays.push(`<div class="q-tl-night" style="left:${pos(a)}%;width:${len(a, b)}%" title="${t("Nobody there")}"></div>`);
     }
-    $("#pl-legend-extra").innerHTML = `<i class="q-l-night"></i>${t("Nobody home")}`;
+    $("#pl-legend-extra").innerHTML = `<i class="q-l-night"></i>${t("Nobody there")}`;
   } else {
     plan.rounds.filter((r) => r.at > t0 && r.at < t1).forEach((r) =>
       overlays.push(`<div class="q-tl-mark" style="left:${pos(r.at)}%" title="${t("Round")} ${fmtClock(new Date(r.at * 1000))}"></div>`));

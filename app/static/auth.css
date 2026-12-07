@@ -31,8 +31,7 @@ code.cmd { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, Con
   background: var(--bg-2); padding: .05rem .35rem; border-radius: 6px; }
 
 /* sidebar log out */
-.sidebar-foot .logout { margin-left: auto; padding: .3rem .55rem; color: var(--ink-3); }
-.sidebar-foot .logout .i { width: 16px; height: 16px; }
+.sidebar-foot .logout .i { width: 18px; height: 18px; }
 
 /* access page */
 .big-ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex: none;
