@@ -17,7 +17,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-URL = os.environ.get("PRINTFARM_FILAMENT_DB_URL", "https://donkie.github.io/SpoolmanDB/filaments.json")
+URL = os.environ.get("SPOOLMILL_FILAMENT_DB_URL", "https://donkie.github.io/SpoolmanDB/filaments.json")
 REFRESH_S = 7 * 86400
 RETRY_S = 6 * 3600
 MAX_BYTES = 80 * 1024 * 1024
