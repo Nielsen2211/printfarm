@@ -496,3 +496,21 @@ details[open] > summary::before { transform: rotate(90deg); }
 .pf-alert ol { margin: .2rem 0 .5rem 1.2rem; padding: 0; }
 .pf-alert li { margin: .15rem 0; }
 .pf-alert a.hint { display: inline-block; margin-top: .2rem; }
+
+/* A short list of choices: icon, name and a few words (e.g. where notifications go). Long explanations go in the dialog. */
+.svc-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+@media (max-width: 1100px) { .svc-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .svc-pick { grid-template-columns: 1fr; } }
+.svc { display: flex; align-items: center; gap: .75rem; text-align: left; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; min-width: 0; }
+.svc:hover { border-color: var(--accent); }
+.svc-icon { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.svc-icon .i { width: 19px; height: 19px; }
+.svc strong { display: block; font-size: .95rem; }
+.svc small { display: block; color: var(--ink-3); font-size: .82rem; }
+.svc small .ok { color: var(--done); font-weight: 650; }
+.cols.one { grid-template-columns: minmax(0, 560px); }
+details.more { margin: .2rem 0 .6rem; }
+details.more > summary { cursor: pointer; color: var(--ink-2); font-size: .9rem; font-weight: 550; padding: .2rem 0; }
+details.more .field { margin-top: .6rem; }
+details.more .row { display: flex; gap: .5rem; align-items: center; }
+details.more .row input { flex: 1; min-width: 0; }

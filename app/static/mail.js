@@ -169,15 +169,12 @@ export async function mountMailCard(el, onChange) {
       ${st.configured ? `<button class="btn sm" id="mc-test">${t("Send test mail")}</button>` : ""}
       <button class="btn sm ${st.configured ? "" : "primary"}" id="mc-setup">${st.configured ? t("Change") : t("Set up e-mail")}</button></div>
     ${st.configured
-      ? `<p class="hint" style="margin-top:0">${t("Sending from <b>{from}</b> with {how}.", { from: esc(st.from_addr), how: esc(how) })}
-          ${t("Add a recipient of the type E-mail for each person in the print room. Each person picks what they get and how often.")}</p>`
+      ? `<p class="hint" style="margin-top:0">${t("Sending from <b>{from}</b> with {how}.", { from: esc(st.from_addr), how: esc(how) })}</p>`
       : `<p class="hint" style="margin-top:0">${t("Get notifications as e-mail, e.g. in your work mail. Set up the sending address once, then add each person who wants mails.")}</p>`}
     ${st.configured ? `<div class="panel toggle-list">
-      <div class="toggle-row"><div><strong>${t("At most this many mails a day per person")}</strong>
-        <p>${t("Above this, the rest waits for that person's daily summary. Errors always get through.")}</p></div>
+      <div class="toggle-row"><div><strong>${t("At most this many mails a day per person")}</strong></div>
         <input id="mc-cap" class="input" type="number" min="1" max="500" value="${st.daily_cap}" style="width:6rem" aria-label="${t("At most this many mails a day per person")}"></div>
-      ${inhouse ? `<label class="toggle-row"><div><strong>${t("E-mail colleagues about their own requests")}</strong>
-        <p>${t("Colleagues only get a mail about the parts they asked for, never about printers. They can turn it off on the request page.")}</p></div>
+      ${inhouse ? `<label class="toggle-row"><div><strong>${t("E-mail colleagues about their own requests")}</strong></div>
         <span class="switch"><input type="checkbox" id="mc-col" ${st.colleagues ? "checked" : ""}><span></span></span></label>
       <div class="toggle-row" id="mc-colev" ${st.colleagues ? "" : "hidden"}><div class="btn-row" style="margin:0">${COLLEAGUE.map(([k, l]) => `<button type="button" class="chip" data-ce="${k}" aria-pressed="${st.colleague_events.includes(k)}">${l()}</button>`).join("")}</div></div>` : ""}
     </div>` : ""}

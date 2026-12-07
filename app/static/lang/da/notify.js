@@ -84,4 +84,12 @@ addTranslations("da", {
   "Test message sent": "Testbesked sendt",
   "Sent. Did it arrive on your phone?": "Sendt. Kom den frem på telefonen?",
   "Do you want messages on your phone?": "Vil du have besked på telefonen?",
+  "A message when a print is done or fails.": "Besked, når et print er færdigt eller fejler.",
+  "No extra app": "Ingen ekstra app",
+  "A Telegram chat": "En Telegram-chat",
+  "Paid push app": "Betalt push-app",
+  "A Discord channel": "En Discord-kanal",
+  "Work mail or Gmail": "Arbejdsmail eller Gmail",
+  "Home Assistant and more": "Home Assistant m.fl.",
+  "Open the printer from a message": "Åbn printeren fra en besked",
 });
