@@ -71,4 +71,9 @@ addTranslations("da", {
   "To the overview": "Til overblikket",
   "Period": "Periode",
   "Reason": "Årsag",
+  "1 failure": "1 fejl",
+  "{n} failures": "{n} fejl",
+  "Pick a reason on the failed prints below.": "Vælg en årsag på de fejlede print nedenfor.",
+  "See all in History": "Se alle i Historik",
+  "Success, cost and why prints fail.": "Succes, pris og hvorfor print fejler.",
 });

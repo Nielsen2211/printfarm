@@ -1,0 +1,13 @@
+/* Printer window (drawer): compact rows so the window stays short. Builds on .dsec in style.css. */
+.dsec-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .55rem; }
+.dsec-head > h3 { margin: 0; font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); }
+.dsec-head .btn { margin: -.3rem -.5rem -.3rem 0; }
+.dsec-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-width: 0; }
+.dsec-row > :first-child { min-width: 0; }
+label.dsec-row { cursor: pointer; font-weight: 600; margin-top: .2rem; }
+.dsec-line { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.dsec-line > h3 { margin: 0; }
+.temps-line { display: flex; gap: 1.1rem; flex-wrap: wrap; color: var(--ink-2); }
+.temps-line b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.fw-fact { color: inherit; text-decoration: none; }
+.fw-fact:hover { text-decoration: underline; }

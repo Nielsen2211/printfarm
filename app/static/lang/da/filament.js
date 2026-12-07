@@ -176,4 +176,6 @@ addTranslations("da", {
   "Colour name, e.g. Jade White": "Farvenavn, fx Jade White",
   "Pick the exact colour": "Vælg præcis farve",
   "e.g. Shelf A, Dry box 1": "fx Hylde A, Tørreboks 1",
+  "No spool set": "Ingen spole valgt",
+  "Used for the price of each print.": "Bruges til prisen på hvert print.",
 });
