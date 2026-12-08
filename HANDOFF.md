@@ -25,7 +25,7 @@ What it does today (all merged to `main`):
 - File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
 - Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43). Slice dialog with Fast / Normal /
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",
-  and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45). 3D models in the queue are sliced for the printer that gets them (PR #46, newest).
+  and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45). 3D models in the queue are sliced for the printer that gets them (PR #47, newest).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
@@ -114,14 +114,14 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 5. Branches, PRs, history
 
-- `main` is complete: every PR up to #46 is merged, nothing is open (checked 2026-12-08).
+- `main` has every PR up to #47 except #46 (setup questions, made in parallel by the other session; check whether it is merged). Look at open PRs first.
 - One feature per branch, PR to `main`, squash merge. PR history: #1 business, #3 queue/library/planner, #4 redesign,
   #7 cameras, #8 easy add, #9 login/PWA, #10 backup/update, #11 maintenance/plate changers, #12 brands, #13 language +
   Bambu errors, #15 printer photos, #16 API/HTTPS/retention, #17 library search, #18 tour, #19 quotes/invoices,
   #20 in-house, #21 public link, #22 installers/Pi image, #23 printer network, #24 SSH menu, #25 firmware,
   #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
-  #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 slicing in the queue. Read a PR's description for the details of a feature.
+  #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #47 slicing in the queue. Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
@@ -136,7 +136,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    Linux build needs glibc 2.38 (Pi OS **Trixie** 64-bit, Debian 13, Ubuntu 24.04; not Bookworm). Best done on
    Rasmus' CachyOS machine or a Pi with Trixie. Check presets per printer, the `--arrange 0` placement from the 3D view,
    multi-plate 3MF and the layer view on real G-code.
-3. **One upload for everything: done in PR #46, check on real hardware.** A 3D model (or a .3mf without G-code) can go
+3. **One upload for everything: done in PR #47, check on real hardware.** A 3D model (or a .3mf without G-code) can go
    straight in the queue; it is sliced for the printer that gets it (that printer's last slice-dialog choices, else the
    best presets and the spool in it) and the result is kept in the library and reused by key (`auto_keys` in the file
    meta), so repeat jobs don't slice again. Check with the real OrcaSlicer on the Pi how long a slice takes while the
