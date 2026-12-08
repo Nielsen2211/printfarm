@@ -77,7 +77,9 @@ async function load(first = false) {
   if (!i || !b || !root) return;
   info = i; backups = b;
   draw();
-  if (first && info.install !== "manual" && !info.update && !checking) check(false);
+  // Check again when the page opens and the last check is old (the server only looks every hour by itself).
+  const stale = !info.update || Date.now() / 1000 - (info.update.checked_at || 0) > 10 * 60;
+  if (first && info.install !== "manual" && stale && !checking) check(false);
   if (first && info.update_status?.state === "updating") showProgress(info.update_status);
 }
 
