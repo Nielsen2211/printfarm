@@ -13,7 +13,11 @@ const state = { q: "", only: [], res: null, sources: [] };
 try { Object.assign(state, JSON.parse(sessionStorage.getItem(KEY) || "{}")); } catch { /* fresh start */ }
 const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ q: state.q, only: state.only, res: state.res }));
 const site = (id) => state.sources.find((s) => s.id === id) || { name: id };
-const img = (url, cls = "") => url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon("box", "lg");
+const img = (url, cls = "") => url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-pic>` : icon("box", "lg");
+// a picture the site won't hand out shows the box icon instead of a broken image
+const fixPics = (root) => $$("img[data-pic]", root).forEach((i) => i.addEventListener("error", () => {
+  i.replaceWith(Object.assign(document.createElement("span"), { innerHTML: icon("box", "lg") }));
+}, { once: true }));
 const note = (cls, text) => `<div class="alert ${cls}">${icon(cls === "ok" ? "check" : "alert")}<span>${esc(text)}</span></div>`;
 
 registerPage({
@@ -87,18 +91,25 @@ function draw() {
   $("#fm-notes").innerHTML = bad.length ? `<div class="fm-notes">${bad.map((s) =>
     `<span>${icon("alert")}<b>${esc(site(s.id).name)}:</b> ${esc(s.error)}${s.login && isOwner() ? ` <button class="linkbtn" data-login="${s.id}">${site(s.id).login === "token" ? t("Add key") : t("Sign in")}</button>` : ""}</span>`).join("")}</div>` : "";
   $$("[data-login]").forEach((b) => b.onclick = () => signIn(b.dataset.login));
-  if (!res.results.length) {
-    root.innerHTML = `<div class="empty"><div class="empty-art">${icon("search")}</div><h2>${t("Nothing found")}</h2><p>${t("Try other words, or English words.")}</p></div>`;
-    return;
-  }
-  root.innerHTML = `<p class="lib-count">${t("{n} models", { n: res.results.length })}</p>
-    <div class="q-lib-grid fm-grid">${res.results.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${i}">
+  const more = res.more || [], all = [...res.results, ...more];
+  const sug = res.suggest ? `<p class="fm-suggest">${t("Did you mean {q}?", { q: `<button class="linkbtn" id="fm-sug">${esc(res.suggest)}</button>` })}</p>` : "";
+  const grid = (list, from) => `<div class="q-lib-grid fm-grid">${list.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${from + i}">
       <div class="pic">${img(h.thumbnail)}</div>
       <div class="body"><strong title="${esc(h.name)}">${esc(h.name)}</strong>
         <div class="q-meta"><span>${esc(site(h.source).name)}</span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
         <div class="q-tags">${licTag(h)}</div></div></div>`).join("")}</div>`;
+  if (!all.length) {
+    root.innerHTML = sug + `<div class="empty"><div class="empty-art">${icon("search")}</div><h2>${t("Nothing found")}</h2><p>${t("Try other words, or English words.")}</p></div>`;
+  } else if (!res.results.length) {
+    root.innerHTML = sug + `<p class="hint">${t("No titles with these words. The sites also gave these:")}</p>` + grid(more, 0);
+  } else {
+    root.innerHTML = sug + `<p class="lib-count">${t("{n} models", { n: res.results.length })}</p>` + grid(res.results, 0) +
+      (more.length ? `<details class="more fm-more"><summary>${t("{n} less close", { n: more.length })}</summary>${grid(more, res.results.length)}</details>` : "");
+  }
+  if ($("#fm-sug")) $("#fm-sug").onclick = () => { $("#fm-q").value = res.suggest; search(res.suggest); };
+  fixPics(root);
   $$("[data-i]", root).forEach((c) => {
-    const open = () => openModel(res.results[+c.dataset.i]);
+    const open = () => openModel(all[+c.dataset.i]);
     c.onclick = open;
     c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
@@ -128,6 +139,7 @@ async function openModel(h) {
     <div id="fm-files"></div>
     <div class="btn-row" id="fm-acts"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`, { wide: true });
   $("[data-close]", m).onclick = closeModal;
+  fixPics(m);
   const box = $("#fm-files", m);
   if (!s.can_download) { box.innerHTML = `<p class="hint">${t("{site} only lets you download on its own site.", { site: esc(s.name) })}</p>`; return; }
   if (!canRun()) return;

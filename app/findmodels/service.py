@@ -12,14 +12,17 @@ import shutil
 import tempfile
 import time
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 
 from ..i18n import tr
 from ..queue.library import ALLOWED, SLICEABLE, file_ext, safe_filename
 from . import sites  # noqa: F401 - registers the built-in sources
-from .sources import SOURCES, NeedsLogin, RemoteFile, SourceError, check_public_https
+from .ranking import rank, suggest
+from .sources import BROWSER_UA, SOURCES, NeedsLogin, RemoteFile, SourceError, check_public_https
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +42,7 @@ class ModelFinder:
         self.settings, self.vault, self.library, self.queue = settings, vault, library, queue
         self.transport = transport      # tests put a mock here
         self.check_url = check_public_https
+        self._thumbs: OrderedDict = OrderedDict()   # (site, url) -> (bytes, content type), the last 300
 
     def client(self, follow=False) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=TIMEOUT, transport=self.transport, follow_redirects=follow)
@@ -151,7 +155,31 @@ class ModelFinder:
         for r in results:
             s = SOURCES[r["source"]]
             r["can_fetch"] = s.can_download and not s.needs_account(accounts.get(s.id), "download")
-        return {"query": query, "results": results, "sources": report}
+            if r["thumbnail"] and s.thumb_referer:     # the site's pictures only load with its own page as referrer
+                r["thumbnail"] = "/api/models/thumb?" + urlencode({"src": s.id, "u": r["thumbnail"]})
+        close, rest = rank(results, query)
+        return {"query": query, "results": close, "more": rest, "suggest": suggest(results, query), "sources": report}
+
+    async def thumb(self, sid: str, url: str) -> tuple[bytes, str]:
+        """A site's picture, fetched with the site as referrer (for sites that refuse other pages)."""
+        s = self._source(sid)
+        if not s.thumb_referer:
+            raise SourceError("Unknown model site.")
+        key = (sid, url)
+        if key in self._thumbs:
+            self._thumbs.move_to_end(key)
+            return self._thumbs[key]
+        self.check_url(url)
+        async with self.client(follow=True) as c:
+            r = await c.get(url, headers={"User-Agent": BROWSER_UA, "Referer": s.thumb_referer})
+        kind = r.headers.get("content-type", "").split(";")[0].strip()
+        if r.status_code >= 400 or not kind.startswith("image/") or len(r.content) > 5 * 1024 * 1024:
+            raise SourceError("{site} gave no picture.", site=s.name)
+        self.check_url(str(r.url))
+        self._thumbs[key] = (r.content, kind)
+        while len(self._thumbs) > 300:
+            self._thumbs.popitem(last=False)
+        return r.content, kind
 
     # ------------------------------------------------------------ files and fetching
     async def files(self, sid: str, model_id: str) -> list[dict]:
