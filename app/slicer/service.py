@@ -13,6 +13,7 @@ from pathlib import Path
 from ..i18n import tr
 from . import profiles as P
 from . import engine as E
+from . import tuning as T
 from .engine import Engine, SlicerError, explain_exit, result_json
 from .models import check_place, cube_stl, place_mesh
 
@@ -20,7 +21,7 @@ log = logging.getLogger(__name__)
 
 TIMEOUT_S = 45 * 60          # a Pi 4 can take many minutes for a big model
 KEEP_JOBS = 30
-SUPPORTS = ("off", "auto", "everywhere")
+SUPPORTS = T.SUPPORTS
 
 
 def wants_3mf(pv: dict | None, machine: str) -> bool:
@@ -69,8 +70,18 @@ class SliceService:
 
     def remember(self, pid: int, choice: dict):
         allp = dict(self.settings.get("slicer.printers", {}) or {})
-        allp[str(pid)] = {k: choice[k] for k in ("machine", "process", "filament", "supports", "infill") if k in choice}
+        allp[str(pid)] = {k: choice[k] for k in ("machine", "process", "filament", "supports", "infill", "walls", "brim",
+                                                 "extra", "profile") if k in choice}
         self.settings.set("slicer.printers", allp)
+
+    @staticmethod
+    def _bambu_spool(pv: dict) -> str:
+        """The product name a Bambu AMS reads from a Bambu spool's RFID tag ("PLA Basic"), else ""."""
+        extra = (pv.get("state") or {}).get("extra") or {}
+        for a in extra.get("ams") or []:
+            if a.get("type"):
+                return a.get("name") or ""
+        return ""
 
     def _loaded_type(self, pv: dict) -> str:
         """The filament type in the printer (first AMS slot with something, or the loaded spool)."""
@@ -82,6 +93,35 @@ class SliceService:
             if isinstance(extra.get(key), str) and extra[key]:
                 return extra[key]
         return ""
+
+    def loaded_spool(self, pid: int) -> dict | None:
+        """The spool in the printer (first slot) from Filament, with its maker, product and temperatures."""
+        try:
+            r = self.db.one(
+                "SELECT s.id, s.brand, s.material, s.color_name, s.color_hex, s.filament_id, p.name AS product, "
+                "p.extruder_temp, p.bed_temp, v.name AS vendor FROM filament_spools s "
+                "LEFT JOIN filament_products p ON p.id = s.filament_id LEFT JOIN filament_vendors v ON v.id = p.vendor_id "
+                "WHERE s.printer_id = ? AND s.state = 'loaded' ORDER BY COALESCE(s.slot, 0), s.id LIMIT 1", (pid,))
+        except Exception:  # noqa: BLE001 - no filament tables: just no spool
+            return None
+        if not r:
+            return None
+        r = dict(r)
+        brand = r.get("vendor") or r.get("brand") or ""
+        product = r.get("product") or ""
+        label = " ".join(x for x in (brand, product or r["material"]) if x)
+        return {"id": r["id"], "brand": brand, "product": product, "material": r["material"], "label": label,
+                "color_name": r.get("color_name") or "", "color_hex": r.get("color_hex") or "",
+                "key": f"p{r['filament_id']}" if r.get("filament_id") else f"{brand}|{product}|{r['material']}".lower(),
+                "extruder_temp": r.get("extruder_temp"), "bed_temp": r.get("bed_temp")}
+
+    def spool_choice(self, spool: dict) -> str | None:
+        return (self.settings.get("slicer.spools", {}) or {}).get(spool["key"])
+
+    def remember_spool(self, spool: dict, filament: str):
+        allm = dict(self.settings.get("slicer.spools", {}) or {})
+        allm[spool["key"]] = filament
+        self.settings.set("slicer.spools", dict(list(allm.items())[-300:]))
 
     def options(self, printer_id: int | None = None, machine: str | None = None) -> dict:
         """What the slice dialog offers: printer presets, qualities and filaments, with the best picks."""
@@ -97,9 +137,11 @@ class SliceService:
         out = {
             "version": cat.get("version", ""),
             "machines": [{"name": cat["machines"][i]["n"], "label": machine_label(cat["machines"][i])} for i in candidates[:12]],
-            "machine": pick if mi is not None else "", "processes": [], "process": "", "filaments": [], "filament": "",
-            "supports": mem.get("supports", "off"), "infill": mem.get("infill"),
-            "output": "3mf" if wants_3mf(pv, pick) else "gcode", "matched": bool(candidates),
+            "machine": pick if mi is not None else "", "processes": [], "process": "", "levels": {}, "filaments": [], "filament": "",
+            "supports": mem.get("supports", "off"), "infill": mem.get("infill"), "walls": mem.get("walls"),
+            "brim": mem.get("brim", "auto"), "extra": mem.get("extra") or {}, "profile": mem.get("profile") or "",
+            "output": "3mf" if wants_3mf(pv, pick) else "gcode", "matched": bool(candidates), "spool": None,
+            "filament_reason": "",
             "printer_model": (pv or {}).get("model") or "",
             "bed": cat["machines"][mi].get("b") if mi is not None else None,
         }
@@ -108,8 +150,10 @@ class SliceService:
         if pick and all(m["name"] != pick for m in out["machines"]):
             out["machines"].insert(0, {"name": pick, "label": pick})
         procs = P.processes_for(cat, mi)
-        out["processes"] = [{"name": p["n"], "label": P.short_name(p["n"]), "layer_height": p["lh"]} for p in procs]
+        out["processes"] = [{"name": p["n"], "label": P.short_name(p["n"]), "layer_height": P.layer_height(p)}
+                            for p in procs]
         dp = cat["machines"][mi].get("dp")
+        out["levels"] = P.quality_levels(procs, dp)
         want_p = mem.get("process") if mem.get("machine") == pick else None
         out["process"] = next((p["n"] for p in procs if p["n"] == want_p), None) \
             or next((p["n"] for p in procs if p["n"] == dp), None) or (procs[0]["n"] if procs else "")
@@ -119,11 +163,30 @@ class SliceService:
         out["filaments"] = [{"name": f["n"], "label": P.short_name(f["n"]), "type": f["t"], "own": f["c"] is not None}
                             for f in own + generic]
         loaded = self._loaded_type(pv) if pv else ""
+        spool = self.loaded_spool(printer_id) if printer_id else None
         want_f = mem.get("filament") if mem.get("machine") == pick else None
-        if want_f and any(f["n"] == want_f for f in fils) and not loaded:
-            out["filament"] = want_f
+        if spool:
+            # the real spool decides: the preset chosen for it before, else the maker's own preset, else generic
+            chosen = self.spool_choice(spool)
+            if chosen and any(f["n"] == chosen for f in fils):
+                out["filament"], own_preset, why = chosen, True, "spool_chosen"
+            else:
+                out["filament"], own_preset = P.match_filament(cat, mi, spool["brand"], spool["product"],
+                                                               spool["material"])
+                why = "spool_maker" if own_preset else "spool_generic"
+            spool["maker_preset"] = own_preset and not out["filament"].lower().startswith("generic")
+            out["spool"] = spool
+        elif want_f and any(f["n"] == want_f for f in fils) and not loaded:
+            out["filament"], why = want_f, "last_time"
+        elif loaded and pv and self._bambu_spool(pv):
+            # a Bambu spool the AMS read by its tag: Bambu's own preset for it
+            out["filament"], own_preset = P.match_filament(cat, mi, "Bambu", self._bambu_spool(pv), loaded)
+            why = "printer_spool" if own_preset else "printer_type"
         else:
             out["filament"] = P.pick_filament(cat, mi, loaded)
+            why = "printer_type" if loaded else "no_spool"
+        # why this preset, so the dialog can say it in one plain line
+        out["filament_reason"] = why
         out["loaded_type"] = loaded
         return out
 
@@ -156,7 +219,9 @@ class SliceService:
 
     def submit(self, file_id: int, machine: str, process: str, filament: str, printer_id: int | None = None,
                supports: str = "off", infill: int | None = None, copies: int = 1, plate: int = 0,
-               use_file_settings: bool = False, folder: str | None = None, place: dict | None = None) -> dict:
+               use_file_settings: bool = False, folder: str | None = None, place: dict | None = None,
+               walls: int | None = None, brim: str = "auto", extra: dict | None = None, profile: str = "",
+               spool_id: int | None = None) -> dict:
         f = self.library.get(file_id)
         if not f:
             raise SlicerError(tr("File not found"))
@@ -170,10 +235,30 @@ class SliceService:
             raise SlicerError(tr("Choose printer, quality and filament"))
         if supports not in SUPPORTS:
             supports = "off"
+        if brim not in T.BRIMS:
+            brim = "auto"
+        try:
+            extra = T.clean_extra(extra)
+        except ValueError as e:
+            raise SlicerError(str(e)) from None
         pv = self.manager.printer_view(printer_id) if printer_id else None
+        spool = self.loaded_spool(printer_id) if printer_id and spool_id else None
+        if spool and spool["id"] != spool_id:
+            spool = None
+        spool_temps = {}
+        if spool and not use_file_settings:
+            self.remember_spool(spool, filament)
+            if filament.lower().startswith("generic"):
+                # no maker preset: the generic one with the spool's own temperatures (the owner's own values win)
+                if spool.get("extruder_temp"):
+                    spool_temps["nozzle_temperature"] = str(spool["extruder_temp"])
+                    spool_temps["nozzle_temperature_initial_layer"] = str(spool["extruder_temp"])
+                if spool.get("bed_temp") is not None:
+                    spool_temps["bed_temperature"] = str(spool["bed_temp"])
         j = {"id": self._next, "file_id": file_id, "file_name": f["name"], "printer_id": printer_id,
              "printer_name": (pv or {}).get("name"), "machine": machine, "process": process, "filament": filament,
-             "supports": supports, "infill": infill, "copies": max(1, min(int(copies or 1), 50)),
+             "supports": supports, "infill": infill, "walls": walls, "brim": brim, "extra": extra,
+             "profile": profile or "", "spool_temps": spool_temps, "copies": max(1, min(int(copies or 1), 50)),
              "plate": max(0, int(plate or 0)), "use_file_settings": bool(use_file_settings),
              "place": check_place(place) if f["ext"] in (".stl", ".obj") else None,
              "output": "3mf" if wants_3mf(pv, machine or (f.get("printer_model") or "")) else "gcode",
@@ -185,7 +270,8 @@ class SliceService:
         del self.jobs[:-KEEP_JOBS]
         if printer_id and not use_file_settings:
             self.remember(printer_id, {"machine": machine, "process": process, "filament": filament,
-                                       "supports": supports, "infill": infill})
+                                       "supports": supports, "infill": infill, "walls": walls, "brim": brim,
+                                       "extra": extra, "profile": profile or ""})
         self._queue.put_nowait(j)
         self._changed(j)
         return self._view(j)
@@ -300,8 +386,9 @@ class SliceService:
                 self.library.annotate(v["id"], sliced_from={
                     "file_id": f["id"], "name": f["name"], "machine": j["machine"], "process": j["process"],
                     "filament": j["filament"], "supports": j["supports"], "infill": j["infill"], "copies": j["copies"],
-                    "orca": inst.version, "settings": " · ".join(
-                        x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x)})
+                    "walls": j["walls"], "brim": j["brim"], "extra": j["extra"], "orca": inst.version,
+                    "settings": " · ".join(x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x),
+                    "changes": T.summary(j["supports"], j["infill"], j["walls"], j["brim"], j["extra"])})
             j["result_ids"] = ids
             return ids[0]
         finally:
@@ -340,16 +427,8 @@ class SliceService:
 
     @staticmethod
     def _overrides(j: dict) -> dict:
-        proc: dict = {}
-        if j["supports"] == "off":
-            proc["enable_support"] = "0"
-        else:
-            proc["enable_support"] = "1"
-            proc["support_type"] = "tree(auto)"
-            proc["support_on_build_plate_only"] = "1" if j["supports"] == "auto" else "0"
-        if j.get("infill") is not None:
-            proc["sparse_infill_density"] = f"{max(0, min(int(j['infill']), 100))}%"
-        return {"process": proc}
+        extra = {**(j.get("spool_temps") or {}), **(j.get("extra") or {})}
+        return T.overrides(j["supports"], j.get("infill"), j.get("walls"), j.get("brim", "auto"), extra)
 
     # ------------------------------------------------------------ self-test
     async def self_test(self) -> dict:

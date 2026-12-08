@@ -58,9 +58,8 @@ for f in (opts.get("load-settings", "").split(";") + opts.get("load-filaments", 
         fail(-5, "The input preset file is invalid and can not be parsed.")
     if data["type"] == "filament" and "PETG" in data["inherits"]:
         filament = "PETG"
-    if data["type"] == "process":
-        with open(log, "a") as fh:
-            fh.write(json.dumps({"process": data}) + "\n")
+    with open(log, "a") as fh:         # tests read the presets back ({"process": {...}}, {"filament": {...}}, ...)
+        fh.write(json.dumps({data["type"]: data}) + "\n")
 if "pipe" in opts:
     try:
         fd = os.open(opts["pipe"], os.O_WRONLY | os.O_NONBLOCK)

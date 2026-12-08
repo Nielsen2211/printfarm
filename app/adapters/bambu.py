@@ -81,6 +81,7 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
                 "unit": int(unit.get("id", 0)),
                 "slot": int(tray.get("id", 0)),
                 "type": tray.get("tray_type"),
+                "name": tray.get("tray_sub_brands") or "",     # Bambu's own spools (RFID): "PLA Basic"
                 "color": "#" + str(tray.get("tray_color", "FFFFFFFF"))[:6],
                 "remain": tray.get("remain"),
             })

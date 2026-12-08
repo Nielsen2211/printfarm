@@ -332,7 +332,7 @@ macOS universal dmg. The Linux build needs glibc 2.38+ (Raspberry Pi OS Trixie, 
   `run()` starts it with `nice`, reads progress from OrcaSlicer's `--pipe` (JSON lines) and `result.json`;
   `explain_exit()` turns its exit codes into the owner's words.
 - Presets: OrcaSlicer resolves `inherits` only for presets in its own settings folder, so each job writes tiny user
-  presets (`"from": "User", "inherits": "<system preset>"` + our changes: supports, infill) into
+  presets (`"from": "User", "inherits": "<system preset>"` + our changes from `tuning.overrides()`) into
   `<data>/slicer/orca-data/user/default/{machine,process,filament}/` and passes `--datadir` there; `system/` is a link to
   the install's `resources/profiles`. The files are removed after the job.
 - `profiles.py`: release builds ship presets only as a binary cache, so the app carries `orca_profiles.json.gz`
@@ -343,6 +343,17 @@ macOS universal dmg. The Linux build needs glibc 2.38+ (Raspberry Pi OS Trixie, 
   the model (`sliced_from` in the file's meta, the model's picture when the G-code has none). Bambu printers get a
   sliced `.gcode.3mf`, everyone else `.gcode` (one file per plate). The last choice per printer is remembered
   (setting `slicer.printers`). Event `file_sliced` {job_id, file_id, name}.
+- Own settings (`tuning.py`): the dialog shows Quality as Fast / Normal / Fine (`profiles.quality_levels()`: the
+  printer's default quality and the nearest thicker/thinner one; the full list is under "More settings"). "More
+  settings" holds supports, infill, walls, brim and the `SETTINGS` list (OrcaSlicer keys by group, served by
+  `GET /api/slicer/tuning`, labels translated in `lang/da/slicer.js`, the server reads the same Danish), plus any other
+  OrcaSlicer key by name (`section_of()` puts it in the process, filament or printer preset). Values are checked by
+  `clean_extra()`. Saved sets ("My settings") live in setting `slicer.profiles` (`/api/slicer/profiles`).
+- Filament preset: the spool loaded in the printer (Filament module, read-only SQL) decides. `match_filament()` finds
+  the maker's own OrcaSlicer preset (Polymaker PolyTerra, eSUN PLA+, Bambu PLA Matte...), else Generic with the
+  spool's own temperatures added at slice time. A preset the owner picks for a filament is remembered per product
+  (setting `slicer.spools`). Without a spool: a Bambu spool read by the AMS (`tray_sub_brands`), else the AMS type.
+  `options` returns `filament_reason` and the dialog says in one line which preset is used and why.
 - Library: `.stl`, `.obj`, `.step` are kept as 3D models (`model_meta()`: size, triangles and a small shaded picture
   drawn in pure Python by `models.py`); the queue never takes them. `.3mf` projects without G-code can be sliced with the
   settings saved in them.

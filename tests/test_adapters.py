@@ -26,11 +26,13 @@ def test_bambu_finish_and_error():
 def test_bambu_ams_and_partial_merge():
     raw = {}
     _deep_merge(raw, {"gcode_state": "RUNNING", "mc_percent": 5, "ams": {"ams": [
-        {"id": "0", "tray": [{"id": "0", "tray_type": "PLA", "tray_color": "FF0000FF", "remain": 80}, {"id": "1"}]}]}})
+        {"id": "0", "tray": [{"id": "0", "tray_type": "PLA", "tray_color": "FF0000FF", "remain": 80,
+                              "tray_sub_brands": "PLA Basic"}, {"id": "1"}]}]}})
     _deep_merge(raw, {"mc_percent": 6})  # P1/A1 send only what changed
     st = parse_report(raw)
     assert st.progress == 6 and st.status == Status.PRINTING
-    assert st.extra["ams"] == [{"unit": 0, "slot": 0, "type": "PLA", "color": "#FF0000", "remain": 80}]
+    assert st.extra["ams"] == [{"unit": 0, "slot": 0, "type": "PLA", "name": "PLA Basic", "color": "#FF0000",
+                                 "remain": 80}]
 
 
 def test_moonraker():

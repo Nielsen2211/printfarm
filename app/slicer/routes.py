@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..i18n import tr
 from ..settings import Module, register_module
 from . import da  # noqa: F401 - Danish texts
+from . import tuning as T
 from .engine import SlicerError, check_platform
 from .preview import Previews
 from .service import SliceService
@@ -29,6 +30,11 @@ class SliceIn(BaseModel):
     filament: str = Field("", max_length=200)
     supports: str = "off"
     infill: int | None = Field(None, ge=0, le=100)
+    walls: int | None = Field(None, ge=1, le=20)
+    brim: str = "auto"
+    extra: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    profile: str = Field("", max_length=20)
+    spool_id: int | None = None
     copies: int = Field(1, ge=1, le=50)
     plate: int = Field(0, ge=0, le=200)
     use_file_settings: bool = False
@@ -36,8 +42,25 @@ class SliceIn(BaseModel):
     place: dict | None = None
 
 
+class ProfileIn(BaseModel):
+    name: str = Field(..., max_length=60)
+    supports: str = "off"
+    infill: int | None = Field(None, ge=0, le=100)
+    walls: int | None = Field(None, ge=1, le=20)
+    brim: str = "auto"
+    extra: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+
+
 class PathIn(BaseModel):
     path: str = Field("", max_length=500)
+
+
+def _text(v) -> str | None:
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    return str(v)
 
 
 def create_router(app, db, manager, data_dir: Path) -> APIRouter:
@@ -120,9 +143,42 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
     def slice_file(p: SliceIn):
         try:
             return svc.submit(p.file_id, p.machine, p.process, p.filament, p.printer_id, p.supports, p.infill,
-                              p.copies, p.plate, p.use_file_settings, place=p.place)
+                              p.copies, p.plate, p.use_file_settings, place=p.place, walls=p.walls, brim=p.brim,
+                              extra={k: _text(v) for k, v in p.extra.items()}, profile=p.profile,
+                              spool_id=p.spool_id)
         except SlicerError as e:
             fail(e)
+
+    # ---------------------------------------------------------- own settings
+    profiles = T.Profiles(app.state.settings)
+
+    @r.get("/api/slicer/tuning")
+    def tuning():
+        """The settings the slice dialog offers under "More settings", and the owner's saved sets."""
+        return {**T.spec(), "profiles": profiles.all()}
+
+    def save_profile(p: ProfileIn, pid: str | None = None):
+        data = p.model_dump()
+        data["extra"] = {k: _text(v) for k, v in p.extra.items()}
+        try:
+            return profiles.save(data, pid)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except KeyError:
+            raise HTTPException(404, tr("Not found"))
+
+    @r.post("/api/slicer/profiles", status_code=201)
+    def add_profile(p: ProfileIn):
+        return save_profile(p)
+
+    @r.put("/api/slicer/profiles/{pid}")
+    def change_profile(pid: str, p: ProfileIn):
+        return save_profile(p, pid)
+
+    @r.delete("/api/slicer/profiles/{pid}", status_code=204)
+    def delete_profile(pid: str):
+        if not profiles.delete(pid):
+            raise HTTPException(404, tr("Not found"))
 
     previews = Previews(svc.engine.root / "preview")
 

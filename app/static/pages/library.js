@@ -444,7 +444,7 @@ async function fileDialog(id, reload) {
     <div class="q-file-head"><div class="pic">${f.thumbnail_url ? `<img src="${esc(f.thumbnail_url)}" alt="">` : icon("box", "lg")}</div>
       <div><h2>${esc(f.name)}</h2><div class="hint" style="word-break:break-all">${esc(f.filename)}</div>
         ${!f.sliced && !sliceable(f) ? `<div class="alert warn" style="margin-top:.7rem">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf.")}</span></div>` : ""}
-        ${f.sliced_from ? `<p class="hint" style="margin-top:.5rem">${t("Sliced from")} <a href="#" id="fd-src">${esc(f.sliced_from.name)}</a>${f.sliced_from.settings ? ` · ${esc(f.sliced_from.settings)}` : ""}</p>` : ""}
+        ${f.sliced_from ? `<p class="hint" style="margin-top:.5rem">${t("Sliced from")} <a href="#" id="fd-src">${esc(f.sliced_from.name)}</a>${f.sliced_from.settings ? ` · ${esc(f.sliced_from.settings)}` : ""}${f.sliced_from.changes ? ` · ${esc(f.sliced_from.changes)}` : ""}</p>` : ""}
         <div class="btn-row" style="margin-top:1rem">${sliceable(f) ? `<button class="btn primary" id="fd-slice">${icon("layers")}${t("Slice")}</button>`
           : `<button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
           <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button>

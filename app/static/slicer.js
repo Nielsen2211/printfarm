@@ -60,12 +60,16 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
 
   const printers = printersList().filter((p) => (p.capabilities || []).includes("print"));
   const projectSettings = /\.3mf$/i.test(file.filename) && !!file.printer_model;
-  const state = { printer: printers[0]?.id ?? "other", opts: null, machine: "", fileSettings: projectSettings };
+  const state = { printer: printers[0]?.id ?? "other", opts: null, machine: "", fileSettings: projectSettings,
+    tune: blankTune(), more: false, saving: false };
+  let tuning = { settings: [], groups: [], profiles: [] };
+  const loadTuning = async () => { tuning = await api("/api/slicer/tuning").catch(() => tuning); };
 
   const fetchOpts = async () => {
     const q = state.printer !== "other" ? `printer_id=${state.printer}` : `machine=${encodeURIComponent(state.machine)}`;
     state.opts = await act(() => api(`/api/slicer/options?${q}`));
     if (state.opts && state.printer !== "other") state.machine = state.opts.machine;
+    if (state.opts) state.tune = tuneFrom(state.opts, tuning.profiles);
     if (state.opts?.bed) view?.setBed(state.opts.bed);
     draw();
   };
@@ -76,9 +80,15 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
 
   function draw() {
     const o = state.opts;
+    const tn = state.tune;
     const fil = o?.filaments.find((f) => f.name === o.filament);
     const ftype = state.ftype || fil?.type || "PLA";
     const ofType = (o?.filaments || []).filter((f) => f.type === ftype);
+    const levels = o?.levels || {};
+    const lvKeys = ["fast", "normal", "fine"].filter((k) => levels[k]);
+    const level = lvKeys.find((k) => levels[k] === o?.process);
+    const custom = o && !level ? o.processes.find((p) => p.name === o.process) : null;
+    const changed = tuneSummary(tn);
     body.innerHTML = `<form class="form" id="sl-form">
       <div class="field"><label for="sl-printer">${t("Printer")}</label>
         <select id="sl-printer">${printers.map((p) => `<option value="${p.id}" ${String(p.id) === String(state.printer) ? "selected" : ""}>${esc(p.name)}${p.model ? ` · ${esc(p.model)}` : ""}</option>`).join("")}
@@ -89,21 +99,22 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
       ${projectSettings ? `<label class="sl-check"><input type="checkbox" id="sl-own" ${state.fileSettings ? "checked" : ""}> ${t("Use the settings saved in the file")}</label>` : ""}
       ${o && !o.machine && state.printer !== "other" ? `<div class="alert warn">${icon("alert")}<span>${t("No OrcaSlicer profile fits this printer's model. Choose “Another printer…” and pick the model.")}</span></div>` : ""}
       ${o?.machine && !state.fileSettings ? `
-        <div class="two">${o.machines.length > 1 ? `<div class="field"><label for="sl-mach">${t("Nozzle")}</label><select id="sl-mach">${o.machines.map((m) =>
-          `<option value="${esc(m.name)}" ${m.name === o.machine ? "selected" : ""}>${esc(m.label)}</option>`).join("")}</select></div>` : ""}
-        <div class="field"><label for="sl-proc">${t("Quality")}</label><select id="sl-proc">${o.processes.map((p) =>
-          `<option value="${esc(p.name)}" ${p.name === o.process ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></div></div>
+        <div class="field"><label>${t("Quality")}</label>${lvKeys.length > 1
+          ? segmented("sl-level", [...lvKeys.map((k) => [k, LEVELS[k]()]), ...(custom ? [["custom", custom.label]] : [])], level || "custom")
+          : qualitySelect(o)}</div>
         <div class="field"><label for="sl-type">${t("Filament")}</label><div class="sl-fil">
           <select id="sl-type" aria-label="${t("Filament type")}">${types().map((x) => `<option ${x === ftype ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
-          <select id="sl-fil" aria-label="${t("Filament profile")}">${ofType.map((f) => `<option value="${esc(f.name)}" ${f.name === o.filament ? "selected" : ""}>${esc(f.label)}</option>`).join("")}</select></div></div>
-        <div class="field"><label>${t("Supports")}</label>${segmented("sl-sup", [["off", t("None")], ["auto", t("From the plate")], ["everywhere", t("Everywhere")]], o.supports || "off")}</div>
-        <div class="two"><div class="field"><label for="sl-infill">${t("Infill")}</label><span class="sl-pct"><input id="sl-infill" type="number" min="0" max="100" inputmode="numeric" value="${o.infill ?? ""}" placeholder="${t("Default")}"><span>%</span></span></div>
-        ${/\.3mf$/i.test(file.filename) ? "" : `<div class="field"><label for="sl-copies">${t("Copies on the plate")}</label>${counter("sl-copies", 1, 1, 50)}</div>`}</div>` : ""}
+          <select id="sl-fil" aria-label="${t("Filament profile")}">${ofType.map((f) => `<option value="${esc(f.name)}" ${f.name === o.filament ? "selected" : ""}>${esc(f.label)}</option>`).join("")}</select></div>
+          ${o.filament ? spoolHint(o, ftype) : ""}</div>
+        ${/\.3mf$/i.test(file.filename) ? "" : `<div class="field"><label for="sl-copies">${t("Copies on the plate")}</label>${counter("sl-copies", state.copies || 1, 1, 50)}</div>`}
+        ${tuning.profiles.length ? `<div class="field"><label for="sl-prof">${t("My settings")}</label><select id="sl-prof">
+          <option value="">${t("None")}</option>${tuning.profiles.map((p) => `<option value="${esc(p.id)}" ${p.id === tn.profile ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>` : ""}
+        <details class="more sl-more" id="sl-more" ${state.more ? "open" : ""}><summary>${t("More settings")}${changed ? ` <span class="hint">· ${esc(changed)}</span>` : ""}</summary>
+          ${moreHtml(o, tn)}</details>` : ""}
       <div class="btn-row end"><button type="button" class="btn ghost" id="sl-cancel">${t("Cancel")}</button>
         <button class="btn primary" id="sl-go" ${(o?.machine || state.fileSettings) ? "" : "disabled"}>${icon("layers")}${t("Slice")}</button></div>
       ${o?.output === "3mf" ? `<p class="hint">${t("Makes a .gcode.3mf for Bambu Lab.")}</p>` : ""}</form>`;
     wireCounters(body);
-    const pick = body.querySelector('[data-seg="sl-sup"]') ? wireSegmented(body, "sl-sup") : () => "off";
     $("#sl-cancel", body).onclick = close;
     $("#sl-printer", body).onchange = (e) => { state.printer = e.target.value === "other" ? "other" : +e.target.value; state.ftype = null;
       if (state.printer === "other") { state.opts = null; draw(); } else fetchOpts(); };
@@ -119,6 +130,9 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
       }, 200); };
       if (!state.machine) setTimeout(() => mi.focus(), 0);
     }
+    const copies = $("#sl-copies", body);
+    if (copies) copies.oninput = () => { state.copies = +copies.value || 1; };
+    if (body.querySelector('[data-seg="sl-level"]')) wireSegmented(body, "sl-level", (v) => { if (levels[v]) o.process = levels[v]; draw(); });
     const mach = $("#sl-mach", body);
     if (mach) mach.onchange = async () => {
       state.opts = await act(() => api(`/api/slicer/options?machine=${encodeURIComponent(mach.value)}${state.printer !== "other" ? `&printer_id=${state.printer}` : ""}`));
@@ -130,24 +144,107 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
       state.ftype = ty.value;
       const list = o.filaments.filter((f) => f.type === ty.value);
       o.filament = (list.find((f) => f.own && /generic/i.test(f.name)) || list.find((f) => f.own) || list.find((f) => /generic/i.test(f.name)) || list[0] || {}).name;
+      o.filament_reason = "manual";
       draw();
     };
     const fl = $("#sl-fil", body);
-    if (fl) fl.onchange = () => { o.filament = fl.value; };
+    if (fl) fl.onchange = () => { o.filament = fl.value; o.filament_reason = "manual"; draw(); };
     const pr = $("#sl-proc", body);
-    if (pr) pr.onchange = () => { o.process = pr.value; };
+    if (pr) pr.onchange = () => { o.process = pr.value; draw(); };
+    const prof = $("#sl-prof", body);
+    if (prof) prof.onchange = () => {
+      const p = tuning.profiles.find((x) => x.id === prof.value);
+      state.tune = p ? { ...blankTune(), ...pick(p, TUNE_KEYS), extra: { ...(p.extra || {}) }, profile: p.id } : blankTune();
+      draw();
+    };
+    const more = $("#sl-more", body);
+    if (more) { more.ontoggle = () => { state.more = more.open; }; wireMore(more, o); }
     $("#sl-form", body).onsubmit = async (e) => {
       e.preventDefault();
-      const inf = $("#sl-infill", body)?.value;
       const copies = +($("#sl-copies", body)?.value || 1);
       if (viewState && !viewState.fits) return toast(t("Too big for the plate"), "err");
       const place = viewState?.changed && copies === 1 ? { m: viewState.m, c: viewState.c } : null;
+      const tn = state.tune;
       const req = { file_id: file.id, printer_id: state.printer === "other" ? null : state.printer,
-        machine: o?.machine || "", process: $("#sl-proc", body)?.value || "", filament: $("#sl-fil", body)?.value || "",
-        supports: pick() || "off", infill: inf === "" || inf == null ? null : +inf, copies, place,
-        use_file_settings: !!state.fileSettings };
+        machine: o?.machine || "", process: o?.process || "", filament: $("#sl-fil", body)?.value || "",
+        supports: tn.supports, infill: tn.infill, walls: tn.walls, brim: tn.brim, extra: tn.extra, profile: tn.profile || "",
+        spool_id: o?.spool?.id ?? null,
+        copies, place, use_file_settings: !!state.fileSettings };
       const j = await act(() => api("/api/slicer/jobs", { method: "POST", body: req }));
       if (j) progress(j);
+    };
+  }
+
+  // "More settings": the simple overrides, the full quality list, OrcaSlicer's settings by group, any other key, save as mine
+  function moreHtml(o, tn) {
+    const known = new Set(tuning.settings.map((x) => x.key));
+    const others = Object.entries(tn.extra).filter(([k]) => !known.has(k));
+    return `<div class="sl-more-body">
+      ${o.machines.length > 1 ? `<div class="field"><label for="sl-mach">${t("Nozzle")}</label><select id="sl-mach">${o.machines.map((m) =>
+        `<option value="${esc(m.name)}" ${m.name === o.machine ? "selected" : ""}>${esc(m.label)}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label>${t("Supports")}</label>${segmented("sl-sup", [["off", t("None")], ["auto", t("From the plate")], ["everywhere", t("Everywhere")]], tn.supports)}</div>
+      <div class="two"><div class="field"><label for="sl-infill">${t("Infill")}</label>${numInput("sl-infill", tn.infill, 0, 100, "%")}</div>
+        <div class="field"><label for="sl-walls">${t("Walls")}</label>${numInput("sl-walls", tn.walls, 1, 20, "")}</div></div>
+      <div class="field"><label>${t("Brim")}</label>${segmented("sl-brim", [["auto", t("Auto")], ["on", t("Yes")], ["off", t("No")]], tn.brim)}</div>
+      ${o.levels && Object.keys(o.levels).length > 1 ? `<div class="field"><label for="sl-proc">${t("Quality profile")}</label>${qualitySelect(o)}</div>` : ""}
+      ${tuning.groups.map((g) => `<details class="more sl-group"><summary>${esc(t(g))}${groupCount(g, tn) ? ` <span class="hint">· ${groupCount(g, tn)}</span>` : ""}</summary><div class="sl-grid">
+        ${tuning.settings.filter((x) => x.group === g).map((x) => settingField(x, tn.extra[x.key])).join("")}</div></details>`).join("")}
+      <details class="more sl-group" ${others.length ? "open" : ""}><summary>${t("Other OrcaSlicer settings")}</summary>
+        <p class="hint">${t("Any setting by its OrcaSlicer name, e.g. wall_generator = arachne.")}</p>
+        ${others.map(([k, v]) => `<div class="sl-kv"><code>${esc(k)}</code><span>${esc(v)}</span>
+          <button type="button" class="btn ghost icon-only sm" data-rm="${esc(k)}" aria-label="${t("Remove")}">${icon("x")}</button></div>`).join("")}
+        <div class="sl-kv-add"><input id="sl-key" placeholder="${t("Setting name")}" autocomplete="off" spellcheck="false">
+          <input id="sl-val" placeholder="${t("Value")}" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn sm" id="sl-add">${t("Add")}</button></div></details>
+      ${state.saving ? `<div class="sl-kv-add"><input id="sl-pname" placeholder="${t("Name, e.g. Strong parts")}" maxlength="60" value="${esc(tuning.profiles.find((p) => p.id === tn.profile)?.name || "")}">
+          <button type="button" class="btn sm primary" id="sl-psave">${t("Save")}</button></div>`
+        : `<div class="btn-row"><button type="button" class="btn sm ghost" id="sl-save">${t("Save as my settings")}</button>
+          ${hasTune(tn) ? `<button type="button" class="btn sm ghost" id="sl-reset">${t("Use the defaults")}</button>` : ""}</div>`}</div>`;
+  }
+
+  function wireMore(box, o) {
+    const tn = state.tune;
+    const touched = () => {      // a changed value is no longer the saved set; keep the closed line up to date
+      tn.profile = "";
+      const ps = $("#sl-prof", body);
+      if (ps) ps.value = "";
+      const c = tuneSummary(tn);
+      box.querySelector("summary").innerHTML = `${t("More settings")}${c ? ` <span class="hint">· ${esc(c)}</span>` : ""}`;
+    };
+    wireSegmented(box, "sl-sup", (v) => { tn.supports = v; touched(); });
+    wireSegmented(box, "sl-brim", (v) => { tn.brim = v; touched(); });
+    const num = (id, key) => { const el = $(`#${id}`, box); el.oninput = () => { tn[key] = el.value === "" ? null : +el.value; touched(); }; };
+    num("sl-infill", "infill");
+    num("sl-walls", "walls");
+    box.querySelectorAll("[data-key]").forEach((el) => el.onchange = el.oninput = () => {
+      if (el.value === "") delete tn.extra[el.dataset.key]; else tn.extra[el.dataset.key] = el.value;
+      touched();
+    });
+    box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { delete tn.extra[b.dataset.rm]; touched(); draw(); });
+    const add = $("#sl-add", box);
+    if (add) add.onclick = () => {
+      const k = $("#sl-key", box).value.trim(), v = $("#sl-val", box).value.trim();
+      if (!/^[a-z][a-z0-9_]{1,63}$/.test(k)) return toast(t("Use the setting's OrcaSlicer name, like wall_loops"), "err");
+      if (!v) return $("#sl-val", box).focus();
+      tn.extra[k] = v; touched(); draw();
+    };
+    const sv = $("#sl-save", box);
+    if (sv) sv.onclick = () => { state.saving = true; draw(); setTimeout(() => $("#sl-pname", body)?.focus(), 0); };
+    const rs = $("#sl-reset", box);
+    if (rs) rs.onclick = () => { state.tune = blankTune(); draw(); };
+    const ps = $("#sl-psave", box);
+    if (ps) ps.onclick = async () => {
+      const name = $("#sl-pname", box).value.trim();
+      if (!name) return $("#sl-pname", box).focus();
+      const same = tuning.profiles.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      const data = { name, ...pick(tn, TUNE_KEYS), extra: tn.extra };
+      const p = await act(() => api(same ? `/api/slicer/profiles/${same.id}` : "/api/slicer/profiles",
+        { method: same ? "PUT" : "POST", body: data }), t("Saved"));
+      if (!p) return;
+      await loadTuning();
+      state.tune.profile = p.id;
+      state.saving = false;
+      draw();
     };
   }
 
@@ -197,7 +294,78 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
     }, 4000);
   }
 
+  const groupCount = (g, tn) => tuning.settings.filter((x) => x.group === g && tn.extra[x.key] != null).length;
+
+  await loadTuning();
   if (state.printer === "other") draw(); else fetchOpts();
+}
+
+// ---------------------------------------------------------------- own settings (helpers for the dialog)
+const TUNE_KEYS = ["supports", "infill", "walls", "brim"];
+const LEVELS = { fast: () => t("Fast"), normal: () => t("Normal"), fine: () => t("Fine") };
+const blankTune = () => ({ supports: "off", infill: null, walls: null, brim: "auto", extra: {}, profile: "" });
+const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
+const hasTune = (tn) => tn.supports !== "off" || tn.infill != null || tn.walls != null || tn.brim !== "auto" || Object.keys(tn.extra).length > 0;
+
+/** What the dialog starts with: the printer's last choices, or the saved set used last time. */
+function tuneFrom(o, profiles) {
+  const p = o.profile && profiles.find((x) => x.id === o.profile);
+  const src = p || o;
+  return { ...blankTune(), ...pick(src, TUNE_KEYS), supports: src.supports || "off", brim: src.brim || "auto",
+    extra: { ...(src.extra || {}) }, profile: p ? p.id : "" };
+}
+
+/** "supports, 25% infill, 3 more" for the closed "More settings" line. */
+function tuneSummary(tn) {
+  const bits = [];
+  if (tn.supports !== "off") bits.push(t("supports"));
+  if (tn.infill != null) bits.push(t("{n}% infill", { n: tn.infill }));
+  if (tn.walls != null) bits.push(t("{n} walls", { n: tn.walls }));
+  if (tn.brim === "on") bits.push(t("brim"));
+  if (tn.brim === "off") bits.push(t("no brim"));
+  const n = Object.keys(tn.extra).length;
+  if (n) bits.push(t("{n} more", { n }));
+  return bits.join(", ");
+}
+
+/** One plain line: which filament profile is used and why (the maker's own, or generic and why). */
+function spoolHint(o, ftype) {
+  const sp = o.spool;
+  const prof = (o.filaments || []).find((f) => f.name === o.filament);
+  const name = `<strong>${esc(prof?.label || o.filament || "")}</strong>`;
+  const generic = /^generic/i.test(o.filament || "");
+  const maker = esc(sp?.brand || "");
+  const why = o.filament_reason;
+  let text;
+  if (why === "manual") text = t("Uses {profile}, your own choice.", { profile: name });
+  else if (sp && why === "spool_chosen") text = t("Uses {profile}, which you chose for this filament before.", { profile: name });
+  else if (sp && !generic) text = t("Uses {profile} from {maker}, made for the spool in the printer.", { profile: name, maker });
+  else if (sp && sp.brand) text = t("Uses {profile} because OrcaSlicer doesn't know {maker}.", { profile: name, maker });
+  else if (sp) text = t("Uses {profile} because the spool has no maker.", { profile: name });
+  else if (why === "printer_spool") text = t("Uses {profile}, the printer read the Bambu spool.", { profile: name });
+  else if (why === "printer_type") text = t("Uses {profile} because the printer says {type} but not the maker.", { profile: name, type: esc(ftype) });
+  else if (why === "last_time") text = t("Uses {profile}, like last time on this printer.", { profile: name });
+  else text = t("Uses {profile}. Add the spool under Filament to get the maker's own profile.", { profile: name });
+  const temp = sp && generic && sp.extruder_temp && why !== "manual" ? ` ${t("Nozzle {temp} °C from the spool.", { temp: sp.extruder_temp })}` : "";
+  const dot = sp?.color_hex ? `<i class="sl-dot" style="background:${esc(sp.color_hex)}"></i>` : "";
+  return `<p class="hint sl-spool">${dot}<span>${text}${temp}</span></p>`;
+}
+
+const qualitySelect = (o) => `<select id="sl-proc" aria-label="${t("Quality profile")}">${o.processes.map((p) =>
+  `<option value="${esc(p.name)}" ${p.name === o.process ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select>`;
+
+const numInput = (id, v, min, max, unit) => `<span class="sl-pct"><input id="${id}" type="number" min="${min}" max="${max}" inputmode="numeric" value="${v ?? ""}" placeholder="${t("Default")}">${unit ? `<span>${unit}</span>` : ""}</span>`;
+
+function settingField(x, v) {
+  const id = `sl-x-${x.key}`;
+  const label = `<label for="${id}">${esc(t(x.label))}</label>`;
+  if (x.kind === "choice" || x.kind === "bool") {
+    const opts = x.kind === "bool" ? [["1", t("On")], ["0", t("Off")]] : x.choices.map(([cv, cl]) => [cv, cv === cl ? cl : t(cl)]);
+    return `<div class="field">${label}<select id="${id}" data-key="${esc(x.key)}"><option value="">${t("Default")}</option>${opts.map(([cv, cl]) =>
+      `<option value="${esc(cv)}" ${String(v) === cv ? "selected" : ""}>${esc(cl)}</option>`).join("")}</select></div>`;
+  }
+  return `<div class="field">${label}<span class="sl-pct"><input id="${id}" data-key="${esc(x.key)}" type="number" step="${x.kind === "int" ? 1 : "any"}"
+    ${x.min != null ? `min="${x.min}"` : ""} ${x.max != null ? `max="${x.max}"` : ""} inputmode="decimal" value="${esc(v ?? "")}" placeholder="${t("Default")}">${x.unit ? `<span>${esc(x.unit)}</span>` : ""}</span></div>`;
 }
 
 // ---------------------------------------------------------------- installing
@@ -236,11 +404,14 @@ registerSettingsSection({
         <div class="btn-row" id="sl-acts">${st.installed ? `<button class="btn sm" id="sl-test">${icon("check")}${t("Test slicing")}</button>
           ${st.kind === "own" ? `<button class="btn sm ghost" id="sl-rm">${t("Remove")}</button>` : ""}` : ""}</div>
         <div id="sl-res"></div>
+        ${st.installed ? `<div id="sl-profs"></div>` : ""}
         <details class="sl-adv"><summary>${t("Use another OrcaSlicer")}</summary>
           <form class="form" id="sl-pathf"><div class="field"><label for="sl-path">${t("Path to orca-slicer")}</label>
             <input id="sl-path" value="${esc(st.path)}" placeholder="/usr/bin/orca-slicer"></div>
             <div class="btn-row"><button class="btn sm">${t("Save")}</button></div></form></details></section>`;
       if (!st.installed) drawInstall($("#sl-inst", el), st, draw);
+      const profs = $("#sl-profs", el);
+      if (profs) drawProfiles(profs);
       const test = $("#sl-test", el);
       if (test) test.onclick = async () => {
         test.disabled = true;
@@ -262,3 +433,15 @@ registerSettingsSection({
     draw();
   },
 });
+
+/** Settings → Slicer: the saved setting sets ("My settings"), with delete. They are made in the slice dialog. */
+async function drawProfiles(box) {
+  const tu = await api("/api/slicer/tuning").catch(() => null);
+  if (!tu?.profiles?.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<h3 class="sl-sub">${t("My settings")}</h3><ul class="sl-profs-list">${tu.profiles.map((p) => `<li>
+    <div><strong>${esc(p.name)}</strong><span class="hint">${esc(tuneSummary(p) || t("Defaults"))}</span></div>
+    <button class="btn sm ghost" data-del="${esc(p.id)}">${t("Delete")}</button></li>`).join("")}</ul>`;
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (await act(() => api(`/api/slicer/profiles/${b.dataset.del}`, { method: "DELETE" }).then(() => true), t("Deleted"))) drawProfiles(box);
+  });
+}

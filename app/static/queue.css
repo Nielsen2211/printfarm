@@ -289,6 +289,26 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .sl-adv .form { margin-top: .7rem; max-width: 520px; }
 @media (max-width: 560px) { .sl-fil { grid-template-columns: minmax(0, 1fr); } }
 .sl-dialog .field > .segmented, .sl-dialog .field > .counter { align-self: flex-start; }
+.sl-more > summary .hint { font-weight: 500; }
+.sl-more-body { display: grid; gap: .9rem; padding-top: .6rem; }
+.sl-more-body .field { margin-top: 0; }
+.sl-group { margin: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
+.sl-group > summary { font-weight: 550; }
+.sl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; padding: .5rem 0 .3rem; }
+.sl-grid select, .sl-grid .sl-pct input { width: 100%; max-width: none; min-width: 0; }
+.sl-grid .sl-pct > span { color: var(--ink-3); font-size: .85rem; white-space: nowrap; }
+.sl-kv { display: flex; align-items: center; gap: .6rem; padding: .25rem 0; font-size: .9rem; }
+.sl-kv code { overflow-wrap: anywhere; }
+.sl-kv span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); }
+.sl-kv-add { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; }
+.sl-kv-add input { flex: 1; min-width: 0; }
+.sl-spool { display: flex; align-items: center; gap: .4rem; margin: .35rem 0 0; }
+.sl-dot { width: .7rem; height: .7rem; border-radius: 50%; flex: none; border: 1px solid var(--line); }
+.sl-sub { font-size: .95rem; margin: 1rem 0 .3rem; }
+.sl-profs-list { list-style: none; margin: 0; padding: 0; }
+.sl-profs-list li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.sl-profs-list li > div { display: grid; min-width: 0; }
+@media (max-width: 560px) { .sl-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* 3D plate view and layer view (viewer3d.js) */
 .sl-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
