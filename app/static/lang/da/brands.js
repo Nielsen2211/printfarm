@@ -10,20 +10,14 @@ addTranslations("da", {
   "Centauri Carbon, Centauri Carbon 2 …": "Centauri Carbon, Centauri Carbon 2 …",
   "Connects directly over your network. No account or code needed.": "Forbinder direkte over dit netværk. Ingen konto eller kode.",
   "On the printer's screen: open <b>Settings → Network</b> and connect it to your Wi-Fi.": "På printerens skærm: åbn <b>Indstillinger → Netværk</b>, og forbind den til dit Wi-Fi.",
-  "Type the <b>IP address</b> shown in the same menu. For a Centauri Carbon that is all.": "Skriv <b>IP-adressen</b>, der står i samme menu. For en Centauri Carbon er det alt.",
-  "Centauri Carbon 2 with an <b>access code</b> set: type that code too.": "Centauri Carbon 2 med en <b>adgangskode</b> slået til: skriv også koden.",
   "Neptune 4 and OrangeStorm Giga run Klipper: pick <b>Klipper</b> for those.": "Neptune 4 og OrangeStorm Giga kører Klipper: vælg <b>Klipper</b> til dem.",
-  "Only for a Centauri Carbon 2 with an access code (Settings → Network).": "Kun til en Centauri Carbon 2 med adgangskode (Indstillinger → Netværk).",
   "The printer and this computer must be on the same network.": "Printeren og denne computer skal være på samme netværk.",
   "Close Elegoo Slicer's device page or the Elegoo app if the printer says too many are connected.": "Luk enhedssiden i Elegoo Slicer eller Elegoo-appen, hvis printeren siger, at for mange er forbundet.",
-  "Centauri Carbon 2: check the access code under Settings → Network.": "Centauri Carbon 2: tjek adgangskoden under Indstillinger → Netværk.",
-  "The access code you set on the printer (Settings → Network).": "Adgangskoden, du har sat på printeren (Indstillinger → Netværk).",
 
   // Creality
   "K1, K1C, K1 Max, K2 Plus, Hi, Ender-3 V3 …": "K1, K1C, K1 Max, K2 Plus, Hi, Ender-3 V3 …",
   "Works with Creality's own firmware. No root and no account needed.": "Virker med Crealitys egen firmware. Ingen root og ingen konto.",
   "On the printer's screen: connect it to your Wi-Fi (the Wi-Fi icon or <b>Settings → Network</b>).": "På printerens skærm: forbind den til dit Wi-Fi (Wi-Fi-ikonet eller <b>Indstillinger → Netværk</b>).",
-  "Type the <b>IP address</b> shown there.": "Skriv <b>IP-adressen</b>, der står dér.",
   "Rooted with Moonraker/Fluidd? Then <b>Klipper</b> works too.": "Rootet med Moonraker/Fluidd? Så virker <b>Klipper</b> også.",
   "Older Ender-3 or Ender-5 without network: use <b>OctoPrint</b>.": "Ældre Ender-3 eller Ender-5 uden netværk: brug <b>OctoPrint</b>.",
   "Creality printers need no code.": "Creality-printere kræver ingen kode.",
@@ -45,4 +39,12 @@ addTranslations("da", {
 
   // Klipper example list, now that stock Creality has its own type
   "Voron, Sovol, Elegoo Neptune 4, rooted Creality …": "Voron, Sovol, Elegoo Neptune 4, rootet Creality …",
+  // Add printer: get the printer ready first
+  "Note the <b>IP address</b> shown in the same menu. For a Centauri Carbon that is all.": "Skriv <b>IP-adressen</b> ned, der står i samme menu. For en Centauri Carbon er det alt.",
+  "Centauri Carbon 2: open <b>Settings → LAN Only</b>. If an <b>access code</b> is turned on there, note it too.": "Centauri Carbon 2: åbn <b>Indstillinger → LAN Only</b>. Er der slået en <b>adgangskode</b> til dér, så skriv den også ned.",
+  "Only for a Centauri Carbon 2 with an access code (Settings → LAN Only).": "Kun til en Centauri Carbon 2 med adgangskode (Indstillinger → LAN Only).",
+  "Centauri Carbon 2: check the access code under Settings → LAN Only.": "Centauri Carbon 2: tjek adgangskoden under Indstillinger → LAN Only.",
+  "The access code on the printer's screen (Settings → LAN Only).": "Adgangskoden på printerens skærm (Indstillinger → LAN Only).",
+  "Note the <b>IP address</b> shown there. Nothing else to switch on: no code, no root, no account.": "Skriv <b>IP-adressen</b> ned, der står dér. Intet andet at slå til: ingen kode, ingen root, ingen konto.",
+  "Note the <b>IP address</b> shown there.": "Skriv <b>IP-adressen</b> ned, der står dér.",
 });
