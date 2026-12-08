@@ -249,3 +249,16 @@ def test_upcoming_next_job_per_printer(client):
     client.patch(f"/api/queue/items/{item['id']}", json={"held": True})
     up = client.get("/api/queue/upcoming").json()
     assert up["printers"][str(pid)]["next"] is None and up["counts"]["held"] == 1
+
+
+def test_plan_next_visit_includes_paused_and_error_printers(client):
+    paused = add_sim(client, "Paused one", initial="paused")
+    broken = add_sim(client, "Broken one", initial="error")
+    add_sim(client, "Fine one")
+    plan = client.get("/api/queue/plan").json()
+    first = next(r for r in plan["rounds"] if r["plates"] or r["starts"] or r["attention"])
+    att = {a["printer_id"]: a for a in first["attention"]}
+    assert set(att) == {paused, broken}
+    assert att[paused]["status"] == "paused" and att[paused]["reason"]
+    assert att[broken]["status"] == "error" and att[broken]["reason"]
+    assert all("attention" in r for r in plan["rounds"])

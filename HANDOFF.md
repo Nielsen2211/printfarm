@@ -29,6 +29,8 @@ What it does today (all merged to `main`):
   and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45).
   3D models in the queue are sliced for the printer that gets them (PR #47, newest).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
+- Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
+  under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
   Discord, webhook. ntfy was removed on purpose (Rasmus dislikes it).
