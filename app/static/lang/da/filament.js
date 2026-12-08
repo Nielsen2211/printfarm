@@ -305,4 +305,9 @@ addTranslations("da", {
   "Used on": "Bruges på",
   "Search": "Søg",
   "Done": "Færdig",
+  "Pick or type a brand": "Vælg eller skriv et mærke",
+  "Nothing found. Type the brand.": "Intet fundet. Skriv mærket.",
+  "New brand: {name}": "Nyt mærke: {name}",
+  "Your brands": "Dine mærker",
+  "All brands": "Alle mærker",
 });

@@ -120,7 +120,8 @@ class SalesService:
         s = self.prefs.all()
         s["has_logo"] = bool(s["logo"] and self.dir and (self.dir / s["logo"]).exists())
         s["sender"] = self.biz.settings()["sender"]
-        s["currency"] = self.biz.settings()["currency"]
+        b = self.biz.settings()
+        s["currency"], s["currency_code"] = b["currency"], b["currency_code"]
         return s
 
     def update_settings(self, changes: dict) -> dict:

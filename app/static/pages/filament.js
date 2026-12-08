@@ -6,6 +6,8 @@ import { t } from "../i18n.js";
 import { $, esc, api, act, confirmModal, fmtDur, fmtWhen, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { onMessage } from "../store.js";
 import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "../modal.js";
+import { currencySelect } from "../money.js";
+import { combo } from "../combo.js";
 import { STATE_LABEL, STATE_PILL, MATERIALS, COLORS, WEIGHTS, sw, spoolName, spoolLong, fmtM, extraInputs, readExtra, extraRows } from "../filament-common.js";
 import { cat, loadCatalog, drawTypes, drawPlaces, filamentFinder, bindFinder, placeOptions, settingsExtras, typeDetail } from "../filament-catalog.js";
 import "../filament-labels.js";
@@ -274,7 +276,7 @@ function drawSettings(body) {
     <p class="lead" style="margin:0">${t("Used to work out the price of each print. A spool's own price is used when it's entered; otherwise the default price.")}</p>
     <div class="two">
       <div class="field"><label for="dp">${t("Default price per kg of filament")}</label><input id="dp" type="number" step="0.01" min="0" value="${s.default_price_per_kg}"><span class="hint">${t("For prints where the spool is unknown.")}</span></div>
-      <div class="field"><label for="cu">${t("Currency")}</label><input id="cu" maxlength="8" value="${esc(s.currency)}"></div>
+      <div class="field"><label for="cu">${t("Currency")}</label>${currencySelect("cu", s.currency_code)}<span class="hint">${t("Used for every price in Spoolmill.")}</span></div>
     </div>
     <div class="two">
       <div class="field"><label for="kwh">${t("Electricity price per kWh")}</label><input id="kwh" type="number" step="0.01" min="0" value="${s.kwh_price}"></div>
@@ -287,7 +289,7 @@ function drawSettings(body) {
   $("#fs").onsubmit = async (e) => {
     e.preventDefault();
     const r = await act(() => api("/api/filament/settings", { method: "PUT", body: {
-      default_price_per_kg: +$("#dp").value || 0, currency: $("#cu").value.trim() || "kr", kwh_price: +$("#kwh").value || 0,
+      default_price_per_kg: +$("#dp").value || 0, currency: $("#cu").value, kwh_price: +$("#kwh").value || 0,
       printer_watts: +$("#w").value || 0, low_g: +$("#low").value || 0 } }), t("Saved"));
     if (r) load();
   };
@@ -512,7 +514,7 @@ function spoolForm(spool = null, preset = {}) {
           <span id="more-cols">${more.map((h) => `<input type="color" class="xcol" value="${esc(h)}" aria-label="${t("Colour")}">`).join("")}</span>
           <button type="button" class="btn ghost sm" id="add-col" title="${t("Several colours on one spool")}">+</button></div></div>
       <div class="two">
-        <div class="field"><label for="brand">${t("Brand")} <span class="hint">(${t("optional")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="Bambu, Prusament, eSun …" list="brands"></div>
+        <div class="field"><label for="brand">${t("Brand")} <span class="hint">(${t("optional")})</span></label><input id="brand" value="${esc(v.brand)}" maxlength="60" placeholder="${t("Pick or type a brand")}"></div>
         <div class="field"><label for="price">${t("Price per spool")} (${esc(cur())})</label><input id="price" type="number" min="0" step="0.01" value="${v.price || ""}" placeholder="0">
           <span class="hint" id="perkg"></span></div>
       </div>
@@ -529,7 +531,7 @@ function spoolForm(spool = null, preset = {}) {
         ${extraInputs(cat.fields, "spool", v.extra)}
         <div class="field"><label for="note">${t("Note")}</label><textarea id="note" maxlength="500">${esc(v.note)}</textarea></div></div></details>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${isEdit ? t("Save") : t("Add")}</button></div>
-    </form><datalist id="brands">${[...new Set([...cat.vendors.map((x) => x.name), ...spools.map((s) => s.brand)].filter(Boolean))].map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`, { wide: true });
+    </form>`, { wide: true });
 
   const press = (box, btn) => box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
   const mats = m.querySelector("#mats"), mat = m.querySelector("#material");
@@ -574,6 +576,26 @@ function spoolForm(spool = null, preset = {}) {
   // picking a filament from the finder fills in the form
   const finder = m.querySelector(".f-finder");
   if (finder) bindFinder(finder);
+  // brand: a list of the brands you use and every maker in the community database; picking one fills in
+  // what that maker usually sells (your own last spool of it first), unless you already picked a filament above
+  combo(brand, { items: brandItems, empty: t("Nothing found. Type the brand."), newText: (q) => t("New brand: {name}", { name: q }),
+    onPick: async (name, item) => {
+      if (!item || isEdit || linked) return;
+      const info = await api(`/api/filament/makers/info?name=${encodeURIComponent(name)}`).catch(() => null);
+      if (!info || brand.value.trim() !== name) return;
+      const last = info.last || {};
+      const makes = info.materials || [];
+      const curMat = mat.value.trim().toUpperCase();
+      const material = last.material || (makes.some((x) => x.toUpperCase() === curMat) ? null : makes[0]);
+      if (material) { mat.value = material; press(mats, [...mats.querySelectorAll("button")].find((b) => b.dataset.v === material.toUpperCase())); }
+      const g = last.net_weight_g || info.net_weight_g;
+      if (g) { net.value = Math.round(g); press(wts, [...wts.querySelectorAll("button")].find((b) => b.dataset.v === String(net.value))); }
+      const empty = last.empty_spool_g ?? info.empty_spool_g;
+      if (empty != null) m.querySelector("#empty").value = Math.round(empty);
+      const dia = last.diameter || info.diameter;
+      if (dia) m.querySelector("#dia").value = dia == 2.85 ? "2.85" : "1.75";
+      refreshPrice();
+    } });
   if (finder) finder.addEventListener("pick", (e) => {
     const p = e.detail;
     linked = p.id;
@@ -614,6 +636,15 @@ function spoolForm(spool = null, preset = {}) {
     }
     if (r) { closeModal(); await load(); }
   };
+}
+
+// Brands for the add-spool form: yours first (with how many spools), then every maker in the community database.
+async function brandItems() {
+  const r = await api("/api/filament/makers").catch(() => null);
+  const list = r?.makers || [...new Set([...cat.vendors.map((x) => x.name), ...spools.map((s) => s.brand)].filter(Boolean))]
+    .map((name) => ({ name, own: true, spools: 0 }));
+  return list.map((x) => ({ value: x.name, group: x.own ? t("Your brands") : t("All brands"),
+    hint: x.spools ? t("{n} in stock", { n: x.spools }) : "" }));
 }
 
 // ---------------------------------------------------------------- dashboard + printer drawer

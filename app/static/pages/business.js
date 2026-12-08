@@ -4,6 +4,7 @@ import "../lang/da/business.js";
 import { registerPage } from "../router.js";
 import { $, esc, api, toast, act, confirmModal, icon, pageHead, emptyState, deferWhileTouching } from "../ui.js";
 import { t, LOCALE } from "../i18n.js";
+import { withSymbol, currencySelect } from "../money.js";
 import { onMessage } from "../store.js";
 import { registerSetupStep } from "../setup.js";
 import { renderCalc, renderDocs, renderDoc, salesOverview, orderInvoiceButton } from "../business-sales.js";
@@ -24,7 +25,7 @@ const PAGES = [
 // ---------------------------------------------------------------- formatting
 export const cur = () => B.settings?.currency || "kr";
 export const num = (v, d = 0) => Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: d });
-export const money = (v) => `${Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur())}`;
+export const money = (v) => withSymbol(Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), esc(cur()));
 const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) : "";
 const fmtDateTime = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 export const fmtDay = (s) => s ? new Date(s + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }) : "";
@@ -266,12 +267,12 @@ function settingsForm() {
     <div class="two">${field("order_prefix", t("Order number starts with"), { value: s.order_prefix, hint: t("E.g. \"PF-\". Can be empty.") })}
       ${field("next_order_number", t("Next order number"), { type: "number", value: s.next_order_number, attrs: 'min="1"' })}</div>
     <div class="two">${field("filament_price_per_kg", t("Filament price"), { type: "number", value: s.filament_price_per_kg, attrs: 'min="0" step="any"', unit: `${esc(cur())}/kg`, hint: t("Used to work out cost price if a product doesn't have its own.") })}
-      ${field("currency", t("Currency"), { value: s.currency, attrs: 'maxlength="8"' })}</div>
+      <div class="field"><label for="currency">${t("Currency")}</label>${currencySelect("currency", s.currency_code)}<span class="hint">${t("Used for every price in Spoolmill.")}</span></div></div>
     <p class="hint">${t("The business part is turned on and off under")} <a href="#/settings">${t("Settings → Features")}</a>. ${t("Your data stays.")}</p>`,
   async (v) => {
     const body = {
       order_prefix: v.order_prefix, next_order_number: v.next_order_number || 1,
-      filament_price_per_kg: v.filament_price_per_kg ?? 0, currency: v.currency || "kr",
+      filament_price_per_kg: v.filament_price_per_kg ?? 0, currency: v.currency,
       sender: { name: v.s_name, address: v.s_address, zip: v.s_zip, city: v.s_city, phone: v.s_phone, email: v.s_email },
     };
     const s2 = await act(() => api("/api/business/settings", { method: "PUT", body }), t("Saved"));
