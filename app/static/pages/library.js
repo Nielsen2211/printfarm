@@ -46,7 +46,8 @@ registerPage({
   match: /^library$/,
   render(main) {
     main.innerHTML = pageHead(t("Library"), t("Your print files."),
-      `<label class="btn primary" for="lib-file">${icon("upload")}${t("Upload files")}</label>`) + `
+      `<a class="btn" href="#/models">${icon("search")}${t("Find models")}</a>
+       <label class="btn primary" for="lib-file">${icon("upload")}${t("Upload files")}</label>`) + `
       <input type="file" id="lib-file" multiple accept="${accept()}" hidden>
       <div id="lib-up"></div>
       <div id="lib-root"><div class="empty"><span class="spinner"></span></div></div>`;
@@ -80,7 +81,8 @@ registerPage({
 
 function drawEmpty() {
   $("#lib-root").innerHTML = `<label class="drop q-bigdrop" for="lib-file">${icon("upload", "lg")}<strong>${t("Drag your print files here")}</strong>
-    <span class="hint">${slicerOn() ? t("or click to choose. .gcode, .3mf, or 3D models (.stl, .obj, .step) to slice here.") : t("or click to choose. Sliced .gcode, .bgcode or .3mf.")}</span></label>`;
+    <span class="hint">${slicerOn() ? t("or click to choose. .gcode, .3mf, or 3D models (.stl, .obj, .step) to slice here.") : t("or click to choose. Sliced .gcode, .bgcode or .3mf.")}</span></label>
+    <p class="lib-find">${t("No file yet?")} <a href="#/models">${t("Find a model online")}</a></p>`;
 }
 
 // ---------------------------------------------------------------- frame: side panel + toolbar
