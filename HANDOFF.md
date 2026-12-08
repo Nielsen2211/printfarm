@@ -28,6 +28,9 @@ What it does today (all merged to `main`):
   printer's own: adapters fill `PrinterState.elapsed_s` (Moonraker, OctoPrint, PrusaLink, simulator); for the others the
   start is worked out from progress and time left (`job_elapsed` in `app/models.py`), never "when Spoolmill saw it".
 - File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
+  The queue sends a sliced Bambu file to similar models too (`app/queue/compat.py`): P1P <-> P1S, P1 -> X1 series,
+  X1/X1C/X1E among themselves. Not X1 -> P1 (lidar in start G-code), and A1, A1 mini, H2D/H2S, P2S only to the same model.
+  Open: printers' nozzle size is not checked against the file's nozzle yet.
 - Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43). Slice dialog with Fast / Normal /
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",
   and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45).
