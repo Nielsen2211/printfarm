@@ -31,18 +31,26 @@ export function registerSetupStep(step) {
 let draft = null;
 let index = 0;
 
-// One plain question instead of profiles: who are the prints for? Each answer maps to a profile.
-// "Many printers" is not a separate answer: selling with 10+ printers becomes the farm profile by itself.
+// No profiles and no jargon: two plain questions about facts people know (how many printers, and who the prints
+// are for). Spoolmill works out the profile itself, with a likely answer picked in advance.
 export const AUDIENCES = {
-  me: { profile: "hobby", icon: "home", label: () => t("For myself"),
-    text: () => t("At home or in a workshop. Selling a print to a friend now and then is fine too.") },
-  customers: { profile: "business", icon: "box", label: () => t("For customers"),
-    text: () => t("You sell prints. Adds orders, stock, quotes and invoices.") },
-  colleagues: { profile: "inhouse", icon: "building", label: () => t("For colleagues"),
-    text: () => t("You print parts and tools at work. Colleagues send you requests.") },
+  me: { profile: "hobby", icon: "home", label: () => t("No, only for myself"),
+    text: () => t("Selling a print to a friend now and then still counts as no.") },
+  customers: { profile: "business", icon: "box", label: () => t("Yes, I sell prints"),
+    text: () => t("Adds orders, stock, quotes and invoices.") },
+  colleagues: { profile: "inhouse", icon: "building", label: () => t("Yes, for colleagues at work"),
+    text: () => t("Colleagues send you requests for parts and tools.") },
 };
 export const audienceOf = (profile) => profile === "inhouse" ? "colleagues" : ["business", "farm"].includes(profile) ? "customers" : "me";
 const FARM_FROM = 10;  // printers
+// Answers to "How many printers do you have?", stored as a typical printer_count.
+const COUNTS = [{ n: 1, label: () => "1" }, { n: 2, label: () => t("2 to 9") }, { n: FARM_FROM, label: () => t("10 or more") }];
+const countOf = (n) => n >= FARM_FROM ? FARM_FROM : n >= 2 ? 2 : 1;
+// Selling with 10 or more printers is a print farm.
+export const profileFor = (audience, count) => {
+  const p = AUDIENCES[audience].profile;
+  return p === "business" && count >= FARM_FROM ? "farm" : p;
+};
 const defaultModules = (profile) => Object.fromEntries(store.modules.map((m) => [m.id, m.default_for.includes(profile)]));
 
 function freshDraft() {
@@ -144,23 +152,33 @@ registerSetupStep({
 
 registerSetupStep({
   id: "profile", order: 10, quick: true,
-  title: "Who do you print for?",
-  lead: "Not sure? Choose For myself. You can change it any time under Settings, and nothing is lost.",
+  title: "Two quick questions",
+  lead: "Spoolmill sets itself up from your answers. Not sure? Keep what is picked. You can always change it later under Settings.",
   render(el, d) {
+    const apply = (aud, count) => {
+      d.printer_count = count;
+      d.profile = profileFor(aud, count);
+      if (!d.modulesTouched) {
+        d.modules = defaultModules(d.profile);
+        // Many printers just for yourself: plate change rounds help there too.
+        if (count >= FARM_FROM && "rounds" in d.modules) d.modules.rounds = true;
+      }
+    };
     const drawIt = () => {
-      const cur = audienceOf(d.profile);
-      el.innerHTML = `<div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
+      const cur = audienceOf(d.profile), cnt = countOf(d.printer_count);
+      el.innerHTML = `<div class="field"><label>${t("How many printers do you have?")}</label>
+          <div class="segmented wz-count" style="justify-self:start" role="group" aria-label="${t("How many printers do you have?")}">${COUNTS.map((c) =>
+            `<button type="button" data-n="${c.n}" aria-pressed="${cnt === c.n}">${c.label()}</button>`).join("")}</div></div>
+        <div class="field" style="margin:1.6rem 0 .6rem"><label>${t("Do you print for other people?")}</label></div>
+        <div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
         <button class="choice" data-a="${k}" aria-pressed="${cur === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(a.icon)}</span><strong>${a.label()}</strong><p>${a.text()}</p></button>`).join("")}</div>
         ${d.full ? `<div class="field" style="margin-top:1.6rem;max-width:420px"><label for="fname">${cur === "me" ? t("What should your workshop be called?")
             : cur === "colleagues" ? t("What is your company or print room called?") : t("What is your business called?")} <span class="faint">(${t("optional")})</span></label>
           <input id="fname" maxlength="40" value="${esc(d.farm_name)}" placeholder="${cur === "me" ? t("E.g. Rasmus' workshop") : cur === "colleagues" ? t("E.g. Maintenance print room") : t("E.g. Nordic Prints")}">
           <span class="hint">${t("Shown at the top of the app.")}</span></div>` : ""}`;
-      $$("[data-a]", el).forEach((b) => b.onclick = () => {
-        if (audienceOf(d.profile) !== b.dataset.a) d.profile = AUDIENCES[b.dataset.a].profile;
-        if (!d.modulesTouched) d.modules = defaultModules(d.profile);
-        drawIt();
-      });
+      $$("[data-n]", el).forEach((b) => b.onclick = () => { apply(audienceOf(d.profile), +b.dataset.n); drawIt(); });
+      $$("[data-a]", el).forEach((b) => b.onclick = () => { apply(b.dataset.a, countOf(d.printer_count)); drawIt(); });
       $("#fname", el)?.addEventListener("input", (e) => { d.farm_name = e.target.value; });
     };
     drawIt();
@@ -230,7 +248,7 @@ registerSetupStep({
         ${row("password", auth.enabled ? "shield" : "lock", t("Login"), auth.enabled
           ? (auth.username ? t("You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` }) : t("Login with password is on."))
           : t("Not set up. Anyone on your Wi-Fi can use Spoolmill."))}
-        ${row("profile", aud.icon, aud.label(), aud.text())}
+        ${row("profile", aud.icon, t("Do you print for other people?"), `${aud.label()}. ${aud.text()}`)}
         ${row("printers", "printer", ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length }),
           ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready."))}
         ${row("modules", "sparkles", t("Features"),
