@@ -33,6 +33,9 @@ What it does today (all merged to `main`):
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
   Discord, webhook. ntfy was removed on purpose (Rasmus dislikes it).
 - Login, sessions, open API `/api/v1` with keys, HTTPS, encrypted printer codes, data retention.
+- More people with a role (optional, PR #50): Settings → Access → People adds a login as Owner, Operator (prints,
+  plates, queue, files, spools) or View only. Rules in `app/auth/roles.py`; new features are owner-only for writes
+  until listed there. With nobody added, nothing changes. In-house colleagues on `/request` stay separate.
 - Remote access: Tailscale guide, one-click public link (Tailscale Funnel or Cloudflare Tunnel, login always required).
 - Business (optional): products, production runs, stock, orders, packing/box maths, labels, price calculator,
   quotes, invoices, credit notes (PDF).
@@ -128,7 +131,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
   #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions
-  instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license. Read a PR's description for the details of a feature.
+  instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license, #50 more people with roles. Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
@@ -160,6 +163,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 6. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
 7. Ideas not started: carrier shipping APIs for business (only when he starts selling).
+   Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
+   and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from
+   `static/role.js` page by page if Rasmus finds it noisy. Possible later: per-person notifications, a log of who did what.
 8. **Decided against (don't start these):** AI failure detection on the camera (Obico-style). Rasmus dropped it on
    2026-12-08 to keep the hardware needs low (it is heavy for a Pi).
 
