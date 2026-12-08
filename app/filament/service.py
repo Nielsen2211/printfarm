@@ -259,20 +259,24 @@ class FilamentService:
         self._changed()
         self._notify("updated", sid)
 
-    def remove(self, sid: int, how: str) -> dict:
-        """Take a spool away for good: "used" (used up or thrown out) keeps it as empty, so statistics and
-        usage stay; "mistake" (added by mistake) deletes it. A spool in a printer comes out of the printer,
-        but not while that printer is printing with it (the usage of the print would be lost)."""
-        if how not in ("used", "mistake"):
+    def remove(self, sid: int, how: str = "auto") -> dict:
+        """Take a spool away. "auto" (what the app uses): a spool that was used in prints is kept as empty,
+        so statistics and usage stay; one that never was is deleted. "used" always keeps it, "mistake" always
+        deletes it. A spool in a printer comes out of the printer, but not while that printer is printing
+        with it (the usage of the print would be lost)."""
+        if how not in ("auto", "used", "mistake"):
             raise ValueError(tr("Choose why the spool goes"))
         row = self._row(sid)
         if self._view(row)["in_print"]:
             raise ValueError(tr("The printer is printing with this spool. Remove it when the print is done."))
+        if how == "auto":
+            used = self.db.one("SELECT 1 AS x FROM filament_usage WHERE spool_id = ? LIMIT 1", (sid,))
+            how = "used" if used or row["first_used_at"] else "mistake"
         if how == "used":
             self.set_state(sid, "empty")
         else:
             self.delete(sid)
-        return {"printer_id": row["printer_id"], "slot": row["slot"]}
+        return {"printer_id": row["printer_id"], "slot": row["slot"], "kept": how == "used"}
 
     def delete(self, sid: int):
         self.db.execute("DELETE FROM filament_spools WHERE id = ?", (sid,))

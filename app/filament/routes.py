@@ -67,7 +67,7 @@ class LoadIn(BaseModel):
 
 
 class RemoveIn(BaseModel):
-    how: str = Field(..., max_length=10)  # "used" or "mistake"
+    how: str = Field("auto", max_length=10)  # "auto", "used" or "mistake"
 
 
 class UnloadIn(BaseModel):
@@ -273,7 +273,7 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
         was = guard(svc.remove, sid, b.how)
         if was["printer_id"] and not was["slot"]:  # Klipper's active spool is gone
             await klipper.set_active_spool(manager, was["printer_id"], None)
-        return {"ok": True, "spool": svc.get(sid)}
+        return {"ok": True, "kept": was["kept"], "spool": svc.get(sid)}
 
     @r.post("/spools/{sid}/load")
     async def load(sid: int, b: LoadIn):
