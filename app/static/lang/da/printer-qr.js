@@ -1,0 +1,33 @@
+// Danish for the printer QR codes (printer-qr.js). English text -> Danish text. See ARCHITECTURE.md, "Language".
+import { addTranslations } from "../../i18n.js";
+
+addTranslations("da", {
+  "3D-printed tag": "3D-printet skilt",
+  "A4 sheet, 2 × 3 (90 × 90 mm)": "A4-ark, 2 × 3 (90 × 90 mm)",
+  "Address in the code": "Adresse i koden",
+  "Paper label": "Papiretiket",
+  "Model and placement": "Model og placering",
+  "Name and number under the code": "Navn og nummer under koden",
+  "No place set": "Uden plads",
+  "No spool matches.": "Ingen rulle passer.",
+  "No spools on the shelf. Add them under Filament.": "Ingen ruller på lager. Tilføj dem under Filament.",
+  "Now printing": "Printer nu",
+  "Open Spoolmill": "Åbn Spoolmill",
+  "Pick at least one printer.": "Vælg mindst én printer.",
+  "Print or save as PDF": "Print eller gem som PDF",
+  "QR codes": "QR-koder",
+  "QR codes for printers": "QR-koder til printere",
+  "Scan for status and actions": "Scan for status og handlinger",
+  "Search colour, material or #number": "Søg farve, materiale eller #nummer",
+  "Show everything": "Vis alt",
+  "Square 50 × 50 mm": "Kvadrat 50 × 50 mm",
+  "Square 80 × 80 mm": "Kvadrat 80 × 80 mm",
+  "Stick the code on the printer. A phone that scans it opens the printer, after logging in.": "Sæt koden på printeren. En telefon, der scanner den, åbner printeren efter login.",
+  "The file is downloaded. Open it in your slicer.": "Filen er hentet. Åbn den i din slicer.",
+  "The printer on this code was deleted. Print a new code from Printers.": "Printeren på denne kode er slettet. Print en ny kode under Printere.",
+  "The squares are under 0.8 mm. Choose a bigger tag if your phone can't read it.": "Firkanterne er under 0,8 mm. Vælg et større skilt, hvis telefonen ikke kan læse det.",
+  "This address only works on this computer. Open Spoolmill from its network address to get a code that works on phones.": "Denne adresse virker kun på denne computer. Åbn Spoolmill via netværksadressen for at få en kode, der virker på telefoner.",
+  "Which spool is in {name} now?": "Hvilken rulle sidder i {name} nu?",
+  "White plate, black code. One colour only: change filament at {h} mm.": "Hvid plade, sort kode. Kun én farve: skift filament ved {h} mm.",
+  "Your login can look, but not change anything.": "Dit login kan se, men ikke ændre noget.",
+});

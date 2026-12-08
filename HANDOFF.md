@@ -89,6 +89,16 @@ What it does today (all merged to `main`):
   type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
+- QR codes on printers (branch `printer-qr`, 2026-12-08): Printers → "QR codes" (or "QR code" in the printer window)
+  opens `#/printers/labels[/<ids>]`. Paper labels (50×30, 62×29 Brother, 40×30, squares 50/80 mm, A4 3×8 and 2×3) with
+  name, `#id`, model and placement, printed or saved as PDF from the browser's print window; and a 3D-printable tag
+  (3MF with a white plate and the code + "Name #id" raised 0.6 mm in black as two parts, or STL; change filament at
+  1.2 mm on one-colour printers), built in the browser by `app/static/qr-3d.js` (no dependencies, watertight mesh).
+  The code opens `#/printer/<id>` (`app/static/printer-qr.js`; `#/p/<id>` is the dashboard drawer used by
+  notifications): a phone page with status, current print, spool, Cleared / Resume / Pause / Stop and "Change spool"
+  (spools grouped by place). Login and roles as everywhere (viewer sees, no buttons; the server checks).
+  The address in the code is picked from this address, `spoolmill.local` and the LAN/Tailscale addresses
+  (never localhost if anything else exists). Tests: `tests/test_printer_qr.py`.
 
 ## 2. Rasmus' standing preferences (follow these)
 
@@ -222,16 +232,23 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    on a new computer (the vault key is never in a backup).
 7. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
-8. Ideas not started: carrier shipping APIs for business (only when he starts selling).
+8. **QR for storage places (next, Rasmus asked for it).** Waits for the storage places from the thread
+   "Forbedr Tilføj spoler med mærkeliste og valuta" to be merged. Plan agreed with Rasmus: a QR per place opens a phone
+   page with the spools there; tap a spool, "Put in printer", pick the printer (and AMS slot), the same from a computer.
+   Reuse `qrSvg`, the label sizes and `qr-3d.js` from `printer-qr.js`. Spool labels already exist (`filament-labels.js`);
+   they could get the 3D tag too. Printer ids are SQLite rowids: a deleted printer's code shows "Printer not found".
+   Check on a real phone (iPhone + Android camera app) that the code opens the page and returns after login, and
+   print a 3D tag on a Bambu with AMS (the 3MF's two parts should get two filaments).
+9. Ideas not started: carrier shipping APIs for business (only when he starts selling).
    Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
    and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from
    `static/role.js` page by page if Rasmus finds it noisy. Possible later: per-person notifications, a log of who did what.
-9. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
+10. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
    site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
    fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
    If a site has changed, fix its class in `app/findmodels/sites.py`. Next ideas: Thangs and Cults3D (Cults has an
    official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
-10. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
+11. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
    open-bambu-networking plugin does for OrcaSlicer). It signs commands with Bambu Studio's extracted key, needs the
    printers on the internet, and Bambu sent a cease-and-desist to a project doing the same in May 2026. Researched and
    dropped on 2026-12-08; Spoolmill stays on LAN mode.

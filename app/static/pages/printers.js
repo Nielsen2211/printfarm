@@ -8,6 +8,7 @@ function list(main) {
   const draw = () => {
     const ps = printersList();
     main.innerHTML = pageHead(t("Printers"), ps.length ? t("{n} printers in total", { n: ps.length }) : "",
+      (ps.length ? `<a class="btn" href="#/printers/labels">${icon("qr")}${t("QR codes")}</a>` : "") +
       `<a class="btn primary" href="#/printers/new">${icon("plus")}${t("Add printer")}</a>`) +
       `<div class="panel">${ps.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th class="hide-sm">${t("Placement")}</th><th class="hide-sm">${t("Type")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${ps.map((p) => `<tr class="link" data-id="${p.id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="tag">${esc(p.model)}</span>` : ""}</td>
