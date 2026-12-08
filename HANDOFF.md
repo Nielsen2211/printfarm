@@ -23,6 +23,10 @@ What it does today (all merged to `main`):
 - Printers: Bambu Lab LAN, Klipper/Moonraker, OctoPrint, PrusaLink, Elegoo (SDCP/CC2), stock Creality, Anycubic LAN mode,
   and a simulator. Network discovery, one-code adding, connection test, free names and placements (never rack codes).
 - Dashboard, "waiting for you" list, plate clearing, job history, live cameras, real maker photos per printer model.
+- History is a real print list (PR "history-print-list"): search, printer and result filters, paging, and a click opens
+  the print itself (`app/static/job-ui.js`, shared with Statistics; `#/history/<id>` opens one). Print time is the
+  printer's own: adapters fill `PrinterState.elapsed_s` (Moonraker, OctoPrint, PrusaLink, simulator); for the others the
+  start is worked out from progress and time left (`job_elapsed` in `app/models.py`), never "when Spoolmill saw it".
 - File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
 - Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43). Slice dialog with Fast / Normal /
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",

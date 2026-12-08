@@ -764,12 +764,21 @@ class Database:
         return self.one("SELECT * FROM print_jobs WHERE printer_id = ? AND ended_at IS NULL "
                         "ORDER BY started_at DESC LIMIT 1", (printer_id,))
 
-    def start_job(self, printer_id: int, name: str | None) -> int:
+    def start_job(self, printer_id: int, name: str | None, started_at: float | None = None) -> int:
         return self.execute("INSERT INTO print_jobs (printer_id, name, started_at) VALUES (?,?,?)",
-                            (printer_id, name, time.time()))
+                            (printer_id, name, started_at or time.time()))
 
-    def end_job(self, job_id: int, outcome: str):
-        self.execute("UPDATE print_jobs SET ended_at = ?, outcome = ? WHERE id = ?", (time.time(), outcome, job_id))
+    def set_job_start(self, job_id: int, started_at: float):
+        self.execute("UPDATE print_jobs SET started_at = ? WHERE id = ?", (started_at, job_id))
+
+    def end_job(self, job_id: int, outcome: str, elapsed_s: float | None = None):
+        """Close a print. elapsed_s is the printer's own print time; when given, the start is set from it."""
+        now = time.time()
+        if elapsed_s and elapsed_s > 0:
+            self.execute("UPDATE print_jobs SET started_at = ?, ended_at = ?, outcome = ? WHERE id = ?",
+                         (now - elapsed_s, now, outcome, job_id))
+        else:
+            self.execute("UPDATE print_jobs SET ended_at = ?, outcome = ? WHERE id = ?", (now, outcome, job_id))
 
     def history(self, limit=100, printer_id: int | None = None) -> list[dict]:
         where, params = "", []

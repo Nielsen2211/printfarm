@@ -60,14 +60,29 @@ class StatsService:
             (job_id, reason or None, note))
 
     # ---- queries ----------------------------------------------------
-    def jobs(self, since: float, printer_id: int | None = None, outcome: str | None = None, limit: int = 500) -> list[dict]:
+    def jobs(self, since: float, printer_id: int | None = None, outcome: str | None = None, limit: int = 500,
+             q: str = "", before: float | None = None, job_id: int | None = None) -> list[dict]:
+        """Prints with cost and notes, newest first. outcome "running" = not ended yet; q searches the print name;
+        before (a started_at) fetches the next page."""
         where, params = ["j.started_at >= ?"], [since]
         if printer_id is not None:
             where.append("j.printer_id = ?")
             params.append(printer_id)
-        if outcome:
+        if outcome == "running":
+            where.append("j.outcome IS NULL")
+        elif outcome:
             where.append("j.outcome = ?")
             params.append(outcome)
+        if q.strip():
+            where.append("(j.name LIKE ? ESCAPE '\\' OR m.filename LIKE ? ESCAPE '\\')")
+            like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            params += [like, like]
+        if before is not None:
+            where.append("j.started_at < ?")
+            params.append(before)
+        if job_id is not None:
+            where.append("j.id = ?")
+            params.append(job_id)
         rows = self.db.query(
             f"""SELECT j.*, p.name AS printer_name, n.error, n.progress, n.reason, n.note,
                        m.est_time_s, m.filename,
@@ -90,6 +105,13 @@ class StatsService:
             r["cost"] = round(r["filament_cost"] + r["energy_cost"], 2)
             r["usage_known"] = r.pop("usage_rows") > 0
         return rows
+
+    def job(self, job_id: int) -> dict | None:
+        rows = self.jobs(0, job_id=job_id, limit=1)
+        if not rows:
+            return None
+        rows[0]["currency"] = self.costs.get("currency")
+        return rows[0]
 
     def summary(self, days: int = 30) -> dict:
         days = max(1, min(int(days), 3650))

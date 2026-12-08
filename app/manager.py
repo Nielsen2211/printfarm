@@ -20,13 +20,14 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
 from .adapters import ADAPTERS, PrinterAdapter
 from .db import Database
-from .models import ACTIVE_STATUSES, AdapterError, PrinterState, Status
+from .models import ACTIVE_STATUSES, AdapterError, PrinterState, Status, job_elapsed
 from .i18n import tr
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,7 @@ class PrinterRuntime:
         self.adapter = adapter
         self.state = PrinterState()
         self.open_job_id: int | None = None
+        self.job_started_at: float | None = None  # started_at of the open job, to correct it without a database read
 
 
 def needs_attention(status: Status, plate_clear_pending: bool) -> str | None:
@@ -133,6 +135,7 @@ class PrinterManager:
         rt = PrinterRuntime(row, adapter)
         job = self.db.open_job(pid)
         rt.open_job_id = job["id"] if job else None
+        rt.job_started_at = job["started_at"] if job else None
         self.printers[pid] = rt
         try:
             await adapter.start()
@@ -161,19 +164,30 @@ class PrinterManager:
         is_active = new.status in ACTIVE_STATUSES
 
         if is_active and rt.open_job_id is None:
-            rt.open_job_id = self.db.start_job(pid, new.job_name)
+            # Spoolmill may first see a print long after it began (it was off, or the printer was just added):
+            # count from the printer's own start, not from the moment we noticed it.
+            ran = job_elapsed(new)
+            rt.job_started_at = time.time() - (ran or 0)
+            rt.open_job_id = self.db.start_job(pid, new.job_name, rt.job_started_at)
             self._set_pending(rt, False)
             self.events.emit("job_started", pid, {"job_id": rt.open_job_id, "name": new.job_name})
         elif rt.open_job_id is not None and new.status in (Status.FINISHED, Status.FAILED, Status.IDLE, Status.ERROR):
             outcome = {Status.FINISHED: "success", Status.FAILED: "failed",
                        Status.ERROR: "failed", Status.IDLE: "cancelled"}[new.status]
-            self.db.end_job(rt.open_job_id, outcome)
+            ran = new.elapsed_s if new.elapsed_s else old.elapsed_s if was_active else None
+            self.db.end_job(rt.open_job_id, outcome, ran)
             self.events.emit("job_finished", pid, {"job_id": rt.open_job_id, "outcome": outcome, "name": new.job_name})
-            rt.open_job_id = None
+            rt.open_job_id = rt.job_started_at = None
             if new.status in (Status.FINISHED, Status.FAILED):
                 self._set_pending(rt, True)
         elif was_active and new.status in (Status.FINISHED, Status.FAILED):
             self._set_pending(rt, True)
+        elif is_active and new.elapsed_s and rt.open_job_id is not None:
+            # The printer tells how long the print has run: keep the start in step (a pause or a late first sighting).
+            real_start = time.time() - new.elapsed_s
+            if rt.job_started_at is None or abs(real_start - rt.job_started_at) > 120:
+                rt.job_started_at = real_start
+                self.db.set_job_start(rt.open_job_id, real_start)
 
         if new.status == Status.IDLE and row["plate_clear_pending"] and old.status in (Status.FINISHED, Status.FAILED):
             # Some printers return to idle on their own once the plate is removed and confirmed.

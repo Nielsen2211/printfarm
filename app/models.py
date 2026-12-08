@@ -25,6 +25,7 @@ class PrinterState:
     status: Status = Status.OFFLINE
     progress: float | None = None        # 0..100
     remaining_s: int | None = None       # seconds left of the current job
+    elapsed_s: int | None = None         # seconds the current job has run, as the printer reports it (None = unknown)
     job_name: str | None = None
     layer: int | None = None
     total_layers: int | None = None
@@ -44,6 +45,16 @@ class PrinterState:
         d = asdict(self)
         d["status"] = self.status.value
         return d
+
+
+def job_elapsed(st: PrinterState) -> float | None:
+    """How long the current print has run: the printer's own number, else worked out from progress and time left."""
+    if st.elapsed_s is not None and st.elapsed_s > 0:
+        return float(st.elapsed_s)
+    p, left = st.progress, st.remaining_s
+    if p and left and 0 < p < 100:
+        return min(left * p / (100 - p), 30 * 86400)
+    return None
 
 
 class AdapterError(Exception):

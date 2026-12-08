@@ -46,6 +46,7 @@ def parse_status(status: dict, job: dict | None = None) -> PrinterState:
         status=st,
         progress=js.get("progress") if js else None,
         remaining_s=js.get("time_remaining") if active and js else None,
+        elapsed_s=js.get("time_printing") if active and js else None,
         job_name=name,
         nozzle_temp=pr.get("temp_nozzle"),
         nozzle_target=pr.get("target_nozzle"),

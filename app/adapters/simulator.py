@@ -54,6 +54,7 @@ class SimulatorAdapter(PrinterAdapter):
         frac = min(1.0, j["elapsed"] / j["duration"])
         self.state.progress = round(frac * 100, 1)
         self.state.remaining_s = int(j["duration"] - j["elapsed"])
+        self.state.elapsed_s = int(j["elapsed"])
         self.state.layer = int(frac * j["total_layers"])
         self.state.total_layers = j["total_layers"]
 

@@ -32,6 +32,7 @@ def parse(job: dict, printer: dict | None) -> PrinterState:
         status=status,
         progress=round(completion, 1) if completion is not None else None,
         remaining_s=prog.get("printTimeLeft") if status in (Status.PRINTING, Status.PAUSED) else None,
+        elapsed_s=prog.get("printTime") if status in (Status.PRINTING, Status.PAUSED) else None,
         job_name=Path(name).stem if name else None,
         nozzle_temp=tool.get("actual"),
         nozzle_target=tool.get("target"),

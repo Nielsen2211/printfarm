@@ -549,3 +549,17 @@ button.wz-sum:hover .wz-change { color: var(--accent); }
 .more-ways > summary, .sub-more > summary { cursor: pointer; font-weight: 650; }
 .more-ways > section:first-of-type { margin-top: 1.1rem !important; padding-top: 1rem; border-top: 1px solid var(--line); }
 .sub-more { padding-top: 1rem; border-top: 1px solid var(--line); }
+
+/* History: search, printer and result filters over the print list */
+.hist-filters { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
+.hist-filters .lib-search { flex: 1 1 240px; }
+.hist-filters .lib-search input { padding: .6rem 0; font-size: .95rem; }
+.hist-filters select { border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); padding: .6rem .8rem; max-width: 100%; }
+.hist-filters select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.hist-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+.hist-sum { margin: 0 0 .5rem; }
+@media (max-width: 640px) {
+  .hist-filters select { flex: 1 1 100%; }
+  .hist-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem; }
+  .hist-chips .chip { flex: none; }
+}
