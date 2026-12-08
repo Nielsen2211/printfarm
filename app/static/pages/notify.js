@@ -16,6 +16,9 @@ export const EVENT_LABEL = {
   drying_done: [t("Drying done"), t("A spool is done in the dryer.")],
   print_stopped: [t("Print stopped"), t("When a print is stopped without failing.")],
   printer_offline: [t("Printer offline"), t("When Spoolmill loses the connection to a printer.")],
+  print_offline: [t("Printer offline during a print"), t("When the connection is lost in the middle of a print. Also sent in quiet hours.")],
+  queue_item_held: [t("Queue file put on hold"), t("When a file in the queue has failed several times in a row and waits for you.")],
+  queue_empty: [t("Queue is empty"), t("When the last job in the queue is done.")],
   filament_reorder: [t("Time to order filament"), t("When you have fewer spare spools of a filament than you wanted (Filament → stock).")],
 };
 

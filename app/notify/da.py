@@ -33,4 +33,10 @@ add_translations("da", {
     "The spool": "Rullen",
     "Drying done": "Tørring færdig",
     "{spool} is dried and ready.": "{spool} er tørret og klar.",
+    "{name}: offline during a print": "{name}: offline under et print",
+    "Spoolmill lost the connection to the printer while it was printing. Check the printer and the network.": "Spoolmill mistede forbindelsen til printeren midt i et print. Tjek printeren og netværket.",
+    "Queue: file put on hold": "Kø: fil sat på hold",
+    "{name} failed {n} times in a row and is on hold. Check the file and the printer, and release it in the queue.": "{name} fejlede {n} gange i træk og er sat på hold. Tjek filen og printeren, og frigiv den i køen.",
+    "Queue is empty": "Køen er tom",
+    "{name} was the last job. Add more to the queue to keep the printers busy.": "{name} var det sidste job. Læg mere i køen, så printerne ikke står stille.",
 })

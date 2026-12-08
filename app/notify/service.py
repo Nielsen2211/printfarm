@@ -26,6 +26,7 @@ EVENTS: dict[str, tuple[bool, bool]] = {
     "printer_error": (True, True),
     "printer_paused": (False, True),
     "printer_offline": (False, False),
+    "print_offline": (True, True),
     "filament_low": (False, True),
     "drying_done": (False, True),
 }
@@ -260,7 +261,9 @@ class NotifyService:
                                        "body": tr("It works! You'll get messages here when your prints are done or fail."),
                                        "url": self._url(None), "tags": ["white_check_mark"]})
 
-    def notify(self, event: str, title: str, body: str, printer_id: int | None = None, now: datetime | None = None):
+    def notify(self, event: str, title: str, body: str, printer_id: int | None = None, now: datetime | None = None,
+               unless: str | None = None):
+        """``unless``: skip recipients that also get that event (it already told them the same thing)."""
         urgent = EVENTS.get(event, (False, False))[0]
         key = (event, printer_id, title)
         t = time.time()
@@ -274,9 +277,10 @@ class NotifyService:
                "url": self._url(printer_id), "printer_id": printer_id,
                "tags": {"print_done": ["white_check_mark"], "print_failed": ["x"], "printer_error": ["warning"],
                         "printer_paused": ["pause_button"], "filament_low": ["spool_of_thread"],
-                        "drying_done": ["fire"]}.get(event, self._renderers.get(event, (None, []))[1])}
+                        "drying_done": ["fire"], "print_offline": ["warning"]}.get(event, self._renderers.get(event, (None, []))[1])}
         for r in self.db.query("SELECT * FROM notify_channels WHERE enabled = 1"):
-            if event not in json.loads(r["events"]):
+            evs = json.loads(r["events"])
+            if event not in evs or (unless and unless in evs):
                 continue
             ch = {**r, "config": self._config(r)}
             if r["kind"] in self.handlers:
@@ -340,6 +344,11 @@ class NotifyService:
             elif new == "paused":
                 self.notify("printer_paused", tr("{name}: paused", name=name),
                             (err.rstrip(".") + ". " if err else "") + tr("The printer is waiting for you (e.g. filament or a pause)."), pid)
+            elif new == "offline" and old in ("preparing", "printing", "paused"):
+                self.notify("print_offline", tr("{name}: offline during a print", name=name),
+                            tr("Spoolmill lost the connection to the printer while it was printing. Check the printer and the network."), pid)
+                self.notify("printer_offline", tr("{name}: offline", name=name), tr("Spoolmill lost the connection to the printer."), pid,
+                            unless="print_offline")
             elif new == "offline" and old not in (None, "offline"):
                 self.notify("printer_offline", tr("{name}: offline", name=name), tr("Spoolmill lost the connection to the printer."), pid)
         elif event == "filament_low":
