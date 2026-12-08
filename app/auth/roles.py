@@ -46,6 +46,7 @@ OWNER_READS = (
     "/api/auth/users", "/api/auth/secrets", "/api/auth/remote", "/api/apikeys", "/api/system", "/api/notify",
     "/api/mail", "/api/publiclink", "/api/wifi", "/api/printernet", "/api/osupdate", "/api/https",
     "/api/retention", "/api/localname", "/api/discover", "/api/octoprint", "/api/business/sales",
+    "/api/offsite",
 )
 
 
