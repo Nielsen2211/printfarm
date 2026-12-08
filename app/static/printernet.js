@@ -265,7 +265,7 @@ function onHtml(st) {
 
 // ------------------------------------------------------------------ page
 registerPage({
-  id: "printer-network", title: "Printer network", icon: "wifi", nav: false, order: 94,
+  id: "printer-network", owner: true, title: "Printer network", icon: "wifi", nav: false, order: 94,
   match: /^printer-network$/,
   render(main) {
     let st = null, alive = true, timer = null, chosen = null;

@@ -20,4 +20,14 @@ add_translations("da", {
     "Android tablet": "Android-tablet",
     "Windows PC": "Windows-pc",
     "Unknown device": "Ukendt enhed",
+    "Someone else already has that username.": "En anden har allerede det brugernavn.",
+    "Remove the other people first. Without a login they could not be told apart.":
+        "Fjern de andre personer først. Uden login kan de ikke skelnes fra hinanden.",
+    "Unknown role": "Ukendt rolle",
+    "Give yourself a username first, so Spoolmill can tell you apart.":
+        "Giv dig selv et brugernavn først, så Spoolmill kan kende jer fra hinanden.",
+    "That person no longer exists.": "Den person findes ikke længere.",
+    "Your login can't do this. Ask the owner.": "Dit login må ikke gøre det her. Spørg ejeren.",
+    "You can't take away your own owner role.": "Du kan ikke fjerne din egen ejer-rolle.",
+    "You can't remove yourself.": "Du kan ikke fjerne dig selv.",
 })

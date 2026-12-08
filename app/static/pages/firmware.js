@@ -199,7 +199,7 @@ function bindActions(el) {
 // ---------------------------------------------------------------- page
 registerPage({
   // Not in the menu: reached from the update icon (always there, with "Printer firmware") and from Settings.
-  id: "firmware", title: "Firmware", icon: "download", order: 57, module: "firmware", nav: false,
+  id: "firmware", owner: true, title: "Firmware", icon: "download", order: 57, module: "firmware", nav: false,
   match: /^firmware$/,
   render(main) {
     main.innerHTML = pageHead(t("Firmware"), t("Never installed without you, never during a print."),
@@ -255,7 +255,7 @@ function drawPage(el) {
 
 // ---------------------------------------------------------------- printer window, card, dashboard
 registerPrinterSection({
-  id: "firmware", order: 60, module: "firmware",
+  id: "firmware", owner: true, order: 60, module: "firmware",
   render(p) {
     const f = p.firmware;
     if (!f?.updating) return "";
@@ -276,7 +276,7 @@ registerPrinterSection({
 });
 
 registerPrinterCardNote({
-  id: "firmware", order: 40, module: "firmware",
+  id: "firmware", owner: true, order: 40, module: "firmware",
   render(p) {
     const f = p.firmware;
     if (!f) return "";
@@ -287,7 +287,7 @@ registerPrinterCardNote({
 });
 
 registerDashboardSection({
-  id: "firmware", order: 18, module: "firmware",
+  id: "firmware", owner: true, order: 18, module: "firmware",
   render(el) {
     const draw = () => {
       if (!el.isConnected) return;
@@ -310,7 +310,7 @@ registerDashboardSection({
 
 // ---------------------------------------------------------------- top-bar update icon (updates.js), when present
 import("../updates.js").then(({ registerUpdateSource }) => registerUpdateSource?.({
-  id: "firmware", order: 30, module: "firmware", messages: ["firmware.update"],
+  id: "firmware", owner: true, order: 30, module: "firmware", messages: ["firmware.update"],
   load: async () => {
     if (!moduleOn("firmware")) return { count: 0, items: [] };
     const s = await api("/api/firmware/summary");

@@ -9,6 +9,8 @@
 //                                        // Rarely used pages, like Firmware or Backup & update, set nav: false and
 //                                        // are reached from Settings or the update icon.)
 //     when: () => true,                  // optional: in the sidebar only while this returns true
+//     owner: true,                       // optional: only for owners, hidden from people with another role
+//                                        // (operator, view only; see role.js and app/auth/roles.py)
 //     render(main, params) { ... },      // draw into <main>; return an optional cleanup function
 //   });
 //
@@ -17,6 +19,7 @@ import { $, icon, esc } from "./ui.js";
 import { moduleOn, store } from "./store.js";
 import { t } from "./i18n.js";
 import { closeModal } from "./modal.js";
+import { isOwner } from "./role.js";
 
 const pages = [];
 let cleanup = null, shownPage = null;
@@ -27,7 +30,7 @@ export function registerPage(page) {
 }
 
 export const go = (path) => { location.hash = "#/" + path.replace(/^#?\/?/, ""); };
-const visible = (p) => !p.module || moduleOn(p.module);
+const visible = (p) => (!p.module || moduleOn(p.module)) && (!p.owner || isOwner());
 
 // Pages from this order on are used less often (history, statistics, settings, ...): they sit in a second group.
 const LESS_USED = 80;

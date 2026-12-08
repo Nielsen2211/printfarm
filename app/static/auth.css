@@ -101,3 +101,22 @@ code.cmd { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, Con
 .pl-detail { margin-top: .6rem; }
 .pl-detail pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: var(--bg-2); padding: .6rem; border-radius: 8px; max-height: 200px; overflow: auto; }
 @media (max-width: 600px) { #publiclink .qr-box { display: none; } }
+
+/* People (people.js): who else can log in, and the role picker in its dialogs */
+.people-none { margin: 0; padding: .2rem 1.5rem 1.3rem; }
+.role-opts { display: grid; gap: .5rem; }
+.role-opt { display: flex; align-items: flex-start; gap: .75rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.role-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.role-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.role-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.role-ico { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--bg-2); color: var(--ink-2); }
+.role-opt:has(input:checked) .role-ico { background: var(--accent-soft); color: var(--accent); }
+.role-opt strong { display: block; font-size: .95rem; }
+.role-opt small { display: block; color: var(--ink-3); font-size: .84rem; margin-top: .1rem; }
+.viewonly-note { display: flex; align-items: center; gap: .5rem; margin: 0 0 1rem; color: var(--ink-2); font-size: .92rem; }
+.viewonly-note .i { width: 18px; height: 18px; }
+
+/* View only (role.js sets body.role-viewer): the server refuses every change, so the buttons that change
+   something are hidden instead of failing. Buttons that only open or show something stay: printer cards
+   ([data-open]), icon buttons (full screen, close) and anything marked .view-ok. */
+body.role-viewer :is(#main, #drawer) :is(button.btn:not(.icon-only):not([data-open]):not(.view-ok), .switch, label.drop) { display: none !important; }

@@ -1,4 +1,5 @@
-"""Login API (/api/auth/...) and the guard that protects the rest of the app once a password is set."""
+"""Login API (/api/auth/...), the people who can log in (/api/auth/users) and the guard that protects the rest of
+the app once a password is set, including what each role may do (roles.py)."""
 from __future__ import annotations
 
 import json
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..i18n import tr
 from . import remote
 from ..publicapi.keys import token_from_headers
+from .roles import ROLES, allowed
 from .service import COOKIE, MIN_LENGTH, AuthService
 
 # Reachable without logging in: the app shell, the login API and the files a phone needs to install the app.
@@ -46,6 +48,18 @@ class UsernameIn(BaseModel):
 
 class RemoveIn(BaseModel):
     current: str = Field(max_length=200)
+
+
+class UserIn(BaseModel):
+    username: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+    role: str = "viewer"
+
+
+class UserEdit(BaseModel):
+    username: str | None = Field(None, max_length=200)
+    role: str | None = None
+    password: str | None = Field(None, max_length=200)   # the owner sets a new password for them
 
 
 def _headers(scope) -> dict[str, str]:
@@ -129,6 +143,9 @@ class AuthGuard:
             if not sess:
                 return await self._deny(scope, receive, send, 401, tr("Log in to continue."))
             scope.setdefault("state", {})["auth_session"] = sess
+            method = "GET" if scope["type"] == "websocket" else scope.get("method", "GET")
+            if not allowed(sess["role"], method, path):
+                return await self._deny(scope, receive, send, 403, tr("Your login can't do this. Ask the owner."))
             if scope["type"] == "websocket":
                 send = self._recheck(send, read_cookie(headers))
         return await self.app(scope, receive, send)
@@ -169,9 +186,13 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def current(request: Request) -> dict | None:
         return auth.session(request.cookies.get(COOKIE))
 
-    def start_session(request: Request, response: Response, remember: bool):
+    def is_owner(sess: dict | None) -> bool:
+        return not auth.enabled or not sess or sess["role"] == "owner"
+
+    def start_session(request: Request, response: Response, remember: bool, user_id: int | None = None):
         headers = _headers(request.scope)
-        token, ttl = auth.create_session(remember, headers.get("user-agent", ""), client_ip(request.scope, headers))
+        token, ttl = auth.create_session(remember, headers.get("user-agent", ""), client_ip(request.scope, headers),
+                                         user_id=user_id)
         response.set_cookie(COOKIE, token, max_age=ttl if remember else None, httponly=True, samesite="lax",
                             secure=is_secure(request.scope, headers), path="/")
 
@@ -182,7 +203,11 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
                "session_id": sess["id"] if sess else None, "min_length": MIN_LENGTH,
                "name": json.loads(row["value"]) if row else "", "has_username": bool(auth.username)}
         if sess:
-            out["username"] = auth.username   # only to a logged-in browser
+            out["username"] = sess["username"]   # only to a logged-in browser
+            out["role"] = sess["role"]
+            out["is_main_owner"] = sess["user_id"] is None
+            if sess["role"] == "owner":
+                out["people"] = len(auth.users())
         return out
 
     @r.get("/status")
@@ -197,7 +222,8 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         wait = auth.limiter.wait_s(key)
         if wait:
             raise HTTPException(429, tr("Too many wrong tries. Try again in {s} seconds.", s=wait))
-        if not auth.check_login(body.username, body.password):
+        who = auth.authenticate(body.username, body.password)
+        if who is None:
             auth.limiter.failed(key)
             wait = auth.limiter.wait_s(key)
             if auth.username:
@@ -205,8 +231,9 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
                                     if wait else tr("Wrong username or password."))
             raise HTTPException(401, tr("Wrong password. Wait {s} seconds before you try again.", s=wait) if wait else tr("Wrong password."))
         auth.limiter.ok(key)
-        start_session(request, response, body.remember)
-        return status(request) | {"enabled": True, "logged_in": True, "username": auth.username}
+        start_session(request, response, body.remember, who["user_id"])
+        return status(request) | {"enabled": True, "logged_in": True, "role": who["role"],
+                                  "username": who["username"], "is_main_owner": who["user_id"] is None}
 
     @r.post("/logout")
     def logout(request: Request, response: Response):
@@ -219,6 +246,19 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
         """Turn login on, or change the password. Other devices are logged out on a change."""
         was_on = auth.enabled
         local = bool(request.scope.get("state", {}).get("local_admin"))
+        sess = current(request) if was_on and not local else None
+        if sess and sess["user_id"] is not None:
+            # someone the owner added changes their own password; their other devices log in again
+            try:
+                auth.set_user_password(sess["user_id"], body.new, body.current)
+            except PermissionError as e:
+                raise HTTPException(403, str(e))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+            auth.revoke_others(sess["id"], sess["user_id"], everyone=False)
+            return status(request)
+        if sess and sess["role"] != "owner":
+            raise HTTPException(403, tr("Your login can't do this. Ask the owner."))
         try:
             # the setup menu on the computer itself may set a new password without the old one (forgotten password)
             auth.set_password(body.new, None if local else body.current, force=local, username=body.username)
@@ -230,8 +270,8 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
             auth.revoke_others(None)   # every device logs in again with the new password
             return status(request) | {"enabled": True, "logged_in": True, "username": auth.username}
         if was_on:
-            sess = current(request)
-            auth.revoke_others(sess["id"] if sess else None)
+            # the owner's other devices log in again; the other people keep their own logins
+            auth.revoke_others(sess["id"] if sess else None, None, everyone=False)
             if not sess:
                 start_session(request, response, body.remember)
         else:
@@ -259,6 +299,8 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
                 auth.remove_password(body.current)
         except PermissionError as e:
             raise HTTPException(403, str(e))
+        except ValueError as e:
+            raise HTTPException(409, str(e))
         link = getattr(app.state, "publiclink", None)
         if link is not None:  # never leave Spoolmill on the internet without a login
             await link.check_login()
@@ -269,17 +311,52 @@ def create_router(app, db, port_hint: int = 8080) -> APIRouter:
     def sessions(request: Request):
         sess = current(request)
         mine = sess["id"] if sess else None
+        uid = sess["user_id"] if sess else None
         return [s | {"current": s["id"] == mine, "device": " · ".join(tr(x) for x in s["device"].split(" · "))}
-                for s in auth.sessions()]
+                for s in auth.sessions(uid, everyone=is_owner(sess))]
 
     @r.delete("/sessions/{sid}", status_code=204)
-    def revoke(sid: int):
-        auth.revoke(sid)
+    def revoke(sid: int, request: Request):
+        sess = current(request)
+        auth.revoke(sid, sess["user_id"] if sess else None, everyone=is_owner(sess))
 
     @r.post("/sessions/revoke-others")
     def revoke_others(request: Request):
         sess = current(request)
-        return {"logged_out": auth.revoke_others(sess["id"] if sess else None)}
+        return {"logged_out": auth.revoke_others(sess["id"] if sess else None, sess["user_id"] if sess else None,
+                                                 everyone=is_owner(sess))}
+
+    # ---- more people (owners only, see roles.OWNER_READS and the guard) ----
+    def user_error(e: Exception):
+        raise HTTPException(404 if isinstance(e, LookupError) else 400, str(e))
+
+    @r.get("/users")
+    def users():
+        return {"owner": auth.username, "users": auth.users(), "roles": list(ROLES)}
+
+    @r.post("/users", status_code=201)
+    def add_user(body: UserIn):
+        try:
+            return auth.add_user(body.username, body.password, body.role)
+        except (ValueError, LookupError) as e:
+            user_error(e)
+
+    @r.put("/users/{uid}")
+    def edit_user(uid: int, body: UserEdit, request: Request):
+        sess = current(request)
+        if sess and sess["user_id"] == uid and body.role not in (None, "owner"):
+            raise HTTPException(400, tr("You can't take away your own owner role."))
+        try:
+            return auth.update_user(uid, body.username, body.role, body.password)
+        except (ValueError, LookupError) as e:
+            user_error(e)
+
+    @r.delete("/users/{uid}", status_code=204)
+    def delete_user(uid: int, request: Request):
+        sess = current(request)
+        if sess and sess["user_id"] == uid:
+            raise HTTPException(400, tr("You can't remove yourself."))
+        auth.delete_user(uid)
 
     @r.get("/secrets")
     def secrets_status():

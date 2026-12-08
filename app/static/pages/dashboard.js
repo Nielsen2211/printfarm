@@ -5,6 +5,7 @@ import { printersList, profile, store, subscribe } from "../store.js";
 import { renderDashboardSections } from "../extensions.js";
 import { mountGettingStarted } from "../getting-started.js";
 import { bindPrinterActions, canClear, clearBtn, errorText, printerCard, printerTile, shown } from "../printer-ui.js";
+import { canRun, isOwner } from "../role.js";
 
 const FILTERS = [
   ["all", "All", () => true],
@@ -41,6 +42,7 @@ const swapSections = (fn) => { sections?.(); sections = fn(); };
 function render(main) {
   const list = printersList();
   if (!list.length) {
+    if (!isOwner()) { main.innerHTML = emptyState({ title: t("No printers yet"), text: t("The owner adds the printers.") }); return; }
     if ($(".gs-empty", main)) return;  // the empty screen is already up
     // First thing after the setup guide: a greeting and the "Get started" list, whose first step adds the printer.
     const name = store.settings.farm_name;
@@ -111,7 +113,7 @@ function draw() {
       <span class="ti">${icon(NEEDS[p.needs].icon)}</span>
       <div class="txt" data-open="${p.id}" tabindex="0"><strong>${esc(p.name)} · ${esc(NEEDS[p.needs].label)}</strong>
         <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && (p.needs === "error" || p.needs === "paused") ? errorText(p.state) : NEEDS[p.needs].help)}</span></div>
-      ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
+      ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" && canRun() ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
         : `<button class="btn" data-open="${p.id}">${t("See more")}</button>`}</div>`).join("")}
       ${todo.length > (farm ? 12 : 6) ? `<div class="todo-item"><button class="btn ghost" id="show-needs">${t("Show all {n}", { n: todo.length })}</button></div>` : ""}</div>` : "";
   if ($("#clear-all")) $("#clear-all").onclick = async () => {

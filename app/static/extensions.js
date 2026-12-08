@@ -4,6 +4,7 @@
 //
 //   registerDashboardSection({
 //     id: "filament", order: 10, module: "filament",   // module: only when that module is on
+//     owner: true,                                      // optional, on every kind below: only for owners (role.js)
 //     render(el) { ... return cleanup; },               // drawn once when the dashboard opens; keep it fresh yourself
 //   });
 //
@@ -28,9 +29,10 @@
 //     render(el) { ... },                                    // a card on the Settings page, right after "Features"
 //   });
 import { moduleOn } from "./store.js";
+import { isOwner } from "./role.js";
 
 const dash = [], printer = [], cardNotes = [], settingsCards = [];
-const on = (s) => !s.module || moduleOn(s.module);
+const on = (s) => (!s.module || moduleOn(s.module)) && (!s.owner || isOwner());
 const add = (list, s) => { list.push({ order: 100, ...s }); list.sort((a, b) => a.order - b.order); };
 
 export const registerDashboardSection = (s) => add(dash, s);

@@ -520,6 +520,20 @@ feature package (e.g. `app/system/da.py` imported by `routes.py`). Tests run in 
 
 - **Off until a login is made** (first setup-guide step after the welcome, order 7, or Settings → Access, page `pages/access.js`). One owner login: a username (`auth.username`, compared without case) and a scrypt-hashed password (`auth.password`). Installs from before usernames have `username` "" and log in with the password alone until the owner adds one (`POST /api/auth/username`, needs the password). `/api/auth/status` says `has_username`, and the name itself only to a logged-in browser. Every password field gets a show/hide eye from `static/pw-peek.js` (skip one with `data-peek`).
 - **Sessions**: random token in an HttpOnly, SameSite=Lax cookie `pf_session` (Secure on https); only its SHA-256 is stored (`auth_sessions` migration). "Keep me logged in" = 90 days, sliding; otherwise 12 hours. Changing the password logs out other devices.
+- **More people and roles** (optional; migration 15 `auth_users`, `auth_sessions.user_id`): once login is on and the owner
+  has a username, Settings → Access → People (`static/people.js`) adds people with their own username, password and a
+  role: `owner` (everything), `operator` (prints, plates, queue, files, slicing, spools, maintenance ticks, in-house
+  requests, production runs) or `viewer` (look only, nothing secret). The first login stays in `auth.*` settings and is
+  always an owner; a session with `user_id` NULL is that owner. `auth/roles.py` `allowed(role, method, path)` is checked
+  by `AuthGuard` on every request: owners may do everything, other roles may read all but `OWNER_READS` and write only
+  `OPERATOR_WRITES` (plus logging out and their own password). **A new feature is owner-only for writes by default**; add
+  a path pattern to `OPERATOR_WRITES` if operators should do it, and to `OWNER_READS` if reading it shows secrets.
+  A role change works at once; a new password or removal logs that person out. Login can't be turned off while people
+  exist. In the browser `static/role.js` (`me`, `isOwner()`, `canRun()`) sets `body.role-operator|role-viewer`;
+  `registerPage`, dashboard/printer/settings sections and card notes take `owner: true` to hide themselves from other
+  roles, people without the owner role get "My login" (`#/account`) instead of Settings, and for viewers `auth.css`
+  hides buttons that change something. With nobody added, nothing changes for the owner except one line on Access.
+  In-house colleagues on `/request` are a separate thing (`inhouse_people`).
 - **`AuthGuard`** (pure ASGI middleware in `auth/routes.py`) protects every `/api/...` route and `/ws` once login is on. Public: `/`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/info`, `/api/auth/status|login|logout`. A new feature needs nothing to be protected; add a path to `PUBLIC_EXACT` only if it must work logged out. The live WebSocket closes with code 4401 when its session is revoked.
 - **Cross-site guard**, also with login off: a POST/PUT/PATCH/DELETE or WebSocket whose `Origin` is not this host (or `X-Forwarded-Host`) gets 403, so a web page cannot stop prints on your network.
 - **Brute force**: 5 free tries per address, then 30 s doubling to 15 min (`Limiter`). Behind a local proxy the `X-Forwarded-For` address is used.

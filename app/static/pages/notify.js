@@ -65,7 +65,7 @@ function newChannel(kind) {
 }
 
 registerPage({
-  id: "notify", title: "Notifications", icon: "bell", order: 88,
+  id: "notify", owner: true, title: "Notifications", icon: "bell", order: 88,
   match: /^notify$/,
   render(main) {
     main.innerHTML = pageHead(t("Notifications"), t("A message when a print is done or fails."))

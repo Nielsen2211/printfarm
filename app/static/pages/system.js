@@ -50,7 +50,7 @@ function contents(b) {
 let info = null, backups = [], checkError = "", checking = false, root = null, osEl = null, offEl = null;
 
 registerPage({
-  id: "system", title: "Backup & update", icon: "shield", order: 95, nav: false,
+  id: "system", owner: true, title: "Backup & update", icon: "shield", order: 95, nav: false,
   match: /^system$/,
   render(main) {
     root = main;
@@ -332,7 +332,7 @@ async function waitForRestart(reason) {
 let dismissed = (() => { try { return localStorage.getItem("printfarm.update.dismissed") || ""; } catch { return ""; } })();
 
 registerDashboardSection({
-  id: "system", order: 1,
+  id: "system", owner: true, order: 1,
   render(el) {
     const draw = async () => {
       const n = await api("/api/system/notice").catch(() => null);

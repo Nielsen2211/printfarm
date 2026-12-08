@@ -4,6 +4,7 @@ import { KIND_INFO, NEEDS, STATUS_ICON, STATUS_LABEL, t, lang } from "./i18n.js"
 import { placements, profile, store, subscribe } from "./store.js";
 import { bindPrinterSections, printerCardNote, printerSectionsHtml } from "./extensions.js";
 import { pictureHtml } from "./pictures.js";
+import { canRun, isOwner } from "./role.js";
 
 // ---------------------------------------------------------------- status helpers
 /** The status class to show: a "needs you" reason wins over the raw status. */
@@ -54,7 +55,7 @@ function subline(p) {
 }
 
 /** Clear-plate quick button, used on cards, tiles and the to-do list. */
-export const clearBtn = (p, cls = "sm") =>
+export const clearBtn = (p, cls = "sm") => !canRun() ? "" :
   `<button class="btn success ${cls}" data-clear="${p.id}" title="${t("The plate is cleared")}">${icon("check")}${t("Cleared")}</button>`;
 
 /** Wire up [data-clear], [data-open], [data-resume] inside el. */
@@ -80,7 +81,8 @@ export function printerCard(p) {
   const art = showRing ? ring(st.progress, 64) : `<span class="state-art">${icon(STATUS_ICON[s] || "printer")}</span>`;
   const job = st.job_name && !["ready", "idle", "offline"].includes(s) ? st.job_name : (s === "offline" ? t("No connection") : t("Nothing printing"));
   let action = "";
-  if (canClear(p)) action = clearBtn(p);
+  if (!canRun()) action = "";
+  else if (canClear(p)) action = clearBtn(p);
   else if (p.needs === "paused") action = `<button class="btn sm primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`;
   return `<article class="card hover pcard st-${s}" data-open="${p.id}" tabindex="0" aria-label="${esc(p.name)}: ${esc(statusLabel(p))}">
     <div class="top">${pictureHtml(p, "sm")}<div><div class="pname">${esc(p.name)}</div>
@@ -157,17 +159,17 @@ function renderDrawer() {
     </div>
     <div class="drawer-body">
       ${alertsHtml(st, s)}
-      ${p.needs ? `<div class="dsec"><p style="margin:0 0 .8rem">${esc(NEEDS[p.needs].help)}</p><div class="btn-row">
+      ${p.needs ? `<div class="dsec"><p style="margin:0 0 .8rem">${esc(NEEDS[p.needs].help)}</p>${!canRun() ? "" : `<div class="btn-row">
         ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("The plate is cleared")}</button>` : ""}
         ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Resume print")}</button>` : ""}
-      </div></div>` : ""}
+      </div>`}</div>` : ""}
       ${printerSectionsHtml(p, true)}
-      ${isActive(p) ? `<div class="dsec"><h3>${t("Controls")}</h3><div class="btn-row">
+      ${isActive(p) && canRun() ? `<div class="dsec"><h3>${t("Controls")}</h3><div class="btn-row">
         ${caps.has("pause") && st.status === "printing" ? `<button class="btn" data-a="pause">${icon("pause")}${t("Pause")}</button>` : ""}
         ${caps.has("resume") && st.status === "paused" && p.needs !== "paused" ? `<button class="btn primary" data-a="resume">${icon("play")}${t("Resume")}</button>` : ""}
         ${caps.has("cancel") ? `<button class="btn danger-ghost" data-a="cancel">${icon("stop")}${t("Stop print")}</button>` : ""}
       </div></div>` : ""}
-      ${caps.has("print") && !isActive(p) ? `<div class="dsec"><h3>${t("Start a print")}</h3>
+      ${caps.has("print") && !isActive(p) && canRun() ? `<div class="dsec"><h3>${t("Start a print")}</h3>
         <label class="drop" id="drop"><input type="file" id="file" accept="${p.accepts.join(",")}">
           ${icon("upload", "lg")}<strong id="drop-text">${t("Choose a file")}</strong><span class="hint">${t("or drag it here")} · ${p.accepts.join(", ")}</span></label>
         <div class="btn-row" style="margin-top:.7rem"><button class="btn primary" id="start" disabled>${icon("play")}${t("Start print")}</button>
@@ -184,7 +186,7 @@ function renderDrawer() {
         ${p.model ? `<dt>${t("Model")}</dt><dd>${esc(p.model)}</dd>` : ""}
         ${p.group ? `<dt>${t("Placement")}</dt><dd>${esc(p.group)}</dd>` : ""}
         ${printerSectionsHtml(p, false, "facts")}</dl>
-        <div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Edit")}</a>${printerSectionsHtml(p, false, "actions")}</div></div>
+        ${isOwner() ? `<div class="btn-row" style="margin-top:.9rem"><a class="btn sm" href="#/printers/${p.id}">${icon("edit")}${t("Edit")}</a>${printerSectionsHtml(p, false, "actions")}</div>` : ""}</div>
     </div>`;
 
   $(".close", d).onclick = closePrinter;
