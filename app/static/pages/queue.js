@@ -4,6 +4,7 @@ import { registerPage, go } from "../router.js";
 import { t, LOCALE } from "../i18n.js";
 import { $, act, api, confirmModal, deferWhileTouching, emptyState, esc, fmtDur, icon, pageHead, toast } from "../ui.js";
 import { printersList } from "../store.js";
+import { slicerOn } from "../slicer.js";
 import { PRIORITY, counter, facts, fmtAt, fmtGrams, isNow, live, openModal, segmented, thumb, wireCounters, wireSegmented } from "../queue-common.js";
 
 registerPage({
@@ -32,6 +33,9 @@ registerPage({
     return live(load);
   },
 });
+
+/** A 3D model or a .3mf without G-code: sliced for the printer that gets it (app/slicer/autoslice.py). */
+const needsSlicing = (f) => /\.(stl|obj|step|stp)$/i.test(f.ext || f.filename || "") || (/\.3mf$/i.test(f.ext || f.filename || "") && !f.sliced);
 
 let dragId = null;
 const stat = (st, ic, v, l, id = "") => `<div class="card stat st-${st}" style="cursor:default"><span class="si">${icon(ic)}</span><span><div class="v" ${id}>${v}</div><div class="l">${l}</div></span></div>`;
@@ -96,6 +100,7 @@ function itemCard(i) {
   if (i.held) tags.push(`<span class="badge st-paused">${icon("pause")}${t("On hold")}</span>`);
   if (i.printer_name) tags.push(`<span class="tag">${icon("printer")}${esc(i.printer_name)}</span>`);
   if (i.group) tags.push(`<span class="tag">${icon("pin")}${esc(i.group)}</span>`);
+  if (i.needs_slicing) tags.push(`<span class="tag" title="${t("It is sliced for the printer that gets it.")}">${icon("layers")}${t("Sliced at start")}</span>`);
   if (i.status === "cancelled") tags.push(`<span class="tag">${t("Removed, printer done")}</span>`);
   const meta = facts(i);
   if (i.est_time_s && i.copies > 1) meta[0] = `<span>${icon("clock")}${fmtDur(i.est_time_s)} ${t("per piece")}</span>`;
@@ -104,7 +109,8 @@ function itemCard(i) {
   const pDone = (i.done / i.copies) * 100, pRun = (i.printing / i.copies) * 100;
   const prog = i.copies > 1 || i.done ? `<div class="q-progress"><div class="q-bar"><i class="d" style="width:${pDone}%"></i><i class="r" style="width:${pRun}%"></i></div>
     <span>${i.done} ${t("of")} ${i.copies} ${t("done")}${i.failed ? ` · ${i.failed} ${t("failed")}` : ""}</span></div>` : "";
-  const runs = i.runs.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing">${icon("play")}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}</div>` : "";
+  const slicing = (i.preparing || []).map((r) => `<span class="badge st-preparing">${icon("layers")}${t("Slicing for {printer}", { printer: esc(r.printer_name) })}</span>`);
+  const runs = i.runs.length || slicing.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing">${icon("play")}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}${slicing.join("")}</div>` : "";
   const calm = CALM.includes(i.waiting);
   const wait = i.waiting && i.remaining ? `<div class="q-wait ${calm ? "" : "warn"}">${calm ? "" : icon("alert")}${esc(i.waiting)}</div>` : "";
   const queued = i.status === "queued";
@@ -255,7 +261,8 @@ export async function addDialog(file = null) {
   }
   const { el, close } = openModal(`<h2>${t("Add to queue")}</h2>
     <div class="q-file-line">${thumb(file.thumbnail_url)}<div><strong>${esc(file.name)}</strong><div class="q-meta">${facts(file).join("")}</div></div></div>
-    ${!file.sliced && file.ext === ".3mf" ? `<div class="alert warn">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf so the printer can use it.")}</span></div>` : ""}
+    ${needsSlicing(file) && slicerOn() ? `<p class="hint">${t("It is sliced for the printer that gets it, with that printer's profiles and the spool in it.")}</p>` : ""}
+    ${!file.sliced && file.ext === ".3mf" && !slicerOn() ? `<div class="alert warn">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf so the printer can use it.")}</span></div>` : ""}
     <form class="form" id="f">${optionsForm({ copies: 1, priority: 0 }, file)}
       <div class="btn-row end"><button type="button" class="btn ghost" id="f-cancel">${t("Cancel")}</button>
       <button class="btn primary" type="submit">${icon("plus")}${t("Add to queue")}</button></div></form>`, { wide: true });
@@ -307,7 +314,7 @@ export async function printNowDialog(it, file = null) {
   const reason = (p) => {
     if (!p.can_start) return p.needs === "clear_plate" || p.needs === "failed" ? t("The plate needs clearing") : p.display_status === "offline" ? t("Offline") : t("Busy");
     if (fits && fits.get(p.id) && !fits.get(p.id).ok) return fits.get(p.id).reason;
-    if (!p.accepts.includes(ext)) return t("Doesn't take {ext}", { ext });
+    if (!p.accepts.includes(ext) && !(slicerOn() && needsSlicing(it || file))) return t("Doesn't take {ext}", { ext });
     return null;
   };
   const { el, close } = openModal(`<h2>${t("Print {name} now", { name: it ? it.name : file.name })}</h2>
@@ -324,7 +331,8 @@ export async function printNowDialog(it, file = null) {
       if (!r) return close();
       item = r[0];
     }
-    const ok = await act(() => api(`/api/queue/items/${item.id}/start`, { method: "POST", body: { printer_id: pid } }), t("The print has started"));
+    const ok = await act(() => api(`/api/queue/items/${item.id}/start`, { method: "POST", body: { printer_id: pid } }));
+    if (ok) toast(ok.start === "slicing" ? t("Slicing first. The print starts by itself when it is done.") : t("The print has started"), "ok");
     if (!ok && !it) api(`/api/queue/items/${item.id}`, { method: "DELETE" }).catch(() => {});
     close();
   });

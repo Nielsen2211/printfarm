@@ -60,4 +60,9 @@ add_translations("da", {
     "was stopped": "blev stoppet",
     "{name} {what}. The copy was put back in the queue.": "{name} {what}. Kopien er lagt tilbage i køen.",
     "Put on hold after repeated failures.": "Sat på hold efter gentagne fejl.",
+    # 3D models sliced for the printer that gets them (app/slicer/autoslice.py)
+    "Slice the file first": "Slice filen først",
+    "Slicing for {printer}": "Slices til {printer}",
+    "Slicing {name} for {printer}": "Slicer {name} til {printer}",
+    "{name} couldn't be sliced for {printer}: {e}": "{name} kunne ikke slices til {printer}: {e}",
 })

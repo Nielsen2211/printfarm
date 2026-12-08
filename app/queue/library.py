@@ -452,6 +452,21 @@ class Library:
         meta.update(fields)
         self.db.execute("UPDATE library_files SET meta = ? WHERE id = ?", (json.dumps(meta), fid))
 
+    def add_key(self, fid: int, key: str, keep: int = 20):
+        """Remember that ``fid`` is the result of slicing with ``key`` (meta ``auto_keys``, see app/slicer/autoslice.py)."""
+        r = self.db.one("SELECT meta FROM library_files WHERE id = ?", (fid,))
+        if not r:
+            return
+        meta = json.loads(r["meta"] or "{}")
+        keys = [k for k in meta.get("auto_keys") or [] if k != key] + [key]
+        meta["auto_keys"] = keys[-keep:]
+        self.db.execute("UPDATE library_files SET meta = ? WHERE id = ?", (json.dumps(meta), fid))
+
+    def by_key(self, key: str) -> int | None:
+        r = self.db.one("SELECT f.id FROM library_files f, json_each(f.meta, '$.auto_keys') k WHERE k.value = ? "
+                        "ORDER BY f.id DESC LIMIT 1", (key,))
+        return r["id"] if r else None
+
     def mark_printed(self, fid: int):
         self.db.execute("UPDATE library_files SET print_count = print_count + 1, last_printed_at = ? WHERE id = ?",
                         (time.time(), fid))

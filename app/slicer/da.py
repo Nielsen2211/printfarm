@@ -80,6 +80,11 @@ add_translations("da", {
     "{n} walls": "{n} vægge",
     "brim": "brim",
     "{n} more": "{n} mere",
+    "Install OrcaSlicer to slice in the queue (Settings → Slicer)":
+        "Installér OrcaSlicer for at slice i køen (Indstillinger → Slicer)",
+    "No OrcaSlicer profile fits this printer": "Ingen OrcaSlicer-profil passer til printeren",
+    "The slice was lost. Trying again.": "Slicingen gik tabt. Prøver igen.",
+    "Cancelled": "Annulleret",
 })
 
 

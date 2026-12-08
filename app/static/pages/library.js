@@ -445,10 +445,10 @@ async function fileDialog(id, reload) {
       <div><h2>${esc(f.name)}</h2><div class="hint" style="word-break:break-all">${esc(f.filename)}</div>
         ${!f.sliced && !sliceable(f) ? `<div class="alert warn" style="margin-top:.7rem">${icon("alert")}<span>${t("The file isn't sliced. Open it in Bambu Studio or OrcaSlicer, slice it and save it as .gcode.3mf.")}</span></div>` : ""}
         ${f.sliced_from ? `<p class="hint" style="margin-top:.5rem">${t("Sliced from")} <a href="#" id="fd-src">${esc(f.sliced_from.name)}</a>${f.sliced_from.settings ? ` · ${esc(f.sliced_from.settings)}` : ""}${f.sliced_from.changes ? ` · ${esc(f.sliced_from.changes)}` : ""}</p>` : ""}
-        <div class="btn-row" style="margin-top:1rem">${sliceable(f) ? `<button class="btn primary" id="fd-slice">${icon("layers")}${t("Slice")}</button>`
-          : `<button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
+        <div class="btn-row" style="margin-top:1rem"><button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
           <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button>
-          ${hasLayers(f) ? `<button class="btn" id="fd-layers">${icon("layers")}${t("Layers")}</button>` : ""}`}</div>
+          ${sliceable(f) ? `<button class="btn" id="fd-slice">${icon("layers")}${t("Slice")}</button>` : ""}
+          ${hasLayers(f) ? `<button class="btn" id="fd-layers">${icon("layers")}${t("Layers")}</button>` : ""}</div>
         ${f.queued.length ? `<p class="hint">${t("In the queue")}: ${f.queued.map((q) => `${q.remaining} ${t("pcs")}`).join(", ")}</p>` : ""}</div></div>
     ${f.model ? `<h3 class="q-h3">${t("3D model")}</h3><dl class="kv">
       ${f.model.size_mm ? `<dt>${t("Size")}</dt><dd>${f.model.size_mm.map((v) => Math.round(v * 10) / 10).join(" × ")} mm</dd>` : ""}

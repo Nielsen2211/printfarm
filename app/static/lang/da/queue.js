@@ -206,4 +206,10 @@ addTranslations("da", {
   "When to come by the printers.": "Hvornår du skal forbi printerne.",
   "Prints start by themselves when a printer is ready.": "Print starter af sig selv, når en printer er klar.",
   "Add files and they start when a printer is ready.": "Tilføj filer, så starter de, når en printer er klar.",
+  // 3D models in the queue, sliced for the printer that gets them
+  "It is sliced for the printer that gets it.": "Den slices til den printer, der får den.",
+  "Sliced at start": "Slices ved start",
+  "Slicing for {printer}": "Slices til {printer}",
+  "It is sliced for the printer that gets it, with that printer's profiles and the spool in it.": "Den slices til den printer, der får den, med printerens profiler og spolen i den.",
+  "Slicing first. The print starts by itself when it is done.": "Slicer først. Printet starter af sig selv, når det er færdigt.",
 });
