@@ -81,6 +81,12 @@ What it does today (all merged to `main`):
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
   App icons (`static/pwa/*.png`) were re-rendered from the SVGs with the cyan nozzle. Proposals + preview scripts are in the
   project files folder `designtemaer/` (not in the repo).
+- Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
+  Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
+  (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
+  no logo we may use (not in Simple Icons, no public terms), so its card shows a plain "P"; ask Prusa Research before
+  adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
+  type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 

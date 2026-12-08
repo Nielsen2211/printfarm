@@ -284,9 +284,19 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
   }
 
   // ---------------------------------------------------------------- manual
+  // The brand's own logo (sources and licences in static/brand-logos/README.md), a plain
+  // letter when there is no logo we may use, else the type's icon.
+  function brandMark(i) {
+    if (i.logo) return `<span class="choice-icon brand-logo${i.wideLogo ? " wide" : ""}"><img src="/static/brand-logos/${i.logo}" alt="" loading="lazy"></span>`;
+    if (i.mono) return `<span class="choice-icon brand-logo brand-mono" aria-hidden="true">${esc(i.mono)}</span>`;
+    return `<span class="choice-icon">${icon(i.icon)}</span>`;
+  }
+
   function drawManualPick() {
     $("#manual", el).innerHTML = `<div class="choices">${Object.entries(KIND_INFO).map(([k, i]) => `
-      <button class="choice" data-kind="${k}"><span class="choice-icon">${icon(i.icon)}</span><strong>${esc(i.label)}</strong><p>${esc(i.examples)}</p></button>`).join("")}</div>`;
+      <button class="choice" data-kind="${k}">${brandMark(i)}<strong>${esc(i.label)}</strong><p>${esc(i.examples)}</p></button>`).join("")}</div>
+      <p class="faint brand-tm">${t("The names and logos belong to their owners and only show which printers Spoolmill works with.")}
+        <a href="https://octoprint.org" target="_blank" rel="noopener">${t("OctoPrint is a registered trademark.")}</a></p>`;
     $$("[data-kind]", el).forEach((b) => b.onclick = () => drawManual(b.dataset.kind));
   }
 

@@ -101,6 +101,7 @@ export const KIND_INFO = {
     label: "Bambu Lab",
     examples: "X1, P1S, A1, H2D …",
     icon: "printer",
+    logo: "bambulab.svg",
     hint: t("Connects directly over your network, without the Bambu cloud."),
     steps: [
       t("Connect the printer to your Wi-Fi, the same network as Spoolmill."),
@@ -127,6 +128,7 @@ export const KIND_INFO = {
     label: "Prusa",
     examples: "MK4, CORE One, XL, MINI (PrusaLink)",
     icon: "printer",
+    mono: "P",
     hint: t("Connects via PrusaLink, built into newer Prusa printers."),
     steps: [
       t("On the printer's screen: <b>Settings → Network</b>. Connect to Wi-Fi or plug in a network cable."),
@@ -149,6 +151,7 @@ export const KIND_INFO = {
     label: "Klipper",
     examples: "Voron, Creality K1/K2, Sovol, Elegoo …",
     icon: "printer",
+    logo: "klipper.svg",
     hint: t("For printers with Klipper and Mainsail or Fluidd."),
     steps: [
       t("Use the same address you open Mainsail or Fluidd with, e.g. 192.168.1.60 or voron.local."),
@@ -167,6 +170,7 @@ export const KIND_INFO = {
     label: "OctoPrint",
     examples: t("Prusa, Ender and others via USB"),
     icon: "printer",
+    logo: "octoprint.png",
     hint: t("For printers run by OctoPrint, e.g. on a Raspberry Pi."),
     steps: [
       t("In OctoPrint, check that the printer is connected (<b>Connection → Connect</b>)."),

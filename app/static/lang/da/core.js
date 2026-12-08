@@ -149,6 +149,8 @@ export default {
   "Type it, and we'll work out which printer it is.": "Skriv den, så finder vi selv ud af, hvilken printer det er.",
   "Find the printer": "Find printeren",
   "Choose the printer type myself": "Vælg printertypen selv",
+  "The names and logos belong to their owners and only show which printers Spoolmill works with.": "Navne og logoer tilhører deres ejere og viser kun, hvilke printere Spoolmill virker med.",
+  "OctoPrint is a registered trademark.": "OctoPrint er et registreret varemærke.",
   "Looking for printers… it takes a few seconds.": "Søger efter printere… det tager et par sekunder.",
   "Add all {n} without a code": "Tilføj alle {n} uden kode",
   "Still searching…": "Søger stadig…",

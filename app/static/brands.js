@@ -13,6 +13,7 @@ const BRANDS = {
     brand: "Elegoo",
     examples: t("Centauri Carbon, Centauri Carbon 2 …"),
     icon: "printer",
+    logo: "elegoo.svg",
     hint: t("Connects directly over your network. No account or code needed."),
     steps: [
       t("On the printer's screen: open <b>Settings → Network</b> and connect it to your Wi-Fi."),
@@ -36,6 +37,7 @@ const BRANDS = {
     brand: "Creality",
     examples: t("K1, K1C, K1 Max, K2 Plus, Hi, Ender-3 V3 …"),
     icon: "printer",
+    logo: "creality.svg", wideLogo: true,
     hint: t("Works with Creality's own firmware. No root and no account needed."),
     steps: [
       t("On the printer's screen: connect it to your Wi-Fi (the Wi-Fi icon or <b>Settings → Network</b>)."),
@@ -54,6 +56,7 @@ const BRANDS = {
     brand: "Anycubic",
     examples: t("Kobra 3, Kobra S1, Kobra 3 Max …"),
     icon: "printer",
+    logo: "anycubic.svg",
     hint: t("Uses the printer's LAN Mode. No Anycubic account needed."),
     steps: [
       t("On the printer's screen: <b>Settings → Network</b>, and connect it to your Wi-Fi."),
