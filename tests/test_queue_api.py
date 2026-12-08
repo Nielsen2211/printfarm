@@ -105,7 +105,7 @@ def test_failed_copy_goes_back_and_hold_after_repeats(client):
 
 def test_matching_order_pause_and_manual_start(client):
     client.put("/api/queue/settings", json={"auto": False})
-    p1 = add_sim(client, "A", model="X1C", speed=1)
+    p1 = add_sim(client, "A", model="A1", speed=1)
     p2 = add_sim(client, "B", model="P1S", speed=1)
     f = upload(client)  # sliced for P1S
     a = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]

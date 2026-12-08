@@ -31,6 +31,7 @@ from ..models import AdapterError
 from ..settings import is_enabled
 from . import planner
 from .library import SLICEABLE, Library
+from .compat import runs_on
 from .metadata import clean_model
 from .schedule import Schedule
 from ..i18n import tr
@@ -406,9 +407,8 @@ class QueueService:
         elif it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
             return False, tr("The file isn't sliced")
         opts = it.get("options") or {}
-        want, have = clean_model(it.get("printer_model") or "").lower(), clean_model(pv.get("model") or "").lower()
-        if want and have and not opts.get("any_model") and not self._slices(pv, it) \
-                and want not in have and have not in want:
+        if not opts.get("any_model") and not self._slices(pv, it) \
+                and not runs_on(clean_model(it.get("printer_model") or ""), clean_model(pv.get("model") or "")):
             return False, tr("Sliced for {model}", model=it['printer_model'])
         ams = (pv["state"].get("extra") or {}).get("ams") or []
         if ams and it["filaments"]:
