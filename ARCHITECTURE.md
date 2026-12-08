@@ -318,6 +318,50 @@ empty dashboard): add your printer (simulators don't count), add filament (only 
 successful print, open on your phone (ticks itself when a phone asks), plus optional extras that never block it: reach Spoolmill away from home (`remote`, public link on) and phone messages (`notify`, a channel exists). Done steps stay done (`gettingstarted.done`);
 the owner can hide it (`gettingstarted.hidden`).
 
+## Slicing in the app (`app/slicer/`, `static/slicer.js`)
+
+Module id `slicer` (on for every profile). OrcaSlicer's command line does the slicing as its own process; nothing of
+it is linked in. `ORCA_VERSION` in `engine.py` pins the version (2.5.3), with the official download and its sha256 per
+platform in `ASSETS`: Linux AppImage x86_64 and aarch64 (Raspberry Pi 4/5, 64-bit OS), Windows x64/ARM64 portable zip,
+macOS universal dmg. The Linux build needs glibc 2.38+ (Raspberry Pi OS Trixie, Debian 13, Ubuntu 24.04);
+`check_platform()` says so plainly on older systems (Bookworm, 32-bit).
+
+- `engine.py`: `Engine.find()` picks, in order, the path in setting `slicer.path` (protected setting, own route),
+  our copy in `<data>/slicer/orca` (`install()` downloads, checks the hash, unpacks the AppImage with
+  `--appimage-extract` or `unsquashfs`), or one on the computer (PATH, /Applications, Program Files, Flatpak).
+  `run()` starts it with `nice`, reads progress from OrcaSlicer's `--pipe` (JSON lines) and `result.json`;
+  `explain_exit()` turns its exit codes into the owner's words.
+- Presets: OrcaSlicer resolves `inherits` only for presets in its own settings folder, so each job writes tiny user
+  presets (`"from": "User", "inherits": "<system preset>"` + our changes: supports, infill) into
+  `<data>/slicer/orca-data/user/default/{machine,process,filament}/` and passes `--datadir` there; `system/` is a link to
+  the install's `resources/profiles`. The files are removed after the job.
+- `profiles.py`: release builds ship presets only as a binary cache, so the app carries `orca_profiles.json.gz`
+  (printers, qualities, filaments and which fit which; ~90 KB), made by `scripts/build_orca_catalog.py` from OrcaSlicer's
+  source tree. Rebuild it when `ORCA_VERSION` changes. An install with the JSON tree is read directly.
+  `match_machines()` maps a printer's reported model ("P1S", "Original Prusa MK4") to presets.
+- `service.py`: one job at a time in the background (`slicer.update` pushes), results go into the library next to
+  the model (`sliced_from` in the file's meta, the model's picture when the G-code has none). Bambu printers get a
+  sliced `.gcode.3mf`, everyone else `.gcode` (one file per plate). The last choice per printer is remembered
+  (setting `slicer.printers`). Event `file_sliced` {job_id, file_id, name}.
+- Library: `.stl`, `.obj`, `.step` are kept as 3D models (`model_meta()`: size, triangles and a small shaded picture
+  drawn in pure Python by `models.py`); the queue never takes them. `.3mf` projects without G-code can be sliced with the
+  settings saved in them.
+- Installers: `install.sh` installs the libraries OrcaSlicer needs (`python -m app.slicer packages apt|dnf|pacman|zypper`)
+  and with `--with-slicer` OrcaSlicer itself (the Pi image does); Docker has the libraries and downloads OrcaSlicer into
+  `/data`; Windows/macOS download it with one click. Backups skip `<data>/slicer`.
+- 3D views (`static/viewer3d.js`, drawn in the browser with three.js so the Pi only sends files). three.js is
+  `static/vendor/three.min.js`, a cut-down build made by `scripts/three/build.sh` from `scripts/three/entry.js`
+  (checked in, no build step at run time; loaded only when a view opens).
+  - Plate view: the slice dialog shows STL/OBJ models on the printer's plate (bed size `b` per printer in the
+    catalog). Drag to move, turn 90°, lay flat, size in %. If the person changed anything, the job gets
+    `place` = {`m`: 3x3 turn+size, row by row, `c`: middle on the plate}; `models.place_mesh()` does the same sums
+    as the browser, writes a placed STL and OrcaSlicer runs with `--arrange 0` (with copies > 1 it arranges).
+  - Layer view: `preview.py` reads a `.gcode` or sliced `.gcode.3mf` once into `<data>/slicer/preview/` (points +
+    one byte per line for its kind: wall, infill, support...). `GET /api/slicer/preview/{id}` gives the layer index,
+    `.../layers?start=&end=` the raw layers. The browser fetches only the layers shown (fewer on a phone). Shown after
+    slicing and from the "Layers" button in the library.
+- Tests use `tests/fake_orca/orca-slicer`, which checks the arguments and presets like the real one.
+
 ## Printer firmware (`app/firmware/`)
 
 Module id `firmware` (on for every profile). Shows what each printer runs, newer versions, and updates where it is safe.

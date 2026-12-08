@@ -2,9 +2,10 @@
 from ..i18n import add_translations
 
 add_translations("da", {
-    "Only .gcode, .bgcode and .3mf files can go in the library": "Kun .gcode-, .bgcode- og .3mf-filer kan lægges i biblioteket",
-    "{name} is a 3D model, not a print file. Slice it first in Bambu Studio, OrcaSlicer or PrusaSlicer and upload the .gcode or .3mf it makes.":
-        "{name} er en 3D-model, ikke en printfil. Slice den først i Bambu Studio, OrcaSlicer eller PrusaSlicer, og upload den .gcode- eller .3mf-fil, den laver.",
+    "Only .gcode, .bgcode, .3mf, .stl, .obj and .step files can go in the library":
+        "Kun .gcode-, .bgcode-, .3mf-, .stl-, .obj- og .step-filer kan lægges i biblioteket",
+    "{name} can't be sliced here. Save it as .stl, .obj, .step or .3mf, or slice it in your own slicer and upload the .gcode or .3mf it makes.":
+        "{name} kan ikke slices her. Gem den som .stl, .obj, .step eller .3mf, eller slice den i dit eget slicer-program, og upload den .gcode- eller .3mf-fil, den laver.",
     "Unknown action": "Ukendt handling",
     "Choose a folder": "Vælg en mappe",
     "Write at least one tag": "Skriv mindst ét tag",

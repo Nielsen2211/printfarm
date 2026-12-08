@@ -42,6 +42,7 @@ from .notify import routes as notify_routes
 from .mailer import routes as mail_routes
 from .maintenance import routes as maintenance_routes
 from .firmware import routes as firmware_routes
+from .slicer import routes as slicer_routes
 from .inhouse import routes as inhouse_routes
 from .localname import routes as localname_routes
 from .brand import routes as brand_routes
@@ -419,6 +420,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(wifi_routes.create_router(app))
     app.include_router(gettingstarted_routes.create_router(app, db, manager))
     app.include_router(firmware_routes.create_router(app, db, manager, data_dir))
+    app.include_router(slicer_routes.create_router(app, db, manager, data_dir))
     app.include_router(api_routes.create_keys_router(app.state.api_keys))
     v1 = api_routes.create_v1_router(app, db, manager, data_dir)
     app.include_router(v1)

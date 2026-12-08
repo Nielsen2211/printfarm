@@ -55,7 +55,7 @@ def test_library_upload_list_dedupe_delete(client):
     assert client.get("/api/library/folders").json() == ["Kroge"]
     assert client.patch(f"/api/library/files/{f['id']}", json={"name": "Krog stor", "notes": "4 stk"}).json()["name"] == "Krog stor"
     assert client.get(f"/api/library/files/{f['id']}/download").content.startswith(b"; HEADER")
-    assert client.post("/api/library/files", files=[("files", ("x.stl", b"solid"))]).status_code == 400
+    assert client.post("/api/library/files", files=[("files", ("x.skp", b"solid"))]).status_code == 400
     assert client.delete(f"/api/library/files/{f['id']}").status_code == 204
     assert client.get("/api/library/files").json() == []
 

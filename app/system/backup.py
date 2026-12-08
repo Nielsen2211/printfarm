@@ -34,7 +34,8 @@ BACKUP_DIR = "backups"
 PENDING_DIR = "restore-pending"
 RESTORED_MARK = "restored.json"
 # Never copied into a backup or touched by a restore.
-SKIP = (BACKUP_DIR, PENDING_DIR, RESTORED_MARK, "update-state.json", "restore-previous", DB_NAME, "tmp", ".")
+SKIP = (BACKUP_DIR, PENDING_DIR, RESTORED_MARK, "update-state.json", "restore-previous", DB_NAME, "tmp", ".",
+        "slicer")   # slicer: OrcaSlicer itself (hundreds of MB), installed again with one click
 KINDS = ("manual", "auto", "before-update", "before-restore", "uploaded")
 # Spoolmill was called PrintFarm before: backups from then (printfarm-....zip, app "printfarm") still list and restore
 NAME_RE = re.compile(r"^(?:spoolmill|printfarm)-\d{8}-\d{6}(?:-\d+)?-[a-z-]+\.zip$")  # legacy-name

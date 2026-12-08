@@ -46,7 +46,7 @@ Provides: printfarm
 Conflicts: printfarm
 Replaces: printfarm
 Depends: python3 (>= 3.11), python3-venv, python3-pip, ca-certificates, openssl, passwd, util-linux
-Recommends: avahi-daemon, ffmpeg
+Recommends: avahi-daemon, ffmpeg, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libgl1, libegl1, libopengl0, libglu1-mesa, libsecret-1-0, libgstreamer-plugins-base1.0-0
 Homepage: https://github.com/Nielsen2211/printfarm
 Description: Manage your 3D printers, from one hobby printer to a print farm
  Spoolmill runs on your own network: live status, print queue, file library,
@@ -83,7 +83,7 @@ BuildArch:      noarch
 Provides:       printfarm
 Obsoletes:      printfarm < 0.5
 Requires:       python3 >= 3.11, python3-pip, ca-certificates, openssl, shadow-utils, util-linux
-Recommends:     avahi, ffmpeg-free
+Recommends:     avahi, ffmpeg-free, gtk3, webkit2gtk4.1, libsecret, mesa-libGLU
 AutoReqProv:    no
 %global __brp_python_bytecompile %{nil}
 %global __os_install_post %{nil}

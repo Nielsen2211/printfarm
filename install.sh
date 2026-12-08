@@ -12,6 +12,8 @@
 #           --no-start         set up the service but don't start it now (used when building the Raspberry Pi image)
 #           --appliance        this computer is only for Spoolmill (the Raspberry Pi image): open the setup menu at every
 #                              SSH login, and open the setup Wi-Fi "Spoolmill-Setup" when there is no network
+#           --with-slicer      also download OrcaSlicer now (about 200 MB), so slicing works right away
+#           --no-slicer        don't install the system libraries OrcaSlicer needs
 #
 # Running it again is safe: it updates the Python packages and the service.
 set -euo pipefail
@@ -20,6 +22,7 @@ PORT=""
 SERVICE=1
 START=1
 APPLIANCE=0
+SLICER=libs
 { [ -e /etc/profile.d/spoolmill-setup.sh ] || [ -e /etc/profile.d/spoolmill-setup.sh ]; } && APPLIANCE=1   # an earlier --appliance install keeps it
 # Spoolmill was called PrintFarm before: an install from then has the service 'printfarm', which this replaces
 OLD_UNIT=/etc/systemd/system/printfarm.service  # legacy-name
@@ -31,7 +34,9 @@ while [ $# -gt 0 ]; do
     --no-service) SERVICE=0; shift ;;
     --no-start) START=0; shift ;;
     --appliance) APPLIANCE=1; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --with-slicer) SLICER=full; shift ;;
+    --no-slicer) SLICER=none; shift ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -113,8 +118,31 @@ bold "3/5 Packages"
 .venv/bin/python -m pip install --quiet --disable-pip-version-check --upgrade pip
 .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
 mkdir -p data
-if [ "$RUN_USER" != "$(id -un)" ]; then $SUDO chown -R "$RUN_USER": "$DIR"; fi
 ok "Installed in $DIR/.venv"
+
+# Slicing in the app (OrcaSlicer): the system libraries it needs, and with --with-slicer OrcaSlicer itself.
+# Never stops the install: without them only slicing is off, and Settings → Slicer says what is missing.
+if [ "$SLICER" != none ] && [ "$(uname -s)" = Linux ]; then
+  if WHY="$(.venv/bin/python -m app.slicer check 2>&1)"; then
+    PM=""
+    if command -v apt-get >/dev/null; then PM=apt
+    elif command -v dnf >/dev/null; then PM=dnf
+    elif command -v pacman >/dev/null; then PM=pacman
+    elif command -v zypper >/dev/null; then PM=zypper; fi
+    if [ -n "$PM" ] && pkg_install $(.venv/bin/python -m app.slicer packages "$PM") >/dev/null 2>&1; then
+      ok "Libraries for slicing installed"
+    else
+      echo "  Couldn't install the libraries for slicing. Settings → Slicer → Test slicing shows what is missing."
+    fi
+    if [ "$SLICER" = full ]; then
+      .venv/bin/python -m app.slicer install --data data && ok "OrcaSlicer installed" \
+        || echo "  OrcaSlicer wasn't downloaded. Install it later in the app: Settings → Slicer."
+    fi
+  else
+    echo "  Slicing in the app isn't possible here: $WHY"
+  fi
+fi
+if [ "$RUN_USER" != "$(id -un)" ]; then $SUDO chown -R "$RUN_USER": "$DIR"; fi
 
 # 4. git remembers the GitHub login, so updates from the app work without a password prompt
 bold "4/5 Updates"
