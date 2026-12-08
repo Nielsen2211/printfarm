@@ -142,7 +142,7 @@ registerSetupStep({
     el.innerHTML = `<div class="wz-welcome"><div class="wz-lang">${languagePicker()}</div>${logoHtml("app-logo lg")}
       <h1>${t("Welcome to Spoolmill")}</h1>
       <p class="lead" style="max-width:520px">${d.full ? t("Go through every setting again. Change what you like, skip the rest.")
-        : t("Control all your 3D printers in one place. Three short steps and you are ready. Everything else can wait.")}</p>
+        : t("Control all your 3D printers in one place. A few short steps and you are ready. Everything else can wait.")}</p>
       <div class="btn-row center"><button class="btn primary lg" id="go">${t("Get started")}${icon("chevron")}</button></div>
       ${store.settings["setup.done"] ? `<p style="margin-top:1.2rem"><a href="#/" class="faint">${t("Close the guide")}</a></p>` : ""}</div>`;
     $("#go", el).onclick = nav.next;
