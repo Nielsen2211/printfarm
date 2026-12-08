@@ -76,6 +76,11 @@ What it does today (all merged to `main`):
   app key; Nexprint is search only. Each site is a small `ModelSource` in `app/findmodels/sites.py`, registered with
   `register_source()`; the sites are unofficial endpoints (as the OrcaSlicer model-search plugin uses), so a site can
   break at any time and then shows a one-line note instead of results.
+- Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
+  Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
+  one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
+  App icons (`static/pwa/*.png`) were re-rendered from the SVGs with the cyan nozzle. Proposals + preview scripts are in the
+  project files folder `designtemaer/` (not in the repo).
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 

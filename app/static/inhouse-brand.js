@@ -50,7 +50,7 @@ export async function mountBrandEditor(el, { fallbackName = "" } = {}) {
     $("#br-sw", el).innerHTML = list.map((c) => `<button type="button" class="ih-swatch ${c ? "" : "default"}" data-c="${c}" style="--sw:${c || "transparent"}"
         aria-pressed="${S.accent === c}" title="${esc(c === "" ? t("Spoolmill's own") : c === S.fromLogo ? t("From your logo") : c)}" aria-label="${esc(c === "" ? t("Spoolmill's own") : c === S.fromLogo ? t("From your logo") : c)}"></button>`).join("")
       + `<label class="ih-swatch-custom"><span class="ih-swatch ih-swatch-any" aria-pressed="${custom}" style="--sw:${custom ? S.accent : "transparent"}">
-          <input type="color" id="br-custom" value="${esc(S.accent || "#5146e5")}" aria-label="${esc(t("Other"))}"></span>${t("Other")}</label>`;
+          <input type="color" id="br-custom" value="${esc(S.accent || "#1597c4")}" aria-label="${esc(t("Other"))}"></span>${t("Other")}</label>`;
     $$("[data-c]", el).forEach((b) => b.onclick = () => setAccent(b.dataset.c));
     const pick = $("#br-custom", el);
     pick.oninput = () => { S.accent = pick.value.toLowerCase(); drawPreview(); };

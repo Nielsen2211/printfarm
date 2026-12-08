@@ -147,14 +147,14 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .ih-label-ref { font-size: 12pt; }
 .ih-label-txt small { margin-top: auto; font-size: 6pt; color: #444; }
 .ih-poster { width: 186mm; min-height: 265mm; background: #fff; color: #111; border: 1px solid #ccc; padding: 14mm; font-family: Arial, Helvetica, sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6mm; }
-.ih-poster-brand { font-size: 14pt; letter-spacing: .12em; text-transform: uppercase; color: #5146e5; font-weight: 700; }
+.ih-poster-brand { font-size: 14pt; letter-spacing: .12em; text-transform: uppercase; color: #1597c4; font-weight: 700; }
 .ih-poster h1 { font-size: 36pt; margin: 0; line-height: 1.05; }
 .ih-poster-lead { font-size: 15pt; max-width: 150mm; margin: 0; color: #333; }
 .ih-poster-qr .qr { width: 95mm; height: 95mm; }
 .ih-poster-url { font-size: 12pt; color: #444; word-break: break-all; }
 .ih-poster-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; padding: 0; margin: 2mm 0 0; width: 100%; counter-reset: s; }
 .ih-poster-steps li { counter-increment: s; font-size: 11pt; color: #444; display: flex; flex-direction: column; gap: 1mm; }
-.ih-poster-steps li::before { content: counter(s); width: 11mm; height: 11mm; border-radius: 50%; background: #5146e5; color: #fff; font-weight: 700; font-size: 15pt; display: grid; place-items: center; margin: 0 auto 1mm; }
+.ih-poster-steps li::before { content: counter(s); width: 11mm; height: 11mm; border-radius: 50%; background: #1597c4; color: #fff; font-weight: 700; font-size: 15pt; display: grid; place-items: center; margin: 0 auto 1mm; }
 .ih-poster-steps b { font-size: 14pt; color: #111; }
 .ih-poster-code { font-size: 13pt; border: .5mm dashed #999; padding: 3mm 6mm; border-radius: 3mm; }
 .ih-poster-design { font-size: 11pt; color: #555; margin-top: auto; }
@@ -204,7 +204,7 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .ih-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line-2);
   cursor: pointer; padding: 0; background: var(--sw); position: relative; }
 .ih-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
-.ih-swatch.default { background: linear-gradient(135deg, #5146e5, #a78bfa); }
+.ih-swatch.default { background: #1597c4; }
 .ih-swatch-custom { display: inline-flex; align-items: center; gap: .35rem; font-size: .88rem; color: var(--ink-2); cursor: pointer; }
 .ih-switch-card { display: flex; gap: 1rem; align-items: flex-start; }
 .ih-switch-card > div { flex: 1; }

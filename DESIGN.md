@@ -1,6 +1,6 @@
 # Design system
 
-Everything lives in `app/static/style.css` (tokens and components) and `app/static/ui.js` (JS helpers). New pages should only need these classes; avoid new colours or one-off styles. Put page-specific CSS at the bottom of `style.css` under a `/* ---- <feature> ---- */` heading, or in `app/static/<feature>.css` linked from `index.html`.
+Everything lives in `app/static/style.css` (tokens and components), `app/static/grafit.css` (the Grafit look, loaded last) and `app/static/ui.js` (JS helpers). New pages should only need these classes; avoid new colours or one-off styles. Put page-specific CSS at the bottom of `style.css` under a `/* ---- <feature> ---- */` heading, or in `app/static/<feature>.css` linked from `index.html`.
 
 ## Checks before a page is done
 
@@ -9,6 +9,15 @@ Everything lives in `app/static/style.css` (tokens and components) and `app/stat
   `minmax(0, 1fr)` instead of `1fr` in grids.
 - Keep one even gap between sections (1.2rem on the overview). Never let two cards touch.
 - Units go through `t()` too (`t("h")` is "t" in Danish), never a hard-coded Danish letter.
+
+## Look: Grafit
+
+Since 2026-12-08 the app uses the **Grafit** theme, picked by Rasmus so Spoolmill feels in the family of slicers and farm
+managers: neutral graphite, a dark sidebar in both modes, compact panels, section heads as title bars on the panel under them,
+printer cards with a title bar (name + status), thin square progress bars, radii 4-8 px, no shadows, and one cyan signal colour
+(`--accent`). Colours are tokens in `style.css`; component tuning is in `grafit.css`, which loads after every other stylesheet.
+Don't bring back gradients, glows or big rounded cards. Pick a colour only from the tokens. Earlier proposals (not chosen) and
+the preview scripts are in the project files folder `designtemaer/`.
 
 ## Tone
 
@@ -21,11 +30,13 @@ Everything lives in `app/static/style.css` (tokens and components) and `app/stat
 | Token | Use |
 |---|---|
 | `--bg`, `--bg-2`, `--panel` | page background, subtle fill, cards |
+| `--bar-bg` | title bars of panels, cards and table heads |
+| `--side-bg`, `--side-line`, `--side-ink`, `--side-ink-2`, `--side-hover` | the dark sidebar (and phone top bar and menu) |
 | `--ink`, `--ink-2`, `--ink-3` | text: main, secondary, faint |
 | `--line`, `--line-2` | borders |
-| `--accent`, `--accent-2`, `--accent-soft`, `--hero` | brand violet, hover, soft fill, gradient |
+| `--accent`, `--accent-2`, `--accent-soft`, `--hero` | signal cyan, hover, soft fill, solid fill behind logo-style icons |
 | `--printing`, `--done`, `--ready`, `--paused`, `--failed`, `--offline` (+ `-bg`) | status colours |
-| `--r-sm`, `--r`, `--r-lg` | radii 10 / 16 / 22 px |
+| `--r-sm`, `--r`, `--r-lg`, `--r-btn` | radii 4 / 6 / 8 px, buttons 4 px |
 | `--shadow-sm`, `--shadow`, `--shadow-lg` | elevation |
 
 Dark mode is automatic (`prefers-color-scheme`); only use the tokens and it works.
