@@ -193,7 +193,7 @@ body.bare main { max-width: none; padding: 0; }
 .st-printing, .st-preparing { --sc: var(--printing); --sbg: var(--printing-bg); }
 .st-clear_plate, .st-finished, .st-success { --sc: var(--done); --sbg: var(--done-bg); }
 .st-ready, .st-idle { --sc: var(--ready); --sbg: var(--bg-2); }
-.st-paused { --sc: var(--paused); --sbg: var(--paused-bg); }
+.st-paused, .st-ask_finished { --sc: var(--paused); --sbg: var(--paused-bg); }
 .st-failed, .st-error, .st-cancelled { --sc: var(--failed); --sbg: var(--failed-bg); }
 .st-offline { --sc: var(--offline); --sbg: var(--offline-bg); }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--sc, var(--ink-3)); }

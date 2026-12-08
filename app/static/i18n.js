@@ -71,6 +71,7 @@ export const NEEDS = {
   clear_plate: { label: t("Clear the plate"), help: t("The print is done. Take it off the plate and press Cleared."), icon: "hand" },
   failed: { label: t("Print failed"), help: t("Remove what's left on the plate and press Cleared."), icon: "alert" },
   paused: { label: t("Paused"), help: t("The print is waiting. Check the printer and press Resume."), icon: "pause" },
+  ask_finished: { label: t("Did it finish?"), help: t("The print ended while the printer was offline. Did it finish?"), icon: "hand" },
   error: { label: t("Error"), help: t("The printer reports an error. Check it."), icon: "alert" },
 };
 export const NEEDS_LABEL = Object.fromEntries(Object.entries(NEEDS).map(([k, v]) => [k, v.label]));

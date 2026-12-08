@@ -19,6 +19,8 @@ DA = {
     "The printer isn't ready": "Printeren er ikke klar",
     "The printer is busy": "Printeren er optaget",
     "Clear the plate first": "Pladen skal ryddes først",
+    "Tell Spoolmill if the last print finished": "Fortæl Spoolmill, om det sidste print blev færdigt",
+    "There is no print to confirm": "Der er intet print at bekræfte",
     "The printer didn't answer": "Printeren svarede ikke",
     "The printer doesn't take {ext} files (only {accepts})": "Printeren tager ikke {ext}-filer (kun {accepts})",
     "Missing IP, serial number or access code": "Mangler IP, serienummer eller adgangskode",

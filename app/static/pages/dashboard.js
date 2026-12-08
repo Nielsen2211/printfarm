@@ -4,7 +4,7 @@ import { NEEDS, t, LOCALE } from "../i18n.js";
 import { printersList, profile, store, subscribe } from "../store.js";
 import { renderDashboardSections } from "../extensions.js";
 import { mountGettingStarted } from "../getting-started.js";
-import { bindPrinterActions, canClear, clearBtn, errorText, printerCard, printerTile, shown } from "../printer-ui.js";
+import { bindPrinterActions, canClear, clearBtn, errorText, finishedBtns, printerCard, printerTile, shown } from "../printer-ui.js";
 import { canRun, isOwner } from "../role.js";
 
 const FILTERS = [
@@ -14,7 +14,7 @@ const FILTERS = [
   ["ready", "Ready", (p) => ["ready", "idle"].includes(p.display_status)],
   ["offline", "Offline", (p) => p.display_status === "offline"],
 ];
-const NEEDS_ORDER = { error: 0, failed: 1, paused: 2, clear_plate: 3 };
+const NEEDS_ORDER = { error: 0, failed: 1, paused: 2, ask_finished: 3, clear_plate: 4 };
 
 let filter = "all";
 const viewKey = "pf.view";
@@ -113,7 +113,7 @@ function draw() {
       <span class="ti">${icon(NEEDS[p.needs].icon)}</span>
       <div class="txt" data-open="${p.id}" tabindex="0"><strong>${esc(p.name)} · ${esc(NEEDS[p.needs].label)}</strong>
         <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && (p.needs === "error" || p.needs === "paused") ? errorText(p.state) : NEEDS[p.needs].help)}</span></div>
-      ${canClear(p) ? clearBtn(p, "") : p.needs === "paused" && canRun() ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
+      ${canClear(p) ? clearBtn(p, "") : p.needs === "ask_finished" && canRun() ? `<div class="btn-row">${finishedBtns(p, "")}</div>` : p.needs === "paused" && canRun() ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`
         : `<button class="btn" data-open="${p.id}">${t("See more")}</button>`}</div>`).join("")}
       ${todo.length > (farm ? 12 : 6) ? `<div class="todo-item"><button class="btn ghost" id="show-needs">${t("Show all {n}", { n: todo.length })}</button></div>` : ""}</div>` : "";
   if ($("#clear-all")) $("#clear-all").onclick = async () => {

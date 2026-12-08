@@ -58,7 +58,12 @@ function subline(p) {
 export const clearBtn = (p, cls = "sm") => !canRun() ? "" :
   `<button class="btn success ${cls}" data-clear="${p.id}" title="${t("The plate is cleared")}">${icon("check")}${t("Cleared")}</button>`;
 
-/** Wire up [data-clear], [data-open], [data-resume] inside el. */
+/** "Did it finish?" answer buttons, for a print that ended while the printer was offline. */
+export const finishedBtns = (p, cls = "sm") =>
+  `<button class="btn success ${cls}" data-finished="${p.id}" data-yes="1">${icon("check")}${t("Yes, it finished")}</button>
+  <button class="btn ${cls}" data-finished="${p.id}">${t("No, it stopped")}</button>`;
+
+/** Wire up [data-clear], [data-open], [data-resume], [data-finished] inside el. */
 export function bindPrinterActions(el) {
   $$("[data-clear]", el).forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
@@ -67,6 +72,10 @@ export function bindPrinterActions(el) {
   $$("[data-resume]", el).forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
     act(() => api(`/api/printers/${b.dataset.resume}/resume`, { method: "POST" }));
+  });
+  $$("[data-finished]", el).forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    act(() => api(`/api/printers/${b.dataset.finished}/${b.dataset.yes ? "did-finish" : "did-not-finish"}`, { method: "POST" }));
   });
   $$("[data-open]", el).forEach((b) => {
     b.onclick = (e) => { if (!e.target.closest("button:not([data-open])")) openPrinter(+b.dataset.open); };
@@ -84,6 +93,7 @@ export function printerCard(p) {
   if (!canRun()) action = "";
   else if (canClear(p)) action = clearBtn(p);
   else if (p.needs === "paused") action = `<button class="btn sm primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`;
+  else if (p.needs === "ask_finished") action = finishedBtns(p);
   return `<article class="card hover pcard st-${s}" data-open="${p.id}" tabindex="0" aria-label="${esc(p.name)}: ${esc(statusLabel(p))}">
     <div class="top">${pictureHtml(p, "sm")}<div><div class="pname">${esc(p.name)}</div>
       <div class="pmeta">${p.model ? `<span>${esc(p.model)}</span>` : ""}${p.group ? `<span>${icon("pin")} ${esc(p.group)}</span>` : ""}</div></div>
@@ -162,6 +172,8 @@ function renderDrawer() {
       ${p.needs ? `<div class="dsec"><p style="margin:0 0 .8rem">${esc(NEEDS[p.needs].help)}</p>${!canRun() ? "" : `<div class="btn-row">
         ${canClear(p) ? `<button class="btn success lg" data-a="clear-plate">${icon("check")}${t("The plate is cleared")}</button>` : ""}
         ${p.needs === "paused" && caps.has("resume") ? `<button class="btn primary lg" data-a="resume">${icon("play")}${t("Resume print")}</button>` : ""}
+        ${p.needs === "ask_finished" ? `<button class="btn success lg" data-a="did-finish">${icon("check")}${t("Yes, it finished")}</button>
+          <button class="btn lg" data-a="did-not-finish">${t("No, it stopped")}</button>` : ""}
       </div>`}</div>` : ""}
       ${printerSectionsHtml(p, true)}
       ${isActive(p) && canRun() ? `<div class="dsec"><h3>${t("Controls")}</h3><div class="btn-row">
