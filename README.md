@@ -226,3 +226,7 @@ python -m pytest -q
 ```
 
 Se [ARCHITECTURE.md](ARCHITECTURE.md) for hvordan koden er bygget op, og [DESIGN.md](DESIGN.md) for designsystemet.
+
+## Licens
+
+Spoolmill er fri software under [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Du må bruge, ændre og dele den. Hvis du deler en ændret udgave, eller lader andre bruge den over netværket, skal du også dele din kildekode under samme licens.
