@@ -15,7 +15,8 @@ const countryName = (c) => { try { return new Intl.DisplayNames([document.docume
 
 let cached = null;            // last GET /api/wifi, for the setup step and the dashboard
 const load = async () => { try { cached = await api("/api/wifi"); } catch { cached = null; } return cached; };
-const ready = load();
+// At start, before the login status is known: a plain fetch, so a "log in first" answer doesn't open the login screen early.
+const ready = fetch("/api/wifi").then((r) => (r.ok ? r.json() : null)).catch(() => null).then((v) => (cached = v));
 const hotspotOn = () => !!cached?.status?.hotspot?.active;
 
 function barsHtml(signal) {
@@ -172,7 +173,7 @@ function render(main, { compact = false, onJoined } = {}) {
 }
 
 registerPage({
-  id: "wifi", title: "Wi-Fi", icon: "wifi", nav: false, order: 93,
+  id: "wifi", owner: true, title: "Wi-Fi", icon: "wifi", nav: false, order: 93,
   match: /^wifi$/,
   render(main) { return render(main); },
 });
@@ -190,7 +191,7 @@ export async function mountWifiCard(el) {
 }
 
 registerDashboardSection({
-  id: "wifi-setup", order: -10,
+  id: "wifi-setup", owner: true, order: -10,
   render(el) {
     const draw = () => {
       el.innerHTML = hotspotOn() ? `<div class="alert info">${icon("wifi")}<span style="flex:1">${t("Spoolmill has no network yet and opened its setup Wi-Fi. Choose the Wi-Fi it should use.")}</span>

@@ -120,4 +120,4 @@ export function mountGettingStarted(el) {
   return () => { alive = false; clearTimeout(timer); offs.forEach((f) => f?.()); };
 }
 
-registerDashboardSection({ id: "gettingstarted", order: 0, render: (el) => mountGettingStarted(el) });
+registerDashboardSection({ id: "gettingstarted", owner: true, order: 0, render: (el) => mountGettingStarted(el) });

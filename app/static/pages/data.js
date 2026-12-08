@@ -40,7 +40,7 @@ function wouldDelete(w) {
 }
 
 registerPage({
-  id: "data", title: "Stored data", icon: "archive", nav: false, order: 93,
+  id: "data", owner: true, title: "Stored data", icon: "archive", nav: false, order: 93,
   match: /^data$/,
   render(main) {
     let alive = true, data = null;

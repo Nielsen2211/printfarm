@@ -6,11 +6,14 @@ import { t } from "./i18n.js";
 import { registerSetupStep } from "./setup.js";
 import { registerDashboardSection } from "./extensions.js";
 import { loadBrand, logoHtml } from "./brand.js";
+import { setMe } from "./role.js";
 
-export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "", has_username: false, username: "" };
+export const auth = { enabled: false, logged_in: true, session_id: null, min_length: 8, name: "", has_username: false, username: "",
+  role: "owner", is_main_owner: true, people: 0 };
 
 export async function refreshAuth() {
-  Object.assign(auth, await api("/api/auth/status"));
+  Object.assign(auth, { role: "owner", is_main_owner: true, people: 0 }, await api("/api/auth/status"));
+  setMe(auth);
   drawSidebarLogout();
   return auth;
 }
@@ -25,7 +28,14 @@ export async function authGate() {
   }
 }
 
-window.addEventListener("pf:login-required", () => showLogin(t("You were logged out. Log in again to continue.")));
+// A call that gets "log in first" can come before the login status is loaded (a page asks for data at start):
+// load it first, so the login screen knows whether to ask for a username.
+window.addEventListener("pf:login-required", async () => {
+  if (shown) return;
+  const wasIn = auth.enabled && auth.logged_in;
+  await refreshAuth().catch(() => {});
+  if (auth.enabled && !auth.logged_in) showLogin(wasIn ? t("You were logged out. Log in again to continue.") : "");
+});
 
 export async function logout() {
   await act(() => api("/api/auth/logout", { method: "POST" }));

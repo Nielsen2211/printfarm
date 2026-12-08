@@ -8,7 +8,7 @@ const dismissed = () => new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
 const id = (f) => f.serial || f.host;
 
 registerDashboardSection({
-  id: "discovered", order: 0,
+  id: "discovered", owner: true, order: 0,
   render(el) {
     let alive = true;
     const draw = (list) => {

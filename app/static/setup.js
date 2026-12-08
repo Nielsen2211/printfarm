@@ -260,7 +260,7 @@ registerSetupStep({
 });
 
 registerPage({
-  id: "setup", title: "Setup", icon: "sparkles", nav: false, bare: true, order: 999,
+  id: "setup", owner: true, title: "Setup", icon: "sparkles", nav: false, bare: true, order: 999,
   match: /^setup$/,
   render(main) {
     draft = freshDraft();
