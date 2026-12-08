@@ -214,3 +214,10 @@ body[data-page="filament-labels"] main { padding: 1.2rem; }
 .show-sm { display: none; }
 .btn.f-del { color: var(--failed); }
 @media (max-width: 760px) { .show-sm { display: block; } }
+/* Remove a spool: two plain choices */
+.f-remove { gap: .6rem; margin: .6rem 0 1rem; }
+.f-remove .choice { display: block; padding: .8rem 1rem; min-height: 0; }
+.f-remove .choice strong { display: block; margin-bottom: .2rem; }
+.f-remove .choice:hover { transform: none; }
+.f-remove .choice[data-how="mistake"] strong { color: var(--failed); }
+.f-remove .choice p { margin: 0; }
