@@ -19,7 +19,7 @@ const FIELD = {
 };
 
 const HELP = {
-  bambu: () => t("On the printer's screen: <b>Settings → Network</b>. Turn on <b>LAN Only Mode</b> and <b>Developer Mode</b>. The Access Code is on the same screen (8 characters)."),
+  bambu: () => t("On the printer's screen: <b>Settings</b> → <b>LAN Only Mode</b> (under <b>WLAN</b> on P1 and A1). Turn on <b>LAN Only Mode</b> and <b>Developer Mode</b>. The Access Code is on the same screen (8 characters)."),
   prusalink: () => t("On the printer's screen: <b>Settings → Network → PrusaLink</b>. The user is <b>maker</b>; the password is right below."),
   octoprint: () => t("Press the button and choose <b>Allow</b> in the OctoPrint window that opens."),
   moonraker: () => t("Klipper printers usually need no code."),
@@ -46,12 +46,25 @@ function niceName(kind, info = {}, found = {}) {
   return uniqueName(base);
 }
 
+/** The numbered steps for getting a printer of this type ready, and a "good to know" line. */
+function stepsHtml(info) {
+  return `<ol class="prep-steps">${info.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+    ${info.note ? `<p class="hint prep-note">${icon("info")}<span>${info.note}</span></p>` : ""}`;
+}
+
 export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false } = {}) {
   const st = { found: null, scanning: false, rows: new Map(), manual: null, extra: [], pics: new Map() };
   const key = (f) => f.serial || f.host;
 
   el.innerHTML = `
-    <section class="card pad-lg scan-card" id="scan-card">
+    <section class="card pad-lg prep" id="prep">
+      <h3>${t("Get the printer ready first")}</h3>
+      <p class="muted" style="margin:.25rem 0 .8rem">${t("Most printers need a setting switched on before Spoolmill can talk to them. Pick yours:")}</p>
+      <div class="prep-chips">${Object.entries(KIND_INFO).filter(([, i]) => i.steps.length).map(([k, i]) =>
+        `<button type="button" class="chip" data-prep="${k}" aria-pressed="false">${esc(i.label)}</button>`).join("")}</div>
+      <div id="prep-steps"></div>
+    </section>
+    <section class="card pad-lg scan-card" id="scan-card" style="margin-top:1rem">
       <div class="row" style="align-items:flex-start;gap:1rem">
         <span class="ti-lg scan-ico">${icon("wifi")}</span>
         <div style="flex:1;min-width:0">
@@ -81,6 +94,11 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
     <div class="btn-row" style="margin-top:1.2rem">${onCancel && !compact ? `<button class="btn ghost" id="cancel">${t("Cancel")}</button>` : ""}
       <span class="spacer"></span>${onDone && !compact ? `<button class="btn primary" id="done">${t("Finished")}</button>` : ""}</div>`;
 
+  $$("[data-prep]", el).forEach((b) => b.onclick = () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    $$("[data-prep]", el).forEach((x) => x.setAttribute("aria-pressed", String(on && x === b)));
+    $("#prep-steps", el).innerHTML = on ? stepsHtml(KIND_INFO[b.dataset.prep]) : "";
+  });
   $("#rescan", el).onclick = () => scan(true);
   if ($("#cancel", el)) $("#cancel", el).onclick = onCancel;
   if ($("#done", el)) $("#done", el).onclick = onDone;
@@ -115,7 +133,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
       return;
     }
     if (!list.length) {
-      box.innerHTML = `<div class="alert info">${icon("info")}<span>${t("We haven't found any printers yet. Check that the printer is on and on the same network, or type its IP address below.")}</span></div>`;
+      box.innerHTML = `<div class="alert info">${icon("info")}<span>${t("We haven't found any printers yet. Check that the printer is on and on the same network, and see above what to switch on. Or type its IP address below.")}</span></div>`;
       return;
     }
     const easy = list.filter((f) => !f.known && !f.needs.length && !rowState(f).added && !foundNote(f));
@@ -289,8 +307,8 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
         <div id="mtest"></div>
         <div class="btn-row end"><button class="btn primary">${icon("wifi")}${t("Connect and add")}</button></div>
       </form>
-      ${info.steps.length ? `<aside class="card" style="background:var(--bg-2);box-shadow:none"><h3 style="margin-bottom:.7rem">${icon("info")} ${t("How to find the details")}</h3>
-        <ol style="margin:0;padding-left:1.2rem;display:grid;gap:.55rem;color:var(--ink-2)">${info.steps.map((s) => `<li>${s}</li>`).join("")}</ol></aside>` : "<div></div>"}</div>`;
+      ${info.steps.length ? `<aside class="card" style="background:var(--bg-2);box-shadow:none"><h3 style="margin-bottom:.7rem">${icon("info")} ${t("Get the printer ready")}</h3>
+        ${stepsHtml(info)}</aside>` : "<div></div>"}</div>`;
     $("#mback", box).onclick = drawManualPick;
     const cfg = () => Object.fromEntries($$("[data-key]", box).filter((i) => i.value.trim() !== "").map((i) => [i.dataset.key, i.type === "number" ? Number(i.value) : i.value.trim()]));
     if ($("#m-octo", box)) $("#m-octo", box).onclick = async () => {

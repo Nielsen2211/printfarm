@@ -102,16 +102,19 @@ export const KIND_INFO = {
     icon: "printer",
     hint: t("Connects directly over your network, without the Bambu cloud."),
     steps: [
-      t("On the printer's screen: open <b>Settings → Network</b>."),
-      t("Turn on <b>LAN Only Mode</b>, and then <b>Developer Mode</b>."),
-      t("Copy the <b>IP address</b> and <b>Access Code</b> from the same screen."),
+      t("Connect the printer to your Wi-Fi, the same network as Spoolmill."),
+      t("On the printer's screen: open <b>Settings</b> and find <b>LAN Only Mode</b>. On P1 and A1 it is under <b>WLAN</b>; on X1, H2D and P2S it has its own line."),
+      t("Turn on <b>LAN Only Mode</b>, then <b>Developer Mode</b> right below it. No Developer Mode? Update the printer's firmware first."),
+      t("Note the <b>IP address</b> and the 8-character <b>Access Code</b> on the same screen."),
+      t("The <b>serial number</b> is under <b>Settings → Device</b> and on the sticker on the back. A printer Spoolmill finds by itself needs only the Access Code."),
     ],
+    note: t("In LAN Only Mode the Bambu Handy app and cloud printing stop working. Bambu Studio still prints over your network."),
     fields: [
       ip,
       { key: "serial", label: t("Serial number"), required: true, placeholder: "01P00A123456789",
         hint: t("Found under Settings → Device, on the sticker on the back of the printer, or in Bambu Studio.") },
       { key: "access_code", label: t("Access Code"), required: true, secret: true, placeholder: "12345678",
-        hint: t("8 characters. Found under Settings → Network.") },
+        hint: t("8 characters, on the printer's screen next to LAN Only Mode.") },
     ],
     tips: [
       t("Check that <b>LAN Only Mode</b> and <b>Developer Mode</b> are on."),
@@ -125,8 +128,10 @@ export const KIND_INFO = {
     icon: "printer",
     hint: t("Connects via PrusaLink, built into newer Prusa printers."),
     steps: [
-      t("On the printer's screen: <b>Settings → Network</b>, and check that it is on your Wi-Fi or cable."),
-      t("Open <b>PrusaLink</b> in the same menu. It shows the <b>IP address</b> and the <b>password</b>."),
+      t("On the printer's screen: <b>Settings → Network</b>. Connect to Wi-Fi or plug in a network cable."),
+      t("Open <b>PrusaLink</b> in the same menu and turn it on if it is off."),
+      t("Note the <b>IP address</b> and the <b>password</b> shown there. The user name is <b>maker</b>."),
+      t("An older MK3S or MINI without PrusaLink: use <b>OctoPrint</b>."),
     ],
     fields: [
       ip,
@@ -144,7 +149,12 @@ export const KIND_INFO = {
     examples: "Voron, Creality K1/K2, Sovol, Elegoo …",
     icon: "printer",
     hint: t("For printers with Klipper and Mainsail or Fluidd."),
-    steps: [t("Use the same address you open Mainsail or Fluidd with.")],
+    steps: [
+      t("Use the same address you open Mainsail or Fluidd with, e.g. 192.168.1.60 or voron.local."),
+      t("Nothing to switch on: Moonraker answers on port 7125 by itself."),
+      t("Turned on login in Moonraker? Copy the <b>API key</b> from the settings in Mainsail or Fluidd."),
+      t("Spoolmill can't connect? Add Spoolmill's network (e.g. 192.168.1.0/24) under <b>trusted_clients</b> in moonraker.conf."),
+    ],
     fields: [
       { ...ip, label: t("Address"), placeholder: t("192.168.1.60 or voron.local"),
         hint: t("Port 7125 is used automatically if you don't type one.") },
@@ -157,7 +167,11 @@ export const KIND_INFO = {
     examples: t("Prusa, Ender and others via USB"),
     icon: "printer",
     hint: t("For printers run by OctoPrint, e.g. on a Raspberry Pi."),
-    steps: [t("Open OctoPrint → Settings → <b>Application Keys</b> and create a key for Spoolmill.")],
+    steps: [
+      t("In OctoPrint, check that the printer is connected (<b>Connection → Connect</b>)."),
+      t("Easiest: when Spoolmill finds OctoPrint, press <b>Approve in OctoPrint</b> and then <b>Allow</b> in the window that opens."),
+      t("Or by hand: OctoPrint → Settings (the wrench) → <b>Application Keys</b>. Make a key called Spoolmill and copy it."),
+    ],
     fields: [
       { ...ip, label: t("Address"), placeholder: "octopi.local", hint: t("The address you open OctoPrint with.") },
       { key: "api_key", label: t("API key"), required: true, secret: true, hint: t("From Settings → Application Keys.") },

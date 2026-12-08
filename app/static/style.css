@@ -550,6 +550,14 @@ button.wz-sum:hover .wz-change { color: var(--accent); }
 .more-ways > section:first-of-type { margin-top: 1.1rem !important; padding-top: 1rem; border-top: 1px solid var(--line); }
 .sub-more { padding-top: 1rem; border-top: 1px solid var(--line); }
 
+/* Add printer: what to switch on on the printer first, per type */
+.prep-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.prep-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .55rem; color: var(--ink-2); }
+#prep-steps .prep-steps { margin-top: 1rem; max-width: 62ch; }
+.prep-steps li { min-width: 0; overflow-wrap: anywhere; }
+.prep-note { display: flex; gap: .45rem; align-items: flex-start; margin: .8rem 0 0; max-width: 62ch; }
+.prep-note svg { flex: none; width: 16px; height: 16px; margin-top: .15rem; }
+
 /* History: search, printer and result filters over the print list */
 .hist-filters { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
 .hist-filters .lib-search { flex: 1 1 240px; }

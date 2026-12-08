@@ -22,6 +22,10 @@ What it does today (all merged to `main`):
 
 - Printers: Bambu Lab LAN, Klipper/Moonraker, OctoPrint, PrusaLink, Elegoo (SDCP/CC2), stock Creality, Anycubic LAN mode,
   and a simulator. Network discovery, one-code adding, connection test, free names and placements (never rack codes).
+- "Add printer" starts with "Get the printer ready first": pick the brand and it lists, step by step, what to switch on
+  on the printer's own screen (Bambu LAN Only + Developer Mode, PrusaLink, Elegoo CC2 access code, Anycubic LAN Mode,
+  Moonraker trusted_clients, OctoPrint key). One source: `steps` (+ optional `note`) on each type in `KIND_INFO`
+  (`static/i18n.js`, `static/brands.js`), also shown beside the manual form. Menu paths not yet checked on real printers.
 - Dashboard, "waiting for you" list, plate clearing, job history, live cameras, real maker photos per printer model.
 - History is a real print list (PR "history-print-list"): search, printer and result filters, paging, and a click opens
   the print itself (`app/static/job-ui.js`, shared with Statistics; `#/history/<id>` opens one). Print time is the

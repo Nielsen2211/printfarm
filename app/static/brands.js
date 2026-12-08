@@ -16,19 +16,19 @@ const BRANDS = {
     hint: t("Connects directly over your network. No account or code needed."),
     steps: [
       t("On the printer's screen: open <b>Settings → Network</b> and connect it to your Wi-Fi."),
-      t("Type the <b>IP address</b> shown in the same menu. For a Centauri Carbon that is all."),
-      t("Centauri Carbon 2 with an <b>access code</b> set: type that code too."),
+      t("Note the <b>IP address</b> shown in the same menu. For a Centauri Carbon that is all."),
+      t("Centauri Carbon 2: open <b>Settings → LAN Only</b>. If an <b>access code</b> is turned on there, note it too."),
       t("Neptune 4 and OrangeStorm Giga run Klipper: pick <b>Klipper</b> for those."),
     ],
     fields: [
       ip,
       { key: "access_code", label: t("Access code"), secret: true, placeholder: "",
-        hint: t("Only for a Centauri Carbon 2 with an access code (Settings → Network).") },
+        hint: t("Only for a Centauri Carbon 2 with an access code (Settings → LAN Only).") },
     ],
     tips: [
       t("The printer and this computer must be on the same network."),
       t("Close Elegoo Slicer's device page or the Elegoo app if the printer says too many are connected."),
-      t("Centauri Carbon 2: check the access code under Settings → Network."),
+      t("Centauri Carbon 2: check the access code under Settings → LAN Only."),
     ],
   },
   creality: {
@@ -39,7 +39,7 @@ const BRANDS = {
     hint: t("Works with Creality's own firmware. No root and no account needed."),
     steps: [
       t("On the printer's screen: connect it to your Wi-Fi (the Wi-Fi icon or <b>Settings → Network</b>)."),
-      t("Type the <b>IP address</b> shown there."),
+      t("Note the <b>IP address</b> shown there. Nothing else to switch on: no code, no root, no account."),
       t("Rooted with Moonraker/Fluidd? Then <b>Klipper</b> works too."),
       t("Older Ender-3 or Ender-5 without network: use <b>OctoPrint</b>."),
     ],
@@ -58,7 +58,7 @@ const BRANDS = {
     steps: [
       t("On the printer's screen: <b>Settings → Network</b>, and connect it to your Wi-Fi."),
       t("Turn on <b>LAN Mode</b> in the same menu."),
-      t("Type the <b>IP address</b> shown there."),
+      t("Note the <b>IP address</b> shown there."),
       t("Kobra 2 and older models have no LAN Mode: use <b>OctoPrint</b>, or <b>Klipper</b> with the Rinkhals firmware."),
     ],
     fields: [ip],
@@ -83,7 +83,7 @@ export const FOUND_FIELD = {
 
 /** One-line help under a found printer, by kind. */
 export const FOUND_HELP = {
-  elegoo: () => t("The access code you set on the printer (Settings → Network)."),
+  elegoo: () => t("The access code on the printer's screen (Settings → LAN Only)."),
   creality: () => t("Creality printers need no code."),
   anycubic: () => t("Anycubic printers need no code, only <b>LAN Mode</b> switched on (Settings → Network)."),
 };
