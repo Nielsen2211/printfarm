@@ -46,6 +46,15 @@ What it does today (all merged to `main`):
   Queue items no printer can ever print (e.g. sliced for a model you don't have) say "Can't be printed" with the
   reason and are left out of the "everything is done" time (`QueueService.blocked`, branch `queue-cannot-print`).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
+  SpoolmanDB (community list, ~50,000 filaments) fills in maker, material, colour, density, weights and temperatures
+  when you add a spool or filament type (`app/filament/externaldb.py`, downloaded on first search, refreshed weekly).
+  Removing a spool (PR #68): each spool in the colour window and the spool detail has "Remove" with two choices,
+  "Used up or thrown out" (state empty, stays in statistics) or "Added by mistake" (deleted after a confirm).
+  `POST /api/filament/spools/{id}/remove {"how": "used"|"mistake"}`. A spool in a printer is taken out (Klipper's
+  active spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
+  Spool icon: `sw()` in `static/filament-common.js` draws an SVG spool seen at an angle (Rasmus picked it from three
+  proposals on 2026-12-08; the others are in project files `spole-ikoner/`). The filament cylinder gets thinner as
+  the spool empties (`percent`); several colours show as stripes or a gradient. Styles `.sw` in `filament.css`.
 - Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
   under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
@@ -178,7 +187,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
   #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions
   instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license, #49 handoff, #50 more people with roles, #51 off-site
-  backup. Read a PR's description for the details of a feature.
+  backup, #68 remove a spool, spool icon (PR after #68). Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.

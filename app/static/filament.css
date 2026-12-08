@@ -31,7 +31,6 @@ button.stat { border: 1px solid var(--line); }
 .sw svg { width: 100%; height: 100%; overflow: visible; }
 .sw .fl { fill: var(--sw-fl); stroke: var(--sw-edge); stroke-width: 1; }
 .sw .fl.back { fill: color-mix(in srgb, var(--ink) 24%, var(--panel)); }
-.sw .hub, .sw .hubs { fill: var(--sw-edge); }
 .sw .wind { fill: none; stroke: color-mix(in srgb, var(--c, #888) 62%, #000); stroke-width: .7; opacity: .55; }
 .sw.sm { width: 20px; height: 20px; }
 .sw.sm .wind { display: none; }
@@ -227,3 +226,10 @@ body[data-page="filament-labels"] main { padding: 1.2rem; }
 .f-remove .choice:hover { transform: none; }
 .f-remove .choice[data-how="mistake"] strong { color: var(--failed); }
 .f-remove .choice p { margin: 0; }
+/* colour window: room around the stock field, the spool list and the buttons */
+.f-min { margin-bottom: 1.1rem; }
+.f-min .row { display: flex; align-items: center; gap: .9rem; }
+.f-min .row .hint { margin: 0; }
+.f-group-list { margin-top: 0; }
+.f-group-list h3 { margin-bottom: .3rem; }
+.f-group-list + .btn-row { margin-top: 1.1rem; }
