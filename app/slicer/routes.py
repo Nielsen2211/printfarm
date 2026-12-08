@@ -10,9 +10,10 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from ..i18n import tr
-from ..settings import Module, register_module
+from ..settings import Module, is_enabled, register_module
 from . import da  # noqa: F401 - Danish texts
 from . import tuning as T
+from .autoslice import AutoSlice
 from .engine import SlicerError, check_platform
 from .preview import Previews
 from .service import SliceService
@@ -67,6 +68,9 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
     svc = SliceService(db, manager, app.state.library, data_dir, app.state.settings)
     app.state.slicer = svc
     svc.on_change = lambda job: manager.broadcast({"type": "slicer.update", "job": job})
+    queue = getattr(app.state, "queue", None)
+    if queue is not None:      # 3D models in the print queue are sliced for the printer that gets them
+        queue.set_slicer(AutoSlice(svc, app.state.library, lambda: is_enabled(db, "slicer")))
 
     @asynccontextmanager
     async def lifespan(_app):
