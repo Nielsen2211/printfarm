@@ -96,6 +96,16 @@ class DemoIn(BaseModel):
     count: int = Field(6, ge=1, le=60)
 
 
+class FreshStaticFiles(StaticFiles):
+    """App files (CSS, JS, pictures) are checked with the server on every load ("no-cache" + ETag, so an unchanged
+    file is a short 304). Without it a browser keeps an old style.css or page script for hours after an update."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers.setdefault("Cache-Control", "no-cache")
+        return resp
+
+
 def safe_filename(name: str) -> str:
     name = Path(name).name
     name = re.sub(r"[^\w.\- ]", "_", name).strip() or "print"
@@ -448,7 +458,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             manager.unlisten(q)
 
     # ---- dashboard -------------------------------------------------
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", FreshStaticFiles(directory=STATIC), name="static")
 
     @app.get("/")
     def index():

@@ -102,3 +102,10 @@ td { padding: .55rem 1rem; }
 .brand-tm { font-size: .78rem; margin: .8rem 0 0; }
 .brand-tm a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 @media (prefers-color-scheme: dark) { .choice .brand-logo { background: #eceef0; border-color: transparent; } }
+
+/* the update button sits in the dark sidebar */
+.sidebar .upd-btn { color: var(--side-ink-2); }
+.sidebar .upd-btn:hover { background: var(--side-hover); color: var(--side-ink); }
+.sidebar .upd-btn.has { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+.sidebar .upd-btn.has:hover { background: var(--accent); color: var(--accent-ink); }
+.sidebar .upd-dot { border-color: var(--side-bg); }

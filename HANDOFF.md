@@ -81,6 +81,11 @@ What it does today (all merged to `main`):
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
   App icons (`static/pwa/*.png`) were re-rendered from the SVGs with the cyan nozzle. Proposals + preview scripts are in the
   project files folder `designtemaer/` (not in the repo).
+  `/static` files are sent with `Cache-Control: no-cache` (+ ETag, so unchanged files are a 304; `FreshStaticFiles` in
+  `app/main.py`): before, browsers kept the old violet style.css after the update, even on Ctrl+R.
+  Update UI: the update button glows and pulses when there is an update (`updates.css`), and the update runs in a full-screen
+  view with steps, a progress bar, a restart timer and an automatic reload (`pages/system.js`, `.upd-screen` in `system.css`).
+  Both respect prefers-reduced-motion.
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has

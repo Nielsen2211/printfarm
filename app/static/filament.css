@@ -58,6 +58,10 @@ button.stat { border: 1px solid var(--line); }
 /* forms in modals */
 .modal.wide { width: min(680px, 100%); }
 .modal .form { margin-top: .4rem; }
+.modal .form + .section, .modal .section + .section { margin-top: 1.3rem; }
+.modal .section > h3 { margin-bottom: .35rem; }
+.modal .section + .btn-row, .modal .form + .btn-row { margin-top: 1.2rem; }
+.modal .field .row { gap: .8rem; align-items: center; }
 /* pickers in forms */
 .swatches { display: flex; gap: .35rem; flex-wrap: wrap; }
 .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }

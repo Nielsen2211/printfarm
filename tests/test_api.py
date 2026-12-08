@@ -110,3 +110,13 @@ def test_delete(client):
     pid = add_sim(client)
     assert client.delete(f"/api/printers/{pid}").status_code == 204
     assert client.get("/api/printers").json() == []
+
+
+def test_app_files_are_revalidated_after_an_update(client):
+    """Without no-cache a browser keeps an old style.css for hours after an update (and plain reload keeps it too)."""
+    r = client.get("/static/style.css")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers.get("etag")
+    again = client.get("/static/style.css", headers={"if-none-match": r.headers["etag"]})
+    assert again.status_code == 304

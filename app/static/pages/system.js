@@ -8,6 +8,7 @@ import { openModal, closeModal } from "../modal.js";
 import { LOCALE, t } from "../i18n.js";
 import { mountOsCard } from "../osupdate.js";
 import { mountOffsite, reloadOffsite } from "../offsite.js";
+import { MARK } from "../brand.js";
 
 const KIND = {
   manual: t("Taken by you"),
@@ -287,47 +288,96 @@ async function rollback() {
 }
 
 // ---------------------------------------------------------------- progress + restart
-let progressOpen = false, waiting = false;
+// One full-screen update view for every phase: the steps with a progress bar, then "starting the new version" while
+// the server restarts, then a short "ready" before the page reloads. Animations stop with prefers-reduced-motion.
+let progressOpen = false, waiting = false, screen = null, target = "";
+const ORDER = ["check", "backup", "download", "install", "verify", "restart"];
+
+function openScreen() {
+  if (screen && document.body.contains(screen)) return screen;
+  screen = document.createElement("div");
+  screen.className = "upd-screen";
+  screen.setAttribute("role", "dialog");
+  screen.setAttribute("aria-modal", "true");
+  screen.setAttribute("aria-live", "polite");
+  document.body.appendChild(screen);
+  document.body.classList.add("upd-screen-open");
+  progressOpen = true;
+  return screen;
+}
+
+function closeScreen() {
+  screen?.remove(); screen = null; progressOpen = false;
+  document.body.classList.remove("upd-screen-open");
+}
+
+function drawScreen({ title, sub, steps, cur, done = false, error = "", footer = "" }) {
+  const el = openScreen();
+  const pct = done ? 100 : Math.max(4, Math.round((Math.max(cur, 0) + 0.5) / steps.length * 100));
+  const from = info?.version || "", to = target && target !== from ? target : "";
+  el.innerHTML = `<div class="upd-card${done ? " done" : ""}${error ? " failed" : ""}">
+    <div class="upd-top"><span class="upd-mark${done || error ? "" : " busy"}">${MARK}</span>
+      <div><h2>${title}</h2>${to ? `<p class="upd-ver"><span>${esc(from)}</span>${icon("chevron")}<b>${esc(to)}</b></p>` : ""}</div></div>
+    <div class="upd-bar${done || error ? "" : " live"}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+    <ol class="upd-steps">${steps.map((s, i) => {
+      const st = done || i < cur ? "ok" : i === cur ? (error ? "bad" : "now") : "wait";
+      return `<li class="${st}"><span class="dot">${st === "ok" ? icon("check") : st === "bad" ? icon("x") : st === "now" ? '<span class="spin"></span>' : ""}</span>${STEP[s] || s}</li>`;
+    }).join("")}</ol>
+    <p class="upd-sub">${sub}</p>${footer}</div>`;
+}
 
 function showProgress(st) {
+  if (st.to) target = st.to;
+  if (!target) target = info?.update?.new_version || "";
+  const steps = (st.steps?.length ? st.steps : ORDER.slice(1));
   if (st.state === "failed") {
-    if (progressOpen) closeModal();
-    progressOpen = false;
-    toast(st.error, "err");
-    load();
+    const cur = Math.max(0, steps.indexOf(st.step));
+    drawScreen({ title: t("The update stopped"), sub: esc(st.error || ""), steps, cur, error: true,
+      footer: `<div class="btn-row center"><button class="btn primary" data-close-upd>${t("Close")}</button></div>` });
+    screen.querySelector("[data-close-upd]").onclick = () => { closeScreen(); load(); };
     return;
   }
-  const steps = st.steps?.length ? st.steps : ["backup", "download", "install", "verify", "restart"];
-  const cur = st.step === "check" ? -1 : steps.indexOf(st.step);
-  const html = `<div class="sys-progress"><h2>${t("Updating Spoolmill")}</h2>
-    <p class="muted">${t("You can keep this page open. It reloads by itself when the new version is ready.")}</p>
-    <div class="todo">${steps.map((s, i) => {
-      const state = i < cur ? "success" : i === cur ? "printing" : "idle";
-      return `<div class="todo-item st-${state}"><span class="ti">${i < cur ? icon("check") : i === cur ? '<span class="spinner sm"></span>' : icon("clock")}</span>
-        <div class="txt"><strong>${STEP[s] || s}</strong></div></div>`;
-    }).join("")}</div></div>`;
-  if (!progressOpen || !$("#modal .sys-progress")) { openModal(html, { close: () => { progressOpen = false; } }); progressOpen = true; }
-  else $("#modal .modal").innerHTML = html;
+  const cur = st.step === "check" ? 0 : steps.indexOf(st.step);
+  drawScreen({ title: t("Updating Spoolmill"), steps, cur,
+    sub: t("You can keep this page open. It reloads by itself when the new version is ready.") });
 }
 
 async function waitForRestart(reason) {
   if (waiting) return;
   waiting = true;
-  const text = { restore: t("Restoring the backup…"), update: t("Starting the new version…"), rollback: t("Going back to the earlier version…") }[reason]
+  const title = { restore: t("Restoring the backup…"), update: t("Starting the new version…"), rollback: t("Going back to the earlier version…") }[reason]
     || t("Restarting Spoolmill…");
-  const html = `<div class="sys-progress center"><span class="spinner lg"></span><h2>${text}</h2>
-    <p class="muted">${t("This takes a moment. The page reloads by itself.")}</p></div>`;
-  if (progressOpen && $("#modal .modal")) $("#modal .modal").innerHTML = html; else openModal(html);
-  progressOpen = true;
+  const steps = reason === "update" ? ORDER.slice(1) : ["restart"];
+  const started = Date.now();
+  const tick = () => {
+    const s = Math.round((Date.now() - started) / 1000);
+    drawScreen({ title, steps, cur: steps.length - 1,
+      sub: `${t("This takes a moment. The page reloads by itself.")} <span class="num">${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</span>` });
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
   await new Promise((r) => setTimeout(r, 2500));
   const until = Date.now() + 5 * 60 * 1000;
   while (Date.now() < until) {
-    try { const r = await fetch("/api/info", { cache: "no-store" }); if (r.ok) { location.hash = "#/system"; location.reload(); return; } } catch {}
+    try {
+      const r = await fetch("/api/info", { cache: "no-store" });
+      if (r.ok) {
+        clearInterval(timer);
+        const v = (await r.json().catch(() => ({}))).version || "";
+        if (v) target = v;
+        drawScreen({ title: reason === "update" && v ? t("Spoolmill {v} is ready", { v: esc(v) }) : t("Spoolmill is back"),
+          steps, cur: steps.length, done: true, sub: t("Loading the new version…") });
+        await new Promise((res) => setTimeout(res, 1400));
+        location.hash = "#/system"; location.reload();
+        return;
+      }
+    } catch {}
     await new Promise((r) => setTimeout(r, 1500));
   }
-  $("#modal .modal").innerHTML = `<div class="sys-progress center"><h2>${t("Spoolmill has not come back yet")}</h2>
-    <p class="muted">${t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart spoolmill).")}</p>
-    <div class="btn-row center"><button class="btn primary" onclick="location.reload()">${t("Try again")}</button></div></div>`;
+  clearInterval(timer);
+  drawScreen({ title: t("Spoolmill has not come back yet"), steps, cur: steps.length - 1, error: true,
+    sub: t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart spoolmill)."),
+    footer: `<div class="btn-row center"><button class="btn primary" onclick="location.reload()">${t("Try again")}</button></div>` });
 }
 
 // ---------------------------------------------------------------- dashboard notice

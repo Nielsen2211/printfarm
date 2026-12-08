@@ -1,5 +1,5 @@
 /* ---- update icon in the menu + updates dialog (updates.js) and system updates card (osupdate.js) ---- */
-/* Always in the menu next to the name: quiet when everything is up to date, violet with a count when not. */
+/* Always in the menu next to the name: quiet when everything is up to date; with an update it glows and its arrow bobs. */
 .upd-btn { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px;
   border: 1px solid transparent; background: transparent; color: var(--ink-3); cursor: pointer; }
 .upd-btn:hover { background: var(--bg-2); color: var(--ink); }
@@ -13,6 +13,14 @@
 @keyframes upd-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes upd-pulse { 50% { transform: translateY(-2px); opacity: .6; } }
 @media (max-width: 760px) { .upd-btn { width: 40px; height: 40px; } }
+/* "there is an update": a soft ring pulses out from the button and the arrow bobs now and then */
+.upd-btn.has::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); animation: upd-ring 2.4s ease-out infinite; }
+.upd-btn.has:not(.running) .i { animation: upd-bob 2.4s ease-in-out infinite; }
+.upd-btn.running::after { animation-duration: 1.2s; }
+@keyframes upd-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes upd-bob { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-3px); } 80% { transform: translateY(1px); } }
+@media (prefers-reduced-motion: reduce) { .upd-btn.has::after, .upd-btn.has .i, .upd-btn.running .i { animation: none; } }
 
 .upd-links { display: grid; gap: .4rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .upd-link { display: flex; align-items: center; gap: .8rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
