@@ -22,6 +22,11 @@ def item(client, iid):
     return client.get(f"/api/queue/items/{iid}").json()
 
 
+def hold_simulator(client, pid):
+    """Stop the simulator's own updates, so only the states a test sends reach the manager (no race with its ticks)."""
+    client.portal.call(client.app.state.manager.printers[pid].adapter.stop)
+
+
 def last_job(client, pid):
     return client.get(f"/api/history?printer_id={pid}").json()[0]
 
@@ -55,6 +60,7 @@ def test_answer_no_puts_the_copy_back(client):
 def test_printing_again_after_a_blip_keeps_the_same_job(client):
     pid, iid = queued_print(client)
     manager = client.app.state.manager
+    hold_simulator(client, pid)
     job = last_job(client, pid)["id"]
     client.portal.call(manager._on_state, pid, PrinterState(status=Status.OFFLINE))
     client.portal.call(manager._on_state, pid, PrinterState(status=Status.IDLE))
@@ -67,6 +73,7 @@ def test_printing_again_after_a_blip_keeps_the_same_job(client):
 def test_stopped_while_watching_is_still_cancelled(client):
     pid, iid = queued_print(client)
     manager = client.app.state.manager
+    hold_simulator(client, pid)
     client.portal.call(manager._on_state, pid, PrinterState(status=Status.IDLE))
     assert printer(client, pid)["needs"] is None
     assert last_job(client, pid)["outcome"] == "cancelled"
