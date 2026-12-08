@@ -11,6 +11,7 @@ import re
 import time
 from pathlib import PurePath
 
+from .. import currency
 from ..db import Database
 from ..settings import Settings
 from . import packing
@@ -69,6 +70,7 @@ class BusinessService:
             # until the owner sets one here, use the filament price from setup / Filament settings,
             # so product costs, the price calculator and statistics agree
             s["filament_price_per_kg"] = float(Settings(self.db).get("filament.default_price_per_kg") or 180.0)
+        s["currency"], s["currency_code"] = currency.symbol(self.db), currency.code(self.db)  # one for the whole app
         s["enabled"] = self.enabled
         return s
 
@@ -85,6 +87,8 @@ class BusinessService:
                 st.set("modules.business", bool(v))
                 if self.manager is not None:
                     self.manager.broadcast({"type": "settings", "settings": st.all()})
+            elif k == "currency":
+                currency.set_code(self.db, v)
             elif k in DEFAULT_SETTINGS:
                 s[k] = {**s["sender"], **v} if k == "sender" else v
         Settings(self.db).set("business", s)

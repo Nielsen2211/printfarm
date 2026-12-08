@@ -87,6 +87,17 @@ What it does today (all merged to `main`):
   no logo we may use (not in Simple Icons, no public terms), so its card shows a plain "P"; ask Prusa Research before
   adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
   type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
+- Currency (branch `brand-currency`): one app-wide currency, an ISO code in the setting `currency` (`app/currency.py`,
+  `static/money.js`). Picked under Settings (Language card) and as a summary line in the setup guide (not a quick step;
+  a new install guesses it from the browser region/time zone). Filament settings and Business settings show the same select.
+  Every old `currency` field (filament prefs, business settings, stats, price calculator, invoices) now returns the symbol
+  via `Prefs` (a feature with `currency` in its defaults gets the global one). Installs from before keep "kr" (DKK);
+  an old free-text value is mapped by `currency.from_text`. `$`, `£`, `¥` go before the amount, others after (`withSymbol`).
+  PDFs fall back to the code when the symbol isn't in WinAnsi.
+- Brand in "Add spools" is a searchable drop-down (`static/combo.js` + `combo.css`, reusable): your brands first with
+  stock counts, then every maker in SpoolmanDB (`GET /api/filament/makers`); a new brand can still be typed. Picking one
+  fills material, net weight, empty spool weight and diameter from your last spool of that brand, else from SpoolmanDB
+  (`GET /api/filament/makers/info`).
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 

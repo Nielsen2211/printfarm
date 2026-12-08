@@ -9,6 +9,7 @@ import json
 import os
 from dataclasses import asdict, dataclass
 
+from . import currency
 from .db import Database
 
 PROFILES = ("hobby", "business", "farm", "inhouse")  # inhouse: a company printing parts for itself
@@ -72,6 +73,9 @@ class Settings:
         # Demo printers are a developer/test tool, hidden from normal users.
         # Turn on with `python run.py --demo`, SPOOLMILL_DEMO=1, or the setting dev.demo.
         out.setdefault("dev.demo", os.environ.get("SPOOLMILL_DEMO", "") not in ("", "0"))
+        # one currency for every price in the app (app/currency.py); "kr" for installs from before it was picked
+        out["currency"], out["currency_symbol"] = currency.code(self.db), currency.symbol(self.db)
+        out["currency_set"] = self.db.one("SELECT 1 FROM settings WHERE key = 'currency'") is not None
         return out
 
     def get(self, key, default=None):
@@ -87,7 +91,11 @@ class Settings:
     def update(self, values: dict) -> None:
         """Change settings from the generic settings API (protected keys are ignored)."""
         for k, v in values.items():
-            if not k.startswith(PROTECTED):
+            if k in ("currency_symbol", "currency_set"):
+                continue
+            if k == "currency":
+                currency.set_code(self.db, v)
+            elif not k.startswith(PROTECTED):
                 self.set(k, v)
 
     def module_enabled(self, module_id: str) -> bool:

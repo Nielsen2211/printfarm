@@ -303,4 +303,4 @@ def test_module_switch_is_shared(tmp_path):
         assert c.get("/api/business/settings").json()["enabled"] is True
         c.put("/api/business/settings", json={"enabled": False, "currency": "DKK"})
         assert c.get("/api/settings").json()["modules.business"] is False
-        assert c.get("/api/business/settings").json()["currency"] == "DKK"
+        assert c.get("/api/business/settings").json()["currency_code"] == "DKK"

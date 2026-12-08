@@ -21,6 +21,8 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
+from .. import currency
+
 from ..i18n import tr
 from ..publicapi.routes import require_write
 
@@ -453,7 +455,7 @@ def create_router(app, svc, prefix: str, with_ws: bool) -> APIRouter:
     @r.get("/setting/{name}")
     def setting(name: str):
         if name == "currency":
-            return {"value": json.dumps(svc.prefs.get("currency")), "is_set": True, "type": "string"}
+            return {"value": json.dumps(currency.code(svc.db)), "is_set": True, "type": "string"}
         raise HTTPException(404, "Setting not found")
 
     # ---- live changes (Moonraker keeps this open and reads "deleted" events) ----------

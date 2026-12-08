@@ -6,6 +6,7 @@ import "../lang/da/business-sales.js";
 import { registerPage } from "../router.js";
 import { $, $$, esc, api, act, toast, icon, confirmModal } from "../ui.js";
 import { t, LOCALE } from "../i18n.js";
+import { withSymbol } from "../money.js";
 import { moduleOn, profile } from "../store.js";
 
 const P = { src: null, qty: 1, level: 25, hours: 1, minutes: 0, grams: 30, perKg: null, rates: null, last: null };
@@ -13,7 +14,7 @@ const LEVELS = [[0, "Just what it costs", "For family or a good friend."], [25, 
   [60, "A fair price", "What you'd ask a stranger."]];
 const money = (v) => {
   const n = Number(v || 0), whole = Math.abs(n - Math.round(n)) < 0.005;
-  return `${n.toLocaleString(LOCALE, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })} ${esc(P.rates?.currency || "kr")}`;
+  return withSymbol(n.toLocaleString(LOCALE, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }), esc(P.rates?.currency || "kr"));
 };
 const fmtH = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t("h")}${m % 60 ? ` ${m % 60} min` : ""}`; };
 
