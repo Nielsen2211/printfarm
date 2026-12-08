@@ -5,6 +5,7 @@ import { t, LOCALE } from "./i18n.js";
 import { esc, api, act, fmtDur, icon } from "./ui.js";
 import { openModal, closeModal, fmtG, fmtMoney, fmtNum } from "./modal.js";
 import { openPrinter } from "./printer-ui.js";
+import { canRun } from "./role.js";
 
 export const REASON_LABEL = {
   adhesion: t("Came loose from the plate"), spaghetti: t("Spaghetti / broke"), clog: t("Clogged nozzle"),
@@ -32,6 +33,7 @@ export async function openJob(id, { onSaved } = {}) {
   if (!j || !u) return;
   const cur = j.currency || "kr";
   const running = !j.outcome;
+  const readOnly = running || !canRun();  // view-only people see the print but cannot change it
   const [st, ic, label] = outcomeOf(j);
   const items = u.usage.length ? u.usage : [{ spool_id: null, grams: u.meta?.est_grams?.reduce((a, b) => a + b, 0) || 0 }];
   const spoolOpts = (sel) => `<option value="">${t("No specific spool (default price)")}</option>` + (spools || []).map((s) =>
@@ -52,7 +54,7 @@ export async function openJob(id, { onSaved } = {}) {
       <dt>${t("Power")} (${fmtNum(j.kwh, 2)} kWh)</dt><dd>${fmtMoney(j.energy_cost, cur)}</dd>
       <dt><strong>${t("Total")}</strong></dt><dd><strong>${fmtMoney(j.cost, cur)}</strong></dd>`}
     </dl>
-    ${running ? `<div class="btn-row" style="margin-top:1rem"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Close")}</button></div>` : `
+    ${readOnly ? `${j.note ? `<p class="hint" style="margin:.8rem 0 0">${esc(j.note)}</p>` : ""}<div class="btn-row" style="margin-top:1rem"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Close")}</button></div>` : `
     <form class="form" id="uf" style="margin-top:1rem"><h3 style="margin:0;font-size:.95rem">${t("Filament use")}</h3>
       <p class="hint" style="margin:0">${u.usage.length ? (u.usage[0].source === "manual" ? t("Corrected by you.") : u.usage[0].source === "ams" ? t("Measured by the printer's AMS.") : t("Read from the sliced file.")) : t("Unknown: the file had no details. Enter the usage if you know it (the slicer shows it).")} ${t("If you correct the number, the spool is corrected too.")}</p>
       <div id="rows">${items.map((it, i) => `<div class="two" data-row="${i}"><div class="field"><select data-s aria-label="${t("Spool")}">${spoolOpts(it.spool_id)}</select></div>
