@@ -41,7 +41,7 @@ What it does today (all merged to `main`):
 - Install: Pi image (Raspberry Pi Imager manifest), Windows/Mac/Linux installers, `get.sh`, `install.sh`, Docker,
   `spoolmill.local` via mDNS, SSH menu `spoolmill-setup`, Wi-Fi setup hotspot, printer network on the Pi, one-click
   app update, Pi OS updates, backup/restore, guided tour, getting-started checklist.
-- Off-site backup (optional, off by default, PR #50): each backup also goes to a network folder (SMB), S3-compatible
+- Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 
 ## 2. Rasmus' standing preferences (follow these)
@@ -131,7 +131,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
   #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions
-  instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license, #49 handoff, #50 off-site backup. Read a PR's description for the details of a feature.
+  instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license, #49 handoff, #51 off-site backup. Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
@@ -160,7 +160,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 5. **Real-hardware checks** never done: Bambu adapter + camera (needs LAN Only + Developer Mode), Elegoo, Creality,
    Anycubic adapters, firmware updates, Tailscale/public link on the Pi behind the company network.
    Existing Pis need `sudo install.sh` once to get the newer root helpers; the in-app update does not update them.
-6. **Off-site backup on real storage** (PR #50). Tested in the sandbox against a WebDAV server (wsgidav) and an SMB server
+6. **Off-site backup on real storage** (PR #51). Tested in the sandbox against a WebDAV server (wsgidav) and an SMB server
    (impacket, which needed a patch for its own bug); S3 signing matches botocore and the AWS example, but no real bucket
    was tried. Check on his Pi: a NAS/Windows share (`\\nas\share`), Backblaze B2 or Cloudflare R2, Nextcloud.
    Ideas: encrypt off-site copies with a password (printer codes already are; the rest of the data is not),
