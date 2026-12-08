@@ -1,0 +1,257 @@
+// Find models: search Printables, MakerWorld, Thingiverse, Makeronline and Nexprint at once, look at the licence,
+// then put the files in the library or straight in the queue. The sites are model sources on the server
+// (app/findmodels/sources.py); this page only lists what the server says it has.
+import "../lang/da/models.js";
+import { registerPage, go } from "../router.js";
+import { t } from "../i18n.js";
+import { $, $$, api, esc, icon, pageHead, toast } from "../ui.js";
+import { openModal, closeModal } from "../modal.js";
+import { canRun, isOwner } from "../role.js";
+
+const KEY = "spoolmill.models";
+const state = { q: "", only: [], res: null, sources: [] };
+try { Object.assign(state, JSON.parse(sessionStorage.getItem(KEY) || "{}")); } catch { /* fresh start */ }
+const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ q: state.q, only: state.only, res: state.res }));
+const site = (id) => state.sources.find((s) => s.id === id) || { name: id };
+const img = (url, cls = "") => url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon("box", "lg");
+const note = (cls, text) => `<div class="alert ${cls}">${icon(cls === "ok" ? "check" : "alert")}<span>${esc(text)}</span></div>`;
+
+registerPage({
+  id: "models", title: "Find models", icon: "search", order: 23, module: "queue",
+  match: /^models$/,
+  render(main) {
+    main.innerHTML = pageHead(t("Find models"), t("Search the big model sites and print from here."),
+      isOwner() ? `<button class="btn" id="fm-sites">${icon("settings")}${t("Sites")}</button>` : "") + `
+      <form class="lib-bar" id="fm-form" role="search">
+        <label class="lib-search">${icon("search")}<input id="fm-q" type="search" autocomplete="off" spellcheck="false"
+          placeholder="${t("Benchy, cable clip, phone stand …")}" value="${esc(state.q)}" aria-label="${t("Search")}"></label>
+        <button class="btn primary">${t("Search")}</button>
+      </form>
+      <div class="lib-chips fm-chips" id="fm-chips"></div>
+      <div id="fm-notes"></div>
+      <div id="fm-root"></div>`;
+    if ($("#fm-sites")) $("#fm-sites").onclick = sitesDialog;
+    $("#fm-form").onsubmit = (e) => { e.preventDefault(); search($("#fm-q").value); };
+    loadSources().then(() => { drawChips(); draw(); });
+    if (!state.q) setTimeout(() => $("#fm-q")?.focus(), 0);
+  },
+});
+
+async function loadSources() {
+  try { state.sources = (await api("/api/models/sources")).sources; } catch (e) { toast(e.message, "err"); }
+}
+
+function drawChips() {
+  const el = $("#fm-chips");
+  if (!el) return;
+  const on = state.sources.filter((s) => s.on);
+  el.innerHTML = on.length > 1 ? `<button class="chip" data-s="" aria-pressed="${!state.only.length}">${t("All sites")}</button>` +
+    on.map((s) => `<button class="chip" data-s="${s.id}" aria-pressed="${state.only.includes(s.id)}">${esc(s.name)}</button>`).join("") : "";
+  $$("[data-s]", el).forEach((b) => b.onclick = () => {
+    const id = b.dataset.s;
+    state.only = !id ? [] : state.only.includes(id) ? state.only.filter((x) => x !== id) : [...state.only, id];
+    drawChips();
+    if (state.q) search(state.q);
+  });
+}
+
+let token = 0;
+async function search(q) {
+  state.q = q.trim();
+  if (!state.q) return;
+  const my = ++token;
+  $("#fm-root").innerHTML = `<div class="empty"><span class="spinner"></span><p>${t("Searching {n} sites …", { n: state.only.length || state.sources.filter((s) => s.on).length })}</p></div>`;
+  $("#fm-notes").innerHTML = "";
+  try {
+    const res = await api(`/api/models/search?q=${encodeURIComponent(state.q)}&sources=${state.only.join(",")}`);
+    if (my !== token) return;
+    state.res = res;
+    remember();
+  } catch (e) {
+    if (my === token) $("#fm-root").innerHTML = note("warn", e.message);
+    return;
+  }
+  draw();
+}
+
+function draw() {
+  const root = $("#fm-root");
+  if (!root) return;
+  const res = state.res;
+  if (!res || !res.query) {
+    root.innerHTML = `<p class="hint fm-lead">${t("Results come from {sites}. The licence is shown on every model.",
+      { sites: state.sources.filter((s) => s.on).map((s) => s.name).join(", ") })}</p>`;
+    return;
+  }
+  const bad = res.sources.filter((s) => !s.ok);
+  $("#fm-notes").innerHTML = bad.length ? `<div class="fm-notes">${bad.map((s) =>
+    `<span>${icon("alert")}<b>${esc(site(s.id).name)}:</b> ${esc(s.error)}${s.login && isOwner() ? ` <button class="linkbtn" data-login="${s.id}">${site(s.id).login === "token" ? t("Add key") : t("Sign in")}</button>` : ""}</span>`).join("")}</div>` : "";
+  $$("[data-login]").forEach((b) => b.onclick = () => signIn(b.dataset.login));
+  if (!res.results.length) {
+    root.innerHTML = `<div class="empty"><div class="empty-art">${icon("search")}</div><h2>${t("Nothing found")}</h2><p>${t("Try other words, or English words.")}</p></div>`;
+    return;
+  }
+  root.innerHTML = `<p class="lib-count">${t("{n} models", { n: res.results.length })}</p>
+    <div class="q-lib-grid fm-grid">${res.results.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${i}">
+      <div class="pic">${img(h.thumbnail)}</div>
+      <div class="body"><strong title="${esc(h.name)}">${esc(h.name)}</strong>
+        <div class="q-meta"><span>${esc(site(h.source).name)}</span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
+        <div class="q-tags">${licTag(h)}</div></div></div>`).join("")}</div>`;
+  $$("[data-i]", root).forEach((c) => {
+    const open = () => openModel(res.results[+c.dataset.i]);
+    c.onclick = open;
+    c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+  });
+}
+
+function licTag(h) {
+  if (!h.license) return `<span class="tag">${t("Licence unknown")}</span>`;
+  return `<span class="tag ${h.commercial === false ? "fm-nc" : ""}" title="${esc(h.license)}">${esc(h.license)}</span>`;
+}
+
+function licLine(h) {
+  const name = h.license ? (h.license_url ? `<a href="${esc(h.license_url)}" target="_blank" rel="noopener">${esc(h.license)}</a>` : esc(h.license)) : t("unknown");
+  const what = h.commercial === false ? t("For your own use. Don't sell prints of it.")
+    : h.commercial === true ? t("Prints may be sold. Credit the maker.") : t("Read the licence on the site before you sell prints.");
+  return `<p class="fm-lic">${t("Licence")}: <strong>${name}</strong>. ${what}</p>`;
+}
+
+// ---------------------------------------------------------------- one model
+async function openModel(h) {
+  const s = site(h.source);
+  const m = openModal(`<div class="fm-model">
+      <div class="fm-pic">${img(h.thumbnail)}</div>
+      <div class="fm-info"><h2>${esc(h.name)}</h2>
+        <p class="hint">${h.author ? t("By {who} on {site}", { who: esc(h.author), site: esc(s.name) }) : esc(s.name)}</p>
+        ${licLine(h)}
+        <a class="btn ghost sm" href="${esc(h.url)}" target="_blank" rel="noopener">${t("Open on {site}", { site: esc(s.name) })}</a></div></div>
+    <div id="fm-files"></div>
+    <div class="btn-row" id="fm-acts"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`, { wide: true });
+  $("[data-close]", m).onclick = closeModal;
+  const box = $("#fm-files", m);
+  if (!s.can_download) { box.innerHTML = `<p class="hint">${t("{site} only lets you download on its own site.", { site: esc(s.name) })}</p>`; return; }
+  if (!canRun()) return;
+  if (s.login && !s.signed_in) {
+    box.innerHTML = `<p class="hint">${t("{site} only gives files to an account.", { site: esc(s.name) })}</p>`;
+    if (isOwner()) addBtn(m, t("Sign in to {site}", { site: s.name }), "primary", () => signIn(s.id, () => openModel(h)));
+    return;
+  }
+  box.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
+  let files;
+  try { files = await api(`/api/models/${h.source}/${encodeURIComponent(h.id)}/files`); }
+  catch (e) { box.innerHTML = note("warn", e.message); return; }
+  if (!files.length) { box.innerHTML = `<p class="hint">${t("No printable files here. Open it on the site.")}</p>`; return; }
+  const many = files.length > 1;
+  box.innerHTML = `<h3 class="fm-h">${s.id === "makerworld" ? t("Print profiles") : t("Files")}</h3>
+    <div class="fm-files">${files.map((f, i) => `<label class="fm-file"><input type="${s.id === "makerworld" ? "radio" : "checkbox"}" name="fm-f" value="${i}" ${i === 0 || (!many) || s.id !== "makerworld" ? "checked" : ""}>
+      <span>${esc(f.name)}</span>${f.size ? `<small>${(f.size / 1048576).toFixed(1)} MB</small>` : ""}</label>`).join("")}</div>
+    <div id="fm-msg"></div>`;
+  if (s.id === "makerworld") $$("input[name=fm-f]", box).forEach((x, i) => { x.checked = i === 0; });
+  const picked = () => $$("input[name=fm-f]:checked", box).map((x) => files[+x.value]);
+  const run = async (queue, btn) => {
+    const fs = picked();
+    if (!fs.length) { toast(t("Pick at least one file."), "err"); return; }
+    $$("#fm-acts .btn", m).forEach((b) => { b.disabled = true; });
+    btn.innerHTML = `<span class="spinner"></span>${t("Fetching …")}`;
+    try {
+      const r = await api("/api/models/fetch", { method: "POST", body: { source: h.source, model_id: h.id, name: h.name, files: fs, queue } });
+      closeModal();
+      const n = r.files.length;
+      if (!n) { toast(t("None of the files can be printed here."), "err"); return; }
+      toast(queue ? t("{n} in the queue. It is sliced for the printer that gets it.", { n: r.queued.length })
+        : t("{n} files in your library.", { n }), "ok");
+      if (!queue && n === 1) go("library");
+    } catch (e) {
+      $("#fm-msg", m).innerHTML = note("warn", e.message);
+      $$("#fm-acts .btn", m).forEach((b) => { b.disabled = false; });
+      btn.innerHTML = btn.dataset.label;
+    }
+  };
+  const lib = addBtn(m, t("Save to library"), "", () => run(false, lib));
+  const q = addBtn(m, t("Add to queue"), "primary", () => run(true, q));
+}
+
+function addBtn(m, label, cls, fn) {
+  const b = document.createElement("button");
+  b.className = `btn ${cls}`;
+  b.textContent = label;
+  b.dataset.label = label;
+  b.onclick = fn;
+  $("#fm-acts", m).append(b);
+  return b;
+}
+
+// ---------------------------------------------------------------- sites and accounts (owner)
+async function sitesDialog() {
+  await loadSources();
+  const row = (s) => `<div class="toggle-row fm-site">
+      <span class="ti">${icon(s.login ? "shield" : "box")}</span>
+      <span class="fm-site-t"><strong>${esc(s.name)}</strong><small>${esc(s.site)} · ${esc(siteNote(s))}</small></span>
+      ${s.login ? (s.signed_in ? `<button class="btn sm ghost" data-out="${s.id}">${t("Sign out")}</button>` : `<button class="btn sm" data-in="${s.id}">${s.login === "token" ? t("Add key") : t("Sign in")}</button>`) : ""}
+      <label class="switch" title="${t("Search this site")}"><input type="checkbox" data-on="${s.id}" ${s.on ? "checked" : ""}><span></span></label></div>`;
+  const m = openModal(`<h2>${t("Model sites")}</h2>
+    <p class="hint">${t("Spoolmill asks the sites the same things their own pages ask. A site can change that at any time.")}</p>
+    <div class="toggle-list panel">${state.sources.map(row).join("")}</div>
+    <div class="btn-row" style="margin-top:1rem"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`, { wide: true });
+  $("[data-close]", m).onclick = closeModal;
+  $$("[data-on]", m).forEach((x) => x.onchange = async () => {
+    try { state.sources = (await api(`/api/models/sources/${x.dataset.on}`, { method: "PUT", body: { on: x.checked } })).sources; drawChips(); }
+    catch (e) { toast(e.message, "err"); }
+  });
+  $$("[data-in]", m).forEach((b) => b.onclick = () => signIn(b.dataset.in, sitesDialog));
+  $$("[data-out]", m).forEach((b) => b.onclick = async () => {
+    try { state.sources = (await api(`/api/models/sources/${b.dataset.out}/sign-in`, { method: "DELETE" })).sources; sitesDialog(); }
+    catch (e) { toast(e.message, "err"); }
+  });
+}
+
+function siteNote(s) {
+  if (!s.can_download) return t("search only");
+  if (!s.login) return t("no account needed");
+  if (s.signed_in) return s.email ? t("signed in as {who}", { who: s.email }) : t("key added");
+  return s.login_for === "search" ? t("needs a key") : t("account needed to download");
+}
+
+async function signIn(id, after) {
+  if (!state.sources.length) await loadSources();
+  const s = site(id);
+  const kind = s.login;
+  const m = openModal(`<h2>${kind === "token" ? t("Add your {site} key", { site: esc(s.name) }) : t("Sign in to {site}", { site: esc(s.name) })}</h2>
+    <p class="hint">${esc(t(s.login_help || ""))}</p>
+    <form class="form" id="fm-in">
+      ${kind !== "token" ? `<div class="field"><label for="fm-email">${t("E-mail")}</label><input id="fm-email" type="email" autocomplete="username" required></div>` : ""}
+      ${kind === "code" ? `<div class="field" id="fm-code-f" hidden><label for="fm-secret">${t("Code from the e-mail")}</label>
+          <input id="fm-secret" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>`
+      : `<div class="field"><label for="fm-secret">${kind === "token" ? t("Key") : t("Password")}</label>
+          <input id="fm-secret" type="password" autocomplete="${kind === "token" ? "off" : "current-password"}" required></div>`}
+      <div id="fm-in-msg"></div>
+      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button>
+        <button class="btn primary" id="fm-go">${kind === "code" ? t("Send code") : t("Sign in")}</button></div>
+    </form>`);
+  $("[data-close]", m).onclick = closeModal;
+  let sent = false;
+  $("#fm-in", m).onsubmit = async (e) => {
+    e.preventDefault();
+    const email = $("#fm-email", m)?.value.trim() || "", secret = $("#fm-secret", m).value.trim();
+    const btn = $("#fm-go", m);
+    btn.disabled = true;
+    try {
+      if (kind === "code" && !sent) {
+        await api(`/api/models/sources/${id}/code`, { method: "POST", body: { email } });
+        sent = true;
+        $("#fm-code-f", m).hidden = false;
+        $("#fm-secret", m).required = true;
+        $("#fm-secret", m).focus();
+        $("#fm-in-msg", m).innerHTML = note("ok", t("Code sent to {who}. It can take a minute.", { who: email }));
+        btn.textContent = t("Sign in");
+      } else {
+        state.sources = (await api(`/api/models/sources/${id}/sign-in`, { method: "POST", body: { email, secret } })).sources;
+        closeModal();
+        toast(t("Signed in to {site}.", { site: s.name }), "ok");
+        drawChips();
+        if (after) after(); else if (state.q) search(state.q);
+      }
+    } catch (err) { $("#fm-in-msg", m).innerHTML = note("warn", err.message); }
+    btn.disabled = false;
+  };
+}

@@ -55,7 +55,7 @@ DEFAULTS = {
 
 
 # Settings that only their own API may read or change (password hash, HTTPS files): never in /api/settings.
-PROTECTED = ("auth.", "https.", "mail.", "slicer.")
+PROTECTED = ("auth.", "https.", "mail.", "slicer.", "models.")
 
 
 class Settings:

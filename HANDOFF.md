@@ -59,6 +59,13 @@ What it does today (all merged to `main`):
 - Install: Pi image (Raspberry Pi Imager manifest), Windows/Mac/Linux installers, `get.sh`, `install.sh`, Docker,
   `spoolmill.local` via mDNS, SSH menu `spoolmill-setup`, Wi-Fi setup hotspot, printer network on the Pi, one-click
   app update, Pi OS updates, backup/restore, guided tour, getting-started checklist.
+- Find models (page "Find models", with the queue module; branch `model-search`): search Printables, MakerWorld,
+  Thingiverse, Makeronline and Nexprint at once, see the licence (CC BY-NC etc., "don't sell prints" when it says so),
+  then "Save to library" or "Add to queue" (3D models are sliced by the queue). MakerWorld signs in with the 6-digit code
+  Bambu mails, Makeronline with the Anycubic password (never stored, only the token, encrypted), Thingiverse with a pasted
+  app key; Nexprint is search only. Each site is a small `ModelSource` in `app/findmodels/sites.py`, registered with
+  `register_source()`; the sites are unofficial endpoints (as the OrcaSlicer model-search plugin uses), so a site can
+  break at any time and then shows a one-line note instead of results.
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 
@@ -195,7 +202,16 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
    and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from
    `static/role.js` page by page if Rasmus finds it noisy. Possible later: per-person notifications, a log of who did what.
-9. **Decided against (don't start these):** AI failure detection on the camera (Obico-style). Rasmus dropped it on
+9. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
+   site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
+   fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
+   If a site has changed, fix its class in `app/findmodels/sites.py`. Next ideas: Thangs and Cults3D (Cults has an
+   official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
+10. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
+   open-bambu-networking plugin does for OrcaSlicer). It signs commands with Bambu Studio's extracted key, needs the
+   printers on the internet, and Bambu sent a cease-and-desist to a project doing the same in May 2026. Researched and
+   dropped on 2026-12-08; Spoolmill stays on LAN mode.
+ AI failure detection on the camera (Obico-style). Rasmus dropped it on
    2026-12-08 to keep the hardware needs low (it is heavy for a Pi).
 
 ## 7. Working style that worked

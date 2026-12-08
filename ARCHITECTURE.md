@@ -250,6 +250,18 @@ Library search (`queue/search.py`, pure): forgiving word search (typos, any orde
 `library.reindex(id)` after changing a file's row directly. Danish for the page in `lang/da/library.js`. Other modules use
 `app.state.queue` / `app.state.library` and the `queue_item_*` events; filament-aware matching plugs in with `queue.add_matcher(fn)`.
 
+## Find models (`app/findmodels/`, `static/pages/models.js`)
+
+Page "Find models" (module `queue`, Danish in `lang/da/models.js`, styles under `/* find models */` in `queue.css`).
+`sources.py` holds the plug-in point: `ModelSource` (search, files, link, optional sign-in: `login` = "code", "password"
+or "token") and `register_source()`; `sites.py` registers Printables, MakerWorld, Thingiverse, Makeronline and Nexprint
+(search only). `service.py` (`app.state.models`) searches every switched-on site in parallel (one failing site only adds a
+note), keeps accounts encrypted in settings `models.accounts` (prefix `models.` is protected), and `fetch()` downloads the
+picked files (https and public addresses only, 500 MB cap, zips unpacked to their .stl/.3mf/.obj/.step), adds them to the
+library with the site as a tag and `origin` in the meta, and optionally queues one item per plate. API under
+`/api/models/...`; operators may fetch, only owners sign in or switch sites. Tests use `httpx.MockTransport`
+(`ModelFinder.transport`) and never call the sites.
+
 ## Backup, restore and update (`app/system/`)
 
 Core feature, not a switchable module. Page `static/pages/system.js` ("Backup & update", Danish in `lang/da/system.js`, styles in `system.css`) plus a dashboard notice for a new version or a failed nightly backup.

@@ -1,0 +1,210 @@
+"""Find models: search several model sites at once, sign in where a site wants it, fetch files into the library/queue.
+
+The sites are never called: a mock transport answers like they did when the endpoints were measured.
+"""
+import io
+import json
+import zipfile
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.adapters import simulator
+from app.findmodels.sources import SourceError, check_public_https, license_info
+from app.main import create_app
+from app.slicer.models import cube_stl
+from tests.queue_samples import bambu_3mf
+
+STL = cube_stl(20)
+
+
+class Sites:
+    """A fake internet: each site answers like the real one did."""
+
+    def __init__(self):
+        self.calls = []
+        self.broken = set()
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append(req)
+        host, path = req.url.host, req.url.path
+        if host in self.broken:
+            return httpx.Response(500, text="down")
+        if host == "api.printables.com":
+            body = json.loads(req.content)
+            q = body["query"]
+            if "searchPrints2" in q:
+                return httpx.Response(200, json={"data": {"searchPrints2": {"items": [
+                    {"id": "101", "name": "Benchy", "slug": "benchy", "image": {"filePath": "media/b.png"},
+                     "license": {"name": "Creative Commons — Attribution — Noncommercial"},
+                     "user": {"publicUsername": "Prusa"}},
+                    {"id": "102", "name": "Hook", "slug": "hook", "image": None, "license": {"name": "CC0"},
+                     "user": {"publicUsername": "Ann"}}]}}})
+            if "stls" in q:
+                return httpx.Response(200, json={"data": {"print": {"stls": [{"id": "9", "name": "benchy.stl"}]}}})
+            if "getDownloadLink" in q:
+                return httpx.Response(200, json={"data": {"getDownloadLink": {
+                    "ok": True, "output": {"link": "https://files.printables.com/benchy.stl"}}}})
+        if host == "files.printables.com":
+            return httpx.Response(200, content=STL)
+        if host == "api.bambulab.com":
+            if path.endswith("/select/design2"):
+                return httpx.Response(200, json={"hits": [{"id": 555, "title": "Planter", "cover": "https://x/c.png",
+                                                           "license": "BY-NC-SA", "designCreator": {"name": "Bo"},
+                                                           "downloadCount": 12}]})
+            if path.endswith("/sendemail/code"):
+                return httpx.Response(200, json={})
+            if path.endswith("/user/login"):
+                ok = json.loads(req.content).get("code") == "123456"
+                return httpx.Response(200 if ok else 400, json={"accessToken": "mw-token"} if ok else {"error": "bad"})
+            if path.endswith("/design/555"):
+                return httpx.Response(200, json={"modelId": "US55abc"})
+            if path.endswith("/design/555/instances"):
+                return httpx.Response(200, json={"hits": [{"profileId": 77, "title": "PLA 0.2"}]})
+            if "/iot-service/api/user/profile/77" in path:
+                if req.headers.get("authorization") != "Bearer mw-token":
+                    return httpx.Response(401)
+                assert req.url.params["model_id"] == "US55abc"
+                return httpx.Response(200, json={"url": "https://cdn.makerworld.test/p.3mf"})
+        if host == "cdn.makerworld.test":
+            return httpx.Response(200, content=bambu_3mf(sliced=False))
+        if host == "api.thingiverse.com":
+            if path.startswith("/search/"):
+                return httpx.Response(200, json={"hits": [{"id": 1, "name": "Clip", "thumbnail": "",
+                                                           "public_url": "https://www.thingiverse.com/thing:1",
+                                                           "creator": {"name": "Cy"}}]})
+            if path == "/things/1/files":
+                return httpx.Response(200, json=[{"id": 3, "name": "clips.zip", "direct_url": "https://cdn.tv.test/c.zip"}])
+        if host == "cdn.tv.test":
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("parts/clip-a.stl", STL)
+                z.writestr("parts/clip-b.stl", cube_stl(10))
+                z.writestr("README.txt", "hi")
+            return httpx.Response(200, content=buf.getvalue())
+        if host == "www.makeronline.com" and path == "/api/search/model":
+            return httpx.Response(200, json={"code": 0, "data": {"data": []}})
+        if host == "www.nexprint.com":
+            return httpx.Response(200, json={"code": 0, "data": {"pageResult": {"list": [
+                {"modelId": "n1", "modelName": "Vase", "authorName": "Ed", "licenseType": 1}]}}})
+        return httpx.Response(404)
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(simulator, "TICK_S", 0.05)
+    app = create_app(tmp_path / "data")
+    sites = Sites()
+    with TestClient(app) as c:
+        app.state.models.transport = httpx.MockTransport(sites)
+        app.state.models.check_url = lambda url: url      # the fake hosts don't resolve
+        yield app, c, sites
+
+
+def test_sites_listed_and_accounts_kept_out_of_settings(env):
+    app, c, _ = env
+    s = {x["id"]: x for x in c.get("/api/models/sources").json()["sources"]}
+    assert {"printables", "makerworld", "thingiverse", "makeronline", "nexprint"} <= set(s)
+    assert s["printables"]["login"] is None and s["makerworld"]["login"] == "code"
+    assert s["nexprint"]["can_download"] is False
+    c.post("/api/models/sources/thingiverse/sign-in", json={"secret": "tv-key"})
+    assert all(not k.startswith("models.") for k in c.get("/api/settings").json())
+    raw = app.state.db.one("SELECT value FROM settings WHERE key = 'models.accounts'")["value"]
+    assert "tv-key" not in raw
+
+
+def test_search_mixes_sites_and_reports_the_ones_that_fail(env):
+    _, c, sites = env
+    sites.broken.add("www.makeronline.com")
+    r = c.get("/api/models/search", params={"q": "benchy"}).json()
+    names = [h["name"] for h in r["results"]]
+    assert names[:3] == ["Benchy", "Planter", "Vase"]          # one from each site first
+    assert "Hook" in names
+    rep = {x["id"]: x for x in r["sources"]}
+    assert rep["printables"]["ok"] and rep["makerworld"]["ok"]
+    assert rep["thingiverse"]["login"] is True                 # needs a key just to search
+    assert not rep["makeronline"]["ok"] and "makeronline" in rep["makeronline"]["error"].lower()
+    benchy = r["results"][0]
+    assert benchy["license"] == "CC BY-NC" and benchy["commercial"] is False and benchy["can_fetch"]
+    planter = next(h for h in r["results"] if h["name"] == "Planter")
+    assert planter["license"] == "CC BY-NC-SA" and planter["can_fetch"] is False   # MakerWorld: not signed in
+    assert next(h for h in r["results"] if h["name"] == "Vase")["can_fetch"] is False
+
+
+def test_search_one_site_and_turned_off_sites(env):
+    _, c, sites = env
+    r = c.get("/api/models/search", params={"q": "x", "sources": "printables"}).json()
+    assert {x["id"] for x in r["sources"]} == {"printables"}
+    c.put("/api/models/sources/printables", json={"on": False})
+    r = c.get("/api/models/search", params={"q": "x"}).json()
+    assert "printables" not in {x["id"] for x in r["sources"]}
+    assert c.get("/api/models/search", params={"q": " "}).json()["results"] == []
+
+
+def test_printables_file_into_library_and_queue(env):
+    app, c, _ = env
+    files = c.get("/api/models/printables/101/files").json()
+    assert files == [{"id": "9", "name": "benchy.stl", "size": None, "kind": "stl", "extra": {}}]
+    r = c.post("/api/models/fetch", json={"source": "printables", "model_id": "101", "name": "Benchy",
+                                          "files": files, "queue": True})
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert len(out["files"]) == 1 and len(out["queued"]) == 1
+    f = c.get(f"/api/library/files/{out['files'][0]['id']}").json()
+    assert f["ext"] == ".stl" and "Printables" in f["tags"]
+    item = c.get(f"/api/queue/items/{out['queued'][0]}").json()
+    assert item["file_id"] == f["id"] and item["needs_slicing"]
+
+
+def test_makerworld_sign_in_with_code_then_fetch(env):
+    app, c, sites = env
+    assert c.get("/api/models/makerworld/555/files").status_code == 401
+    assert c.post("/api/models/sources/makerworld/code", json={"email": "me@example.com"}).status_code == 200
+    bad = c.post("/api/models/sources/makerworld/sign-in", json={"email": "me@example.com", "secret": "000000"})
+    assert bad.status_code == 400
+    ok = c.post("/api/models/sources/makerworld/sign-in", json={"email": "me@example.com", "secret": "123456"})
+    mw = next(s for s in ok.json()["sources"] if s["id"] == "makerworld")
+    assert mw["signed_in"] and mw["email"] == "me@example.com"
+    files = c.get("/api/models/makerworld/555/files").json()
+    assert files[0]["name"] == "PLA 0.2.3mf" and files[0]["extra"] == {"model_id": "US55abc"}
+    out = c.post("/api/models/fetch", json={"source": "makerworld", "model_id": "555", "files": files[:1],
+                                            "queue": True}).json()
+    f = c.get(f"/api/library/files/{out['files'][0]['id']}").json()
+    assert f["ext"] == ".3mf" and "MakerWorld" in f["tags"] and len(out["queued"]) == max(1, len(f["plates"]))
+    assert c.get("/api/models/search", params={"q": "planter", "sources": "makerworld"}).json()["results"][0]["can_fetch"]
+    c.delete("/api/models/sources/makerworld/sign-in")
+    assert c.get("/api/models/makerworld/555/files").status_code == 401
+
+
+def test_zip_is_unpacked_and_only_printable_files_kept(env):
+    _, c, _ = env
+    c.post("/api/models/sources/thingiverse/sign-in", json={"secret": "tv-key"})
+    files = c.get("/api/models/thingiverse/1/files").json()
+    out = c.post("/api/models/fetch", json={"source": "thingiverse", "model_id": "1", "files": files}).json()
+    assert sorted(f["name"] for f in out["files"]) == ["clip-a", "clip-b"] and out["queued"] == []
+    again = c.post("/api/models/fetch", json={"source": "thingiverse", "model_id": "1", "files": files}).json()
+    assert all(f["duplicate"] for f in again["files"])
+
+
+def test_search_only_site_cannot_be_fetched(env):
+    _, c, _ = env
+    assert c.get("/api/models/nexprint/n1/files").status_code == 400
+    assert c.get("/api/models/printables/..%2Fx/files").status_code in (400, 404)
+
+
+def test_download_addresses_must_be_public_https():
+    for bad in ("http://files.printables.com/a.stl", "https://127.0.0.1/a.stl", "https://localhost/a",
+                "https://10.0.0.5/a.stl", "file:///etc/passwd"):
+        with pytest.raises(SourceError):
+            check_public_https(bad)
+
+
+def test_licences():
+    assert license_info("CC BY-NC-SA") == ("CC BY-NC-SA", False)
+    assert license_info("Creative Commons — Attribution — Noncommercial") == ("CC BY-NC", False)
+    assert license_info("Creative Commons — Attribution — Share Alike") == ("CC BY-SA", True)
+    assert license_info("Creative Commons — Public Domain") == ("CC0", True)
+    assert license_info("CC0")[1] is True
+    assert license_info("Standard Digital File License")[1] is False
+    assert license_info("")[1] is None and license_info("All rights reserved")[1] is None
