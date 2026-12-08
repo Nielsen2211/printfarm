@@ -83,6 +83,10 @@ class ModelSource:
     login_help = ""               # one short English line under the sign-in fields
     thumb_referer = ""            # set when the site's pictures only load with its page as referrer: Spoolmill fetches them
 
+    def thumb_candidates(self, url: str) -> list[str]:
+        """Addresses to try for a picture (only used with ``thumb_referer``)."""
+        return [url]
+
     def needs_account(self, account: str | None, for_what: str) -> bool:
         if not self.login or account:
             return False
@@ -90,6 +94,10 @@ class ModelSource:
 
     async def search(self, client: httpx.AsyncClient, query: str, account: str | None) -> list[Hit]:
         raise NotImplementedError
+
+    async def detail(self, client: httpx.AsyncClient, model_id: str) -> dict:
+        """Optional: {"images": [urls], "text": short description}. Best effort; {} when the site has nothing."""
+        return {}
 
     async def files(self, client: httpx.AsyncClient, model_id: str, account: str | None) -> list[RemoteFile]:
         raise NotImplementedError
@@ -148,6 +156,16 @@ def license_info(name: str | None) -> tuple[str, bool | None]:
             or "BSD" in words or "APACHE" in up:
         return n, True
     return n, None
+
+
+def plain_text(html: str | None, limit: int = 700) -> str:
+    """A site's description as short plain text: tags, entities and extra spaces gone."""
+    import html as _html
+    t = re.sub(r"<(br|/p|/div|/li|/h\d)[^>]*>", "\n", html or "", flags=re.I)
+    t = _html.unescape(re.sub(r"<[^>]+>", " ", t))
+    t = "\n".join(" ".join(line.split()) for line in t.splitlines())
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    return t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0] + " …"
 
 
 def kind_of(name: str) -> str:

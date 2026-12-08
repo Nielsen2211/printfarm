@@ -12,7 +12,7 @@ from urllib.parse import quote
 import httpx
 
 from .sources import (BROWSER_UA, Hit, ModelSource, NeedsLogin, RemoteFile, SourceError, kind_of, license_info,
-                      need_json, register_source)
+                      need_json, plain_text, register_source)
 
 CC = {
     "CC0": "CC0", "BY": "CC BY", "BY-SA": "CC BY-SA", "BY-NC": "CC BY-NC", "BY-NC-SA": "CC BY-NC-SA",
@@ -48,6 +48,7 @@ class Printables(ModelSource):
     SEARCH = ("query Search($query: String!, $limit: Int) { searchPrints2(query: $query, limit: $limit) {"
               " items { id name slug image { filePath } license { name } user { publicUsername } } } }")
     FILES = "query Files($id: ID!) { print(id: $id) { stls { id name } } }"
+    DETAIL = "query Detail($id: ID!) { print(id: $id) { summary images { filePath } } }"
     LINK = ("mutation Link($id: ID!, $printId: ID!) { getDownloadLink(id: $id, printId: $printId, fileType: stl,"
             " source: model_detail) { ok output { link } } }")
 
@@ -70,6 +71,11 @@ class Printables(ModelSource):
                             url=f"https://www.printables.com/model/{it.get('id')}-{it.get('slug', '')}",
                             license=(it.get("license") or {}).get("name", "")))
         return out
+
+    async def detail(self, client, model_id):
+        p = (await self._gql(client, self.DETAIL, {"id": model_id})).get("print") or {}
+        return {"images": [f"https://media.printables.com/{i['filePath']}" for i in p.get("images") or [] if i.get("filePath")],
+                "text": plain_text(p.get("summary"))}
 
     async def files(self, client, model_id, account):
         data = await self._gql(client, self.FILES, {"id": model_id})
@@ -111,6 +117,14 @@ class MakerWorld(ModelSource):
                             url=f"https://makerworld.com/en/models/{it.get('id')}", license=CC.get(lic, lic),
                             downloads=it.get("downloadCount"), likes=it.get("likeCount")))
         return out
+
+    async def detail(self, client, model_id):
+        d = need_json(await client.get(f"{self.API}/design-service/design/{model_id}", headers=self._h()), self.name)
+        pics = (d.get("designExtension") or {}).get("design_pictures") or []
+        imgs = [p.get("url") for p in pics if p.get("url")]
+        if d.get("coverUrl") and d["coverUrl"] not in imgs:
+            imgs.insert(0, d["coverUrl"])
+        return {"images": imgs, "text": plain_text(d.get("summary") or d.get("details"))}
 
     async def files(self, client, model_id, account):
         if not account:
@@ -209,7 +223,20 @@ class Makeronline(ModelSource):
     CAS_CLIENT, CAS_APP = "69ce24b6eaf78e597ac0", "ac_maker_online"
 
     def _abs(self, url: str) -> str:
+        url = url.strip()
+        if url.startswith("http://"):
+            url = "https://" + url[7:]
         return "https:" + url if url.startswith("//") else self.BASE + url if url.startswith("/") else url
+
+    def thumb_candidates(self, url):
+        # Makeronline's list gives a "thumbnail" picture; its pages show the "400x300" one, which is not always made
+        out = [url]
+        if "thumbnail" in url:
+            out.append(url.replace("thumbnail", "400x300"))
+        base = url.split("?")[0]
+        if base != url:
+            out.append(base)
+        return out
 
     async def search(self, client, query, account):
         r = await client.post(f"{self.BASE}/api/search/model", json={
@@ -227,6 +254,13 @@ class Makeronline(ModelSource):
                             url=it.get("target_url") or f"{self.BASE}/model/{it.get('mold_id')}.html",
                             license=CC_BY_NUMBER.get(it.get("license"), "")))
         return out
+
+    async def detail(self, client, model_id):
+        body = need_json(await client.get(f"{self.BASE}/api/mold/detail", params={"id": model_id},
+                                          headers={"User-Agent": BROWSER_UA}), self.name)
+        d = (body.get("data") or {}) if body.get("code") == 0 else {}
+        return {"images": [self._abs(i["url"]) for i in d.get("images") or [] if isinstance(i, dict) and i.get("url")],
+                "text": plain_text(d.get("description") or d.get("content"))}
 
     async def files(self, client, model_id, account):
         if not account:
@@ -291,6 +325,13 @@ class Nexprint(ModelSource):
                      thumbnail=it.get("coverImgUrl", ""), url=f"{self.BASE}/models/{it.get('modelId')}",
                      license=CC_BY_NUMBER.get(it.get("licenseType"), ""))
                 for it in ((body.get("data") or {}).get("pageResult") or {}).get("list") or []]
+
+    async def detail(self, client, model_id):
+        body = need_json(await client.get(f"{self.BASE}/gateway/api/v1/model-library-server/model-base-info/get",
+                                          params={"id": model_id}, headers={"User-Agent": BROWSER_UA}), self.name)
+        d = (body.get("data") or {}) if body.get("code") == 0 else {}
+        return {"images": [p.get("fileUrl") for p in d.get("modelPicList") or [] if p.get("fileUrl")],
+                "text": plain_text(d.get("modelDesc") or d.get("description"))}
 
 
 for _src in (Printables(), MakerWorld(), Thingiverse(), Makeronline(), Nexprint()):
