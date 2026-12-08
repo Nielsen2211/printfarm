@@ -16,19 +16,35 @@ export const COLORS = [
 ];
 export const WEIGHTS = [1000, 750, 500, 250, 2000];
 
-// a spool/filament-type swatch; several colours show as slices (co-extruded) or a gradient (changes along the spool)
+// A spool icon in the filament's colour; a spool shows how full it is (percent). Several colours show as
+// stripes (co-extruded) or a gradient (changes along the spool). Drawn at an angle: back flange, the
+// wound filament as a short cylinder (wider = fuller), front flange with the hub hole.
+let uid = 0;
+
 export function sw(x, cls = "") {
-  const hex = typeof x === "string" || !x ? x : x.color_hex;
+  const hex = esc((typeof x === "string" || !x ? x : x.color_hex) || "#888888");
   let hexes = x && typeof x === "object" ? x.color_hexes : null;
   if (typeof hexes === "string") hexes = hexes.split(",").filter(Boolean);
-  let bg = "";
-  if (hexes && hexes.length > 1) {
-    const n = hexes.length;
-    bg = x.multi_color === "longitudinal"
-      ? `;background:linear-gradient(135deg,${hexes.map(esc).join(",")})`
-      : `;background:conic-gradient(${hexes.map((h, i) => `${esc(h)} ${Math.round(i / n * 100)}% ${Math.round((i + 1) / n * 100)}%`).join(",")})`;
+  const pct = x && typeof x === "object" && x.percent != null && x.net_weight_g ? Math.max(0, Math.min(100, x.percent)) : 100;
+  const f = pct <= 0 ? 0 : 0.12 + 0.88 * pct / 100;   // a nearly empty spool still shows a sliver
+  const id = `swg${++uid}`;
+  const multi = hexes && hexes.length > 1 ? hexes.map(esc) : null;
+  let paint = hex, defs = "";
+  if (multi) {
+    const n = multi.length, along = x.multi_color === "longitudinal";
+    const stops = multi.map((h, i) => along ? `<stop offset="${i / (n - 1)}" stop-color="${h}"/>`
+      : `<stop offset="${i / n}" stop-color="${h}"/><stop offset="${(i + 1) / n}" stop-color="${h}"/>`).join("");
+    defs = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient></defs>`;
+    paint = `url(#${id})`;
   }
-  return `<span class="sw ${cls}" style="--c:${esc(hex || "#888")}${bg}"></span>`;
+  return `<span class="sw ${cls}" style="--c:${hex}"><svg viewBox="0 0 32 32" aria-hidden="true">${defs}${angled(f, paint)}</svg></span>`;
+}
+
+function angled(f, paint) {
+  const r = 4.5 + 8.5 * f;
+  return `<ellipse class="fl back" cx="21" cy="16" rx="6.5" ry="14.5"/>
+    ${f ? `<path d="M11 ${16 - r}H21a${(r * 0.45).toFixed(2)} ${r} 0 0 1 0 ${2 * r}H11z" fill="${paint}" class="fil"/><path class="wind" d="M11 ${16 - r}H21M11 ${16 + r}H21"/>` : ""}
+    <path class="fl" fill-rule="evenodd" d="M11 1.5a6.5 14.5 0 1 1 0 29a6.5 14.5 0 1 1 0 -29zM11 13a1.6 3 0 1 0 0 6a1.6 3 0 1 0 0 -6z"/>`;
 }
 
 // "PLA Basic Jade White" already says PLA: don't add the material again

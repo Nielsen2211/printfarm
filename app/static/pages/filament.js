@@ -168,10 +168,10 @@ function groupModal(g) {
   const list = spools.filter((s) => s.material.toUpperCase() === g.material.toUpperCase() && s.color_name.toLowerCase() === g.color_name.toLowerCase());
   const m = openModal(`<div class="spool-hero">${sw(g.color_hex)}<div><h2>${esc(g.color_name || t("No colour"))} ${esc(g.material)}</h2>
       <div class="sub">${fmtG(g.grams)} ${t("in total")} · ${g.spools} ${g.spools === 1 ? t("spool") : t("spools")}</div></div></div>
-    <div class="form"><div class="field"><label for="min">${t("How many spools do you always want in stock?")}</label>
+    <div class="form f-min"><div class="field"><label for="min">${t("How many spools do you always want in stock?")}</label>
       <div class="row"><input id="min" type="number" min="0" max="1000" value="${g.min_spools}" style="width:100px">
       <span class="hint">${t("Spools in the printers don't count. If you go below, the colour goes on the shopping list. 0 = no limit.")}</span></div></div></div>
-    ${list.length ? `<div class="section"><h3>${t("Spools")}</h3>${list.map((s) => `<div class="frow">${sw(s, "sm")}<div class="main">
+    ${list.length ? `<div class="section f-group-list"><h3>${t("Spools")}</h3>${list.map((s) => `<div class="frow">${sw(s, "sm")}<div class="main">
       <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
       <div class="meta">${fmtG(s.remaining_g)} ${t("left")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div>
       <button class="btn sm ghost" data-remove="${s.id}" aria-label="${t("Remove spool #{id}", { id: s.id })}">${icon("trash")}<span class="hide-sm">${t("Remove")}</span></button></div>`).join("")}</div>` : ""}
