@@ -1,0 +1,157 @@
+# Handoff: Spoolmill
+
+> **Til Rasmus:** Send linket til denne fil (eller bare filen) til den nye Claude-konto og skriv fx
+> "Læs HANDOFF.md i Nielsen2211/printfarm og fortsæt derfra." Alt den skal vide står her.
+
+This file is for a Claude (or a developer) picking up the project with no earlier context.
+Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
+and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.0.
+
+## 1. What Spoolmill is
+
+Spoolmill (called PrintFarm until 2026-12-07) is private, fully local software for running 3D printers:
+from one hobby printer at home up to a print farm with many printers. One Python process (FastAPI + SQLite)
+talks to every printer on the LAN and serves a plain-JavaScript web app (no build step, no cloud, no account).
+It is meant to run on a Raspberry Pi, but also installs on Windows, Mac, Linux and Docker.
+
+Owner: Rasmus (GitHub `Nielsen2211`). Repo: `Nielsen2211/printfarm` (public). He started from a YouTube video of a
+30-printer Bambu farm run with a home-made web app, and wants something nicer and easier than that, for every brand.
+
+What it does today (all merged to `main`):
+
+- Printers: Bambu Lab LAN, Klipper/Moonraker, OctoPrint, PrusaLink, Elegoo (SDCP/CC2), stock Creality, Anycubic LAN mode,
+  and a simulator. Network discovery, one-code adding, connection test, free names and placements (never rack codes).
+- Dashboard, "waiting for you" list, plate clearing, job history, live cameras, real maker photos per printer model.
+- File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
+- Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43, newest).
+- Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
+- Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
+- Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
+  Discord, webhook. ntfy was removed on purpose (Rasmus dislikes it).
+- Login, sessions, open API `/api/v1` with keys, HTTPS, encrypted printer codes, data retention.
+- Remote access: Tailscale guide, one-click public link (Tailscale Funnel or Cloudflare Tunnel, login always required).
+- Business (optional): products, production runs, stock, orders, packing/box maths, labels, price calculator,
+  quotes, invoices, credit notes (PDF).
+- In-house production (optional profile): colleagues request parts on `/request` with their own accounts,
+  the print room approves, usage per department, QR labels.
+- Install: Pi image (Raspberry Pi Imager manifest), Windows/Mac/Linux installers, `get.sh`, `install.sh`, Docker,
+  `spoolmill.local` via mDNS, SSH menu `spoolmill-setup`, Wi-Fi setup hotspot, printer network on the Pi, one-click
+  app update, Pi OS updates, backup/restore, guided tour, getting-started checklist.
+
+## 2. Rasmus' standing preferences (follow these)
+
+- **He chats in Danish. Reply in Danish.** He uses short messages, often with typos; read for intent.
+- **App UI: English is the main language, Danish second.** All UI text goes through `t("English")` with Danish in
+  `app/static/lang/da/<feature>.js`; server text through `tr()` with Danish in `app/da.py` or `app/<pkg>/da.py`.
+  `tests/test_i18n.py` enforces it, including "one Danish text per English text" across all dictionaries.
+- **Keep text short on every page.** Page lead is one short line; longer help goes in dialogs or `details.more`.
+- **Pages must be light and not look AI-generated**: plain, tool-like, few boxes, few lines, no generic gradients,
+  no emoji, no wordy text. Reuse the patterns in `DESIGN.md` (`.set-list`, `.svc-pick`, `.kpis`, `.biz-facts`, ...).
+- **One product family**: Hobby, Small business, Print farm and In-house have the same setup, layout and patterns.
+  Bigger profiles only add features. Owners never see the word "profile"; setup asks "Who do you print for?".
+- **Quick setup**: login first, one plain question, printers, done. Optional things (notifications, filament price,
+  remote access, business details) come after setup, on their own pages or the Get started list, not in the wizard.
+  Demo printers are a developer option only (`python run.py --demo`).
+- Adding a printer must be "ridiculously easy" and feel made for every brand.
+- Don't stop at a prototype: he wants work to continue until the product is really good.
+- He likes screenshots of new UI (desktop + phone, light/dark, EN/DA) to judge the result.
+- **His machines**: runs Spoolmill locally on **CachyOS with the fish shell**, so give fish-safe commands
+  (no `export X=y`, use `set -x X y`; no `$(...)` in older fish, use `(...)`). He has a **Raspberry Pi 4** booting from SD:
+  its Wi-Fi is on the company network (IT-managed, which hides the Pi from discovery) and its Ethernet goes to a separate
+  router (Nokia Beacon 2) that runs the printers' Wi-Fi without internet ("router mode" of the printer network page).
+- **Releases need him**: a Claude session cannot push tags or create releases (proxy 403). Bump `app/__init__.py`
+  `__version__` (the release job fails if the tag differs), merge, then give him the link
+  `https://github.com/Nielsen2211/printfarm/releases/new?tag=vX.Y.Z&target=main&title=Spoolmill%20X.Y.Z`
+  so he presses **Publish release**. The tag push builds the Pi image, installers and the ghcr Docker image (about 6 min).
+- **Merging**: he allowed Claude to merge its own PRs once CI is green when he has asked for the work.
+  When unsure (or for big changes), ask him first with a short yes/no.
+
+## 3. Code layout (short version, details in ARCHITECTURE.md)
+
+```
+run.py                  start the app (--port, --data, --demo, --reset-password, --no-https)
+app/main.py             FastAPI app, REST API, WebSocket /ws, static files; each module registers here with one line
+app/manager.py          PrinterManager: adapters, farm logic, EventBus, start guards, view extras, live push
+app/models.py           PrinterState + Status, the one normalized state every brand maps to
+app/adapters/           one file per printer brand (bambu, moonraker, octoprint, prusalink, elegoo, creality, anycubic, simulator)
+app/db.py               SQLite + append-only MIGRATIONS (14 so far; never edit or reorder, only append)
+app/settings.py         settings, profiles hobby/business/farm/inhouse, MODULES registry
+app/<feature>/          one package per feature: queue, filament, stats, notify, mailer, camera, maintenance,
+                        plateswap, business, inhouse, auth, publicapi, publiclink, firmware, slicer, printernet,
+                        wifi, osupdate, system (backup/update), retention, brand, printerpics, gettingstarted, localname
+app/static/             plain JS: app.js, router.js (registerPage), store.js, ui.js, setup.js, tour.js, extensions.js,
+                        pages/ (one file per page), lang/da/ (Danish), style.css
+packaging/              linux (.deb/.rpm), windows (Inno Setup), macos (.pkg), raspberrypi (image), setup (SSH menu),
+                        root helpers printernet/osupdate/wifi
+tests/                  pytest; API tests drive simulator printers end to end; fake_* folders stand in for
+                        OrcaSlicer, root helpers, tunnels and Wi-Fi
+.github/workflows/      tests.yml (pytest on every PR), installers.yml (installers + Pi image on packaging PRs, release on tag v*)
+```
+
+Rules that matter most: a feature is its own module and talks to printers through `manager.events`, not by editing the
+manager; database changes are appended migrations; all UI text via `t()` with Danish; tests in `tests/test_<feature>.py`.
+
+## 4. Run and test
+
+```fish
+# CachyOS / any Linux, fish or bash
+git clone https://github.com/Nielsen2211/printfarm
+cd printfarm
+python -m venv .venv
+source .venv/bin/activate.fish      # bash: source .venv/bin/activate
+pip install -r requirements.txt pytest
+python run.py --demo                # http://localhost:8080, demo printers on
+python -m pytest -q                 # 490 tests, about 3.5 minutes; must pass before every commit
+```
+
+- Data lives in `data/` (database `printfarm.db`, keeps its old name on purpose) unless `--data` is given.
+- `?notour` in the address stops the guided tour (useful for screenshots).
+- UI QA method used before: a Playwright crawl of all pages at 1440/1100/390/340 px, light/dark, EN/DA, checking
+  overflow, console errors and 4xx/5xx. Chromium is preinstalled in Claude's cloud sandbox.
+- The real OrcaSlicer binary could not run in the cloud sandbox (blocked); tests use `tests/fake_orca`.
+
+## 5. Branches, PRs, history
+
+- `main` is complete: every PR up to #43 is merged, nothing is open (checked 2026-12-08).
+- One feature per branch, PR to `main`, squash merge. PR history: #1 business, #3 queue/library/planner, #4 redesign,
+  #7 cameras, #8 easy add, #9 login/PWA, #10 backup/update, #11 maintenance/plate changers, #12 brands, #13 language +
+  Bambu errors, #15 printer photos, #16 API/HTTPS/retention, #17 library search, #18 tour, #19 quotes/invoices,
+  #20 in-house, #21 public link, #22 installers/Pi image, #23 printer network, #24 SSH menu, #25 firmware,
+  #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
+  #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
+  #42 Spoolman-level filament, #43 slicing. Read a PR's description for the details of a feature.
+- Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
+  localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
+  GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
+
+## 6. Open and next work (in priority order)
+
+1. **Publish release v0.5.0.** `__version__` is 0.5.0 on `main`. Rasmus presses Publish at
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.0&target=main&title=Spoolmill%200.5.0
+   Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.0.img.xz` + Imager manifest),
+   Windows `.exe`, Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. v0.4.0 is the last published release.
+2. **Test slicing with the real OrcaSlicer** (pinned 2.5.3, `app/slicer/engine.py`). Never run against the real binary.
+   Linux build needs glibc 2.38 (Pi OS **Trixie** 64-bit, Debian 13, Ubuntu 24.04; not Bookworm). Best done on
+   Rasmus' CachyOS machine or a Pi with Trixie. Check presets per printer, the `--arrange 0` placement from the 3D view,
+   multi-plate 3MF and the layer view on real G-code.
+3. **Slicer settings proposal, waiting for Rasmus' answer**: in the slice dialog add simple choices
+   (supports off / on / build plate only, infill %, wall count, brim on/off), a folded "More" section exposing all
+   OrcaSlicer settings, and saved profiles the owner can reuse. Ask him before building; keep the dialog light.
+4. **First Pi image on real hardware** (thread "Release first Pi image to try"): flash the release image with
+   Raspberry Pi Imager on his Pi 4, check first boot, `spoolmill.local`, the setup hotspot and SSH menu, printer
+   network router mode, and whether OrcaSlicer installs (needs the Trixie-based image). Imager URL:
+   `https://github.com/Nielsen2211/printfarm/releases/latest/download/spoolmill-pi.rpi-imager-manifest`
+5. **Real-hardware checks** never done: Bambu adapter + camera (needs LAN Only + Developer Mode), Elegoo, Creality,
+   Anycubic adapters, firmware updates, Tailscale/public link on the Pi behind the company network.
+   Existing Pis need `sudo install.sh` once to get the newer root helpers; the in-app update does not update them.
+6. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
+   name), add a LICENSE (MIT or AGPL-3.0 was suggested, not decided), code signing for Windows/Mac installers.
+7. Ideas not started: local AI failure detection on the camera (Obico-style, optional, heavy for a Pi); carrier
+   shipping APIs for business (only when he starts selling).
+
+## 7. Working style that worked
+
+- One branch + PR per feature, tests green, screenshots in the PR or shared with Rasmus, short Danish summary to him
+  that leads with the result.
+- He gives walk-through feedback with screenshots; turn each point into a concrete fix and keep a numbered list.
+- Before building something big, give him a short proposal with a recommendation and let him pick.

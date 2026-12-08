@@ -22,7 +22,7 @@ Nyeste version: **[Releases](https://github.com/Nielsen2211/printfarm/releases/l
 
 Trin for trin står under [Installation](#installation).
 
-## Hvad den kan (version 0.4)
+## Hvad den kan (version 0.5)
 
 - **Nem at installere**: færdigt Raspberry Pi-billede, installer til Windows og Mac, én kommando på Linux. Åbn bare `http://spoolmill.local`. Se [Installation](#installation).
 - **Opsætningsguide** første gang du åbner appen: vælg hobby, lille forretning eller print farm, hvor mange printere du har og hvilke funktioner du vil bruge. Appen tilpasser sig derefter.
