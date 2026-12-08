@@ -177,6 +177,8 @@ class FilamentService:
         if data.get("extra"):
             fields["extra"] = json.dumps(self.catalog.clean_extra("spool", data["extra"]))
         fields.setdefault("remaining_g", fields.get("net_weight_g", 1000))
+        if "location" in fields:  # a new place typed on the spool joins the list of places
+            fields["location"] = self.catalog.ensure_location(fields["location"])
         state = fields.get("state", "sealed")
         now = time.time()
         if state in ("loaded", "drying"):
@@ -211,6 +213,8 @@ class FilamentService:
         fields = {k: data[k] for k in SPOOL_FIELDS if k in data and data[k] is not None and k != "state"}
         if data.get("extra") is not None:
             fields["extra"] = json.dumps(self.catalog.clean_extra("spool", data["extra"]))
+        if "location" in fields:
+            fields["location"] = self.catalog.ensure_location(fields["location"])
         if fields:
             cols = ", ".join(f"{k} = ?" for k in fields)
             self.db.execute(f"UPDATE filament_spools SET {cols} WHERE id = ?", (*fields.values(), sid))
@@ -341,7 +345,7 @@ class FilamentService:
         row = self._row(sid)
         f = {"state": "opened" if row["remaining_g"] > 0 else "empty", "printer_id": None, "slot": None}
         if location is not None:
-            f["location"] = location
+            f["location"] = self.catalog.ensure_location(location)
         self._set(sid, **f)
 
     def start_drying(self, sid: int, hours: float | None = None, temp: int | None = None):

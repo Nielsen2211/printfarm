@@ -31,7 +31,7 @@ class SpoolIn(BaseModel):
     remaining_g: float | None = Field(None, ge=0, le=50000)
     price: float = Field(0, ge=0)
     state: str = "sealed"
-    location: str = Field("", max_length=60)
+    location: str = Field("", max_length=130)
     note: str = Field("", max_length=500)
     color_hexes: list[str] | None = None
     lot_nr: str = Field("", max_length=60)
@@ -53,7 +53,7 @@ class SpoolPatch(BaseModel):
     remaining_g: float | None = Field(None, ge=0, le=50000)
     price: float | None = Field(None, ge=0)
     state: str | None = None
-    location: str | None = Field(None, max_length=60)
+    location: str | None = Field(None, max_length=130)
     note: str | None = Field(None, max_length=500)
 
 
@@ -71,7 +71,7 @@ class RemoveIn(BaseModel):
 
 
 class UnloadIn(BaseModel):
-    location: str | None = Field(None, max_length=60)
+    location: str | None = Field(None, max_length=130)
 
 
 class DryIn(BaseModel):
@@ -120,12 +120,14 @@ class FromDbIn(BaseModel):
 
 
 class PlaceIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=130)
+    parent: str = Field("", max_length=130)  # the place it sits in, e.g. "Garage" for "Shelf A"
 
 
 class RenamePlaceIn(BaseModel):
-    old: str = Field(max_length=60)
-    new: str = Field(min_length=1, max_length=60)
+    old: str = Field(max_length=130)
+    new: str = Field(min_length=1, max_length=130)
+    parent: str | None = Field(None, max_length=130)  # given: move it there too ("" = top level)
 
 
 class OrderIn(BaseModel):
@@ -134,7 +136,7 @@ class OrderIn(BaseModel):
 
 class MoveIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=500)
-    location: str = Field("", max_length=60)
+    location: str = Field("", max_length=130)
 
 
 class FieldDef(BaseModel):
@@ -425,11 +427,11 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
 
     @r.post("/places", status_code=201)
     def add_place(b: PlaceIn):
-        return guard(cat.add_location, b.name)
+        return guard(cat.add_location, b.name, b.parent)
 
     @r.put("/places/rename")
     def rename_place(b: RenamePlaceIn):
-        guard(cat.rename_location, b.old, b.new)
+        guard(cat.rename_location, b.old, b.new, b.parent)
         return cat.locations()
 
     @r.put("/places/order")

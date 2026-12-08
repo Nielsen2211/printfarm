@@ -27,6 +27,8 @@ add_translations("da", {
     "Send use_weight or use_length": "Send use_weight eller use_length",
     "Spool sync (Klipper, OctoPrint)": "Rulle-synk (Klipper, OctoPrint)",
     "{name} is already there": "{name} findes allerede",
+    "A place can't go inside itself": "Et sted kan ikke ligge i sig selv",
+    "Places can be at most three levels deep": "Steder kan højst være tre niveauer dybe",
     "{name} must be a number": "{name} skal være et tal",
     "{name}: choose one of the options": "{name}: vælg en af mulighederne",
 })

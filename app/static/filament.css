@@ -233,3 +233,7 @@ body[data-page="filament-labels"] main { padding: 1.2rem; }
 .f-group-list { margin-top: 0; }
 .f-group-list h3 { margin-bottom: .3rem; }
 .f-group-list + .btn-row { margin-top: 1.1rem; }
+.f-place-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.f-place-name small { color: var(--ink-3); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-place-name a { color: inherit; text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-place-name a:hover strong { text-decoration: underline; }

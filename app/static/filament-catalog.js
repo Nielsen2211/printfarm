@@ -4,6 +4,7 @@ import { t } from "./i18n.js";
 import { $, esc, api, act, confirmModal, icon, emptyState, toast } from "./ui.js";
 import { openModal, closeModal, fmtG, fmtMoney } from "./modal.js";
 import { MATERIALS, sw, spoolName, typeName, extraInputs, readExtra, extraRows } from "./filament-common.js";
+import { combo } from "./combo.js";
 
 export const cat = { vendors: [], types: [], places: [], fields: [], db: {} };
 
@@ -14,6 +15,19 @@ export async function loadCatalog() {
 }
 
 export const placeOptions = (id) => `<datalist id="${id}">${cat.places.map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist>`;
+
+// Places sit inside each other (Garage › Shelf A › Top), stored as the whole path; see app/filament/catalog.py.
+export const PLACE_SEP = " › ";
+export const inPlace = (loc, place) => { const a = (loc || "").toLowerCase(), b = place.toLowerCase(); return a === b || a.startsWith(b + PLACE_SEP.toLowerCase()); };
+
+/** Turn a text field into a drop-down of your places (type to search, or type a new one). */
+export function placeCombo(input) {
+  return combo(input, {
+    items: () => cat.places.map((p) => ({ value: p.name, hint: p.total_spools ? t("{n} in stock", { n: p.total_spools }) : "" })),
+    newText: (q) => t("New place: {name}", { name: q }),
+    empty: t("No places yet. Type one, e.g. Shelf A."),
+  });
+}
 
 const vendorEmpty = (vid) => cat.vendors.find((v) => v.id === vid)?.empty_spool_g ?? null;
 
@@ -233,23 +247,26 @@ export function drawPlaces(body, ctx) {
   const stock = ctx.spools.filter((s) => s.state !== "loaded");
   const inPrinters = ctx.spools.filter((s) => s.state === "loaded");
   const key = (x) => (x || "").toLowerCase();
-  const cols = [...cat.places.map((p) => ({ name: p.name, named: p.id != null, list: stock.filter((s) => key(s.location) === key(p.name)) })),
+  const cols = [...cat.places.map((p) => ({ ...p, named: p.id != null, list: stock.filter((s) => key(s.location) === key(p.name)) })),
     { name: "", list: stock.filter((s) => !s.location) }];
   const chip = (s) => `<button class="f-chip" draggable="true" data-spool="${s.id}" title="#${s.id}">${sw(s, "sm")}<span class="nm">${esc(spoolName(s))}</span><span class="g">#${s.id} · ${fmtG(s.remaining_g)}</span></button>`;
+  const btn = (attr, val, ic, label) => `<button class="btn sm ghost icon-only" ${attr}="${esc(val)}" title="${label}" aria-label="${label}">${icon(ic)}</button>`;
   body.innerHTML = `<div class="toolbar"><span class="hint">${t("Drag a spool to move it.")}</span><span class="spacer"></span>
       <button class="btn" id="new-place">${icon("plus")}${t("New place")}</button></div>
     <div class="f-places">
       ${cols.filter((c) => c.name || c.list.length).map((c) => `<section class="f-place" data-place="${esc(c.name)}">
-        <div class="f-place-head"><strong>${c.name ? esc(c.name) : t("No place")}</strong><span class="hint">${c.list.length ? fmtG(c.list.reduce((a, s) => a + s.remaining_g, 0)) : ""}</span>
-          <span class="spacer"></span>${c.name ? `<button class="btn sm ghost icon-only" data-rename="${esc(c.name)}" title="${t("Rename")}" aria-label="${t("Rename")}">${icon("edit")}</button>
-          <button class="btn sm ghost icon-only" data-delplace="${esc(c.name)}" title="${t("Delete")}" aria-label="${t("Delete")}">${icon("trash")}</button>` : ""}</div>
-        <div class="f-drop">${c.list.map(chip).join("") || `<span class="hint">${t("Empty")}</span>`}</div></section>`).join("")}
+        <div class="f-place-head"><div class="f-place-name">${c.parent ? `<small>${esc(c.parent)}${PLACE_SEP}</small>` : ""}
+          ${c.name ? `<a href="#/filament/spools" data-showplace="${esc(c.name)}"><strong>${esc(c.leaf || c.name)}</strong></a>` : `<strong>${t("No place")}</strong>`}</div>
+          <span class="hint">${(c.total_grams ?? 0) || c.list.length ? fmtG(c.name ? c.total_grams : c.list.reduce((a, s) => a + s.remaining_g, 0)) : ""}</span>
+          <span class="spacer"></span>${c.name ? `${c.depth < 2 ? btn("data-inside", c.name, "plus", t("New place inside")) : ""}
+          ${btn("data-rename", c.name, "edit", t("Rename"))}${btn("data-delplace", c.name, "trash", t("Delete"))}` : ""}</div>
+        <div class="f-drop">${c.list.map(chip).join("") || `<span class="hint">${c.total_spools ? t("{n} in the places inside", { n: c.total_spools }) : t("Empty")}</span>`}</div></section>`).join("")}
       ${inPrinters.length ? `<section class="f-place" data-printers="1"><div class="f-place-head"><strong>${t("In the printers")}</strong></div>
         <div class="f-drop">${inPrinters.map(chip).join("")}</div></section>` : ""}
     </div>`;
   if (!ctx.spools.length && !cat.places.length) {
     body.querySelector(".f-places").innerHTML = `<div class="panel">${emptyState({ art: "spool", title: t("Where do you keep your filament?"),
-      text: t("Add your shelves and dry boxes, then drag the spools to where they are."),
+      text: t("Add your rooms, shelves and dry boxes, then drag the spools to where they are."),
       actions: `<button class="btn primary" id="first-place">${icon("plus")}${t("New place")}</button>` })}</div>`;
     $("#first-place").onclick = () => placeForm(null, ctx);
   }
@@ -271,26 +288,41 @@ export function drawPlaces(body, ctx) {
     };
   });
   $("#new-place").onclick = () => placeForm(null, ctx);
+  body.querySelectorAll("[data-showplace]").forEach((a) => a.onclick = () => ctx.showPlace(a.dataset.showplace));
+  body.querySelectorAll("[data-inside]").forEach((b) => b.onclick = () => placeForm(null, ctx, b.dataset.inside));
   body.querySelectorAll("[data-rename]").forEach((b) => b.onclick = () => placeForm(b.dataset.rename, ctx));
   body.querySelectorAll("[data-delplace]").forEach((b) => b.onclick = async () => {
-    const name = b.dataset.delplace;
-    if (!await confirmModal(t("Delete {name}?", { name }), t("The spools there stay, without a place."), t("Delete"), true)) return;
+    const name = b.dataset.delplace, p = cat.places.find((x) => x.name === name) || {};
+    const inside = cat.places.some((x) => inPlace(x.name, name) && x.name !== name);
+    const what = p.parent ? t("The spools there move to {place}.", { place: p.parent }) : t("The spools there stay, without a place.");
+    if (!await confirmModal(t("Delete {name}?", { name: p.leaf || name }), (inside ? t("The places inside it go too.") + " " : "") + what, t("Delete"), true)) return;
     await act(() => api(`/api/filament/places?name=${encodeURIComponent(name)}`, { method: "DELETE" }));
     ctx.reload();
   });
 }
 
-function placeForm(old, ctx) {
+// New place (optionally inside another), or rename / move one. Three levels at most, e.g. Garage › Shelf A › Top.
+function placeForm(old, ctx, inside = "") {
+  const cur = old ? cat.places.find((p) => p.name === old) || { name: old, leaf: old, parent: "" } : null;
+  const parent = cur ? cur.parent : inside;
+  // a place can go inside a place on the first two levels, never inside itself; a place with places inside stays where it is
+  const hasKids = cur && cat.places.some((p) => p.name !== old && inPlace(p.name, old));
+  const parents = cat.places.filter((p) => p.id != null && p.depth < 2 && !(old && inPlace(p.name, old)));
   const m = openModal(`<h2>${old ? t("Rename place") : t("New place")}</h2><form class="form" id="pf">
-    <div class="field"><label for="pname">${t("Name")}</label><input id="pname" value="${esc(old || "")}" maxlength="60" required placeholder="${t("e.g. Shelf A, Dry box 1")}"></div>
+    <div class="field"><label for="pname">${t("Name")}</label><input id="pname" value="${esc(cur ? cur.leaf : "")}" maxlength="40" required placeholder="${t("e.g. Shelf A, Dry box 1")}"></div>
+    ${parents.length && !hasKids ? `<div class="field"><label for="pparent">${t("Inside")} <span class="hint">(${t("optional")})</span></label>
+      <select id="pparent"><option value="">${t("Nothing, it's a room or a place of its own")}</option>${parents.map((p) => `<option value="${esc(p.name)}" ${p.name === parent ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+      <span class="hint">${t("E.g. a shelf in the garage, or a box on a shelf.")}</span></div>` : ""}
     <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Save")}</button></div></form>`);
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelector("#pname").focus();
   m.querySelector("#pf").onsubmit = async (e) => {
     e.preventDefault();
-    const name = m.querySelector("#pname").value.trim();
-    const r = await act(() => old ? api("/api/filament/places/rename", { method: "PUT", body: { old, new: name } })
-      : api("/api/filament/places", { method: "POST", body: { name } }), t("Saved"));
+    const name = m.querySelector("#pname").value.trim().replace(/\s*[›>]\s*/g, " ");
+    const sel = m.querySelector("#pparent");
+    const up = sel ? sel.value : parent;
+    const r = await act(() => old ? api("/api/filament/places/rename", { method: "PUT", body: { old, new: name, parent: up || "" } })
+      : api("/api/filament/places", { method: "POST", body: { name, parent: up } }), t("Saved"));
     if (r) { closeModal(); ctx.reload(); }
   };
 }

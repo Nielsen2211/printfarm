@@ -10,6 +10,7 @@ from datetime import datetime
 import httpx
 
 from ..i18n import tr
+from .catalog import clean_place
 
 EXPORT_COLUMNS = ["id", "brand", "material", "color_name", "color_hex", "state", "remaining_g", "net_weight_g",
                   "empty_spool_g", "remaining_m", "price", "location", "printer", "lot_nr", "note", "created",
@@ -123,7 +124,7 @@ def import_spoolman(svc, data: dict) -> dict:
             remaining = max(0.0, initial - (s.get("used_weight") or 0))
         used = (s.get("used_weight") or 0) > 0
         state = "empty" if s.get("archived") else ("opened" if used else "sealed")
-        loc = (s.get("location") or "").strip()[:60]
+        loc = clean_place(s.get("location"))
         if loc:
             locations.add(loc)
         body = {"filament_id": fid, "net_weight_g": initial, "remaining_g": remaining, "location": loc,

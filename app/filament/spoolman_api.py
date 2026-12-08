@@ -170,7 +170,7 @@ class SpoolIn(BaseModel):
     spool_weight: float | None = Field(None, ge=0, le=5000)
     remaining_weight: float | None = Field(None, ge=0, le=50000)
     used_weight: float | None = Field(None, ge=0, le=50000)
-    location: str | None = Field(None, max_length=60)
+    location: str | None = Field(None, max_length=130)
     lot_nr: str | None = Field(None, max_length=60)
     comment: str | None = Field(None, max_length=500)
     archived: bool | None = None
