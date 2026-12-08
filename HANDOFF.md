@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.0.1.
+and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.1.
 
 ## 1. What Spoolmill is
 
@@ -172,7 +172,8 @@ What it does today (all merged to `main`):
   (no `export X=y`, use `set -x X y`; no `$(...)` in older fish, use `(...)`). He has a **Raspberry Pi 4** booting from SD:
   its Wi-Fi is on the company network (IT-managed, which hides the Pi from discovery) and its Ethernet goes to a separate
   router (Nokia Beacon 2) that runs the printers' Wi-Fi without internet ("router mode" of the printer network page).
-- **Releases need him**: a Claude session cannot push tags or create releases (proxy 403). Bump `app/__init__.py`
+- **Releases need him**: a Claude session cannot push tags or create releases (proxy 403). Version rule: big update ->
+  third number (0.5.1), small fix/hotfix -> fourth number (0.5.1.1). Bump `app/__init__.py`
   `__version__` (the release job fails if the tag differs), merge, then give him the link
   `https://github.com/Nielsen2211/printfarm/releases/new?tag=vX.Y.Z&target=main&title=Spoolmill%20X.Y.Z`
   so he presses **Publish release**. The tag push builds the Pi image, installers and the ghcr Docker image (about 6 min).
@@ -247,12 +248,16 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 6. Open and next work (in priority order)
 
-1. **Publish release v0.5.0.1.** v0.5.0 was published by Rasmus on 2026-12-08. 0.5.0.1 (his choice of number) adds the
-   Grafit look (PR #64). Rasmus presses Publish at
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.0.1&target=main&title=Spoolmill%200.5.0.1
-   Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.0.1.img.xz` + Imager manifest), Windows `.exe`,
-   Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. Four-part numbers work everywhere checked (update check compares
-   number tuples, so 0.5.0.1 > 0.5.0 and 0.5.1 > 0.5.0.1); for the next release bump `__version__` to 0.6.0 (or 0.5.1).
+1. **Publish release v0.5.1.** v0.5.0 and v0.5.0.1 (Grafit look) are published. 0.5.1 is the big update after that:
+   QR codes on printers (#70), brand drop-down and one currency (#69), remove a spool from the colour list (#68),
+   brand logos (#67), Find models ranking (#73), places inside places (#72), the spool icon and colour window (#71),
+   update check every hour (#66), fresh app files after an update + update animation and screen (#74).
+   Rasmus presses Publish at
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.1&target=main&title=Spoolmill%200.5.1
+   Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.1.img.xz` + Imager manifest), Windows `.exe`,
+   Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. **Version rule (Rasmus):** a big update bumps the third number
+   (0.5.1 -> 0.5.2), a small fix or hotfix to it bumps a fourth number (0.5.1.1). Four-part numbers work everywhere
+   (update check compares number tuples).
    Update check: git installs (Pi image, install.sh, get.sh) compare against new commits on `main`, other installs against
    the latest GitHub release. The server checks every hour (was 12 h, so a new release could take half a day to show),
    and Backup & update checks again when opened if the last check is over 10 minutes old.
