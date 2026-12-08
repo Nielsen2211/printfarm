@@ -17,10 +17,9 @@ export const COLORS = [
 export const WEIGHTS = [1000, 750, 500, 250, 2000];
 
 // A spool icon in the filament's colour; a spool shows how full it is (percent). Several colours show as
-// stripes (co-extruded) or a gradient (changes along the spool). SPOOL_LOOK picks the drawing.
+// stripes (co-extruded) or a gradient (changes along the spool). Drawn at an angle: back flange, the
+// wound filament as a short cylinder (wider = fuller), front flange with the hub hole.
 let uid = 0;
-export const SPOOL_LOOKS = ["front", "side", "angled"];
-const lookNow = () => { try { return localStorage.getItem("spoolmill.spoollook") || "front"; } catch { return "front"; } };
 
 export function sw(x, cls = "") {
   const hex = esc((typeof x === "string" || !x ? x : x.color_hex) || "#888888");
@@ -38,32 +37,9 @@ export function sw(x, cls = "") {
     defs = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient></defs>`;
     paint = `url(#${id})`;
   }
-  const look = lookNow();
-  const body = look === "side" ? side(f, paint) : look === "angled" ? angled(f, paint) : front(f, paint);
-  return `<span class="sw sw-${look} ${cls}" style="--c:${hex}"><svg viewBox="0 0 32 32" aria-hidden="true">${defs}${body}</svg></span>`;
+  return `<span class="sw ${cls}" style="--c:${hex}"><svg viewBox="0 0 32 32" aria-hidden="true">${defs}${angled(f, paint)}</svg></span>`;
 }
 
-// seen straight on: flange, filament ring (thicker = fuller), hub with a hole
-function front(f, paint) {
-  const hub = 6.2, rim = 14.2, out = hub + (rim - hub) * f;
-  const ring = f ? `<circle cx="16" cy="16" r="${((hub + out) / 2).toFixed(2)}" fill="none" stroke="${paint}" stroke-width="${(out - hub).toFixed(2)}"/>
-    <circle class="edge" cx="16" cy="16" r="${out.toFixed(2)}" fill="none"/>
-    <circle class="wind" cx="16" cy="16" r="${(out - 1.6).toFixed(2)}" fill="none"/>` : "";
-  return `<circle class="fl" cx="16" cy="16" r="15.2"/>${ring}
-    <path class="hub" fill-rule="evenodd" d="M16 ${16 - hub}a${hub} ${hub} 0 1 1 0 ${2 * hub}a${hub} ${hub} 0 1 1 0 -${2 * hub}zM16 13.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0 -5.2z"/>`;
-}
-
-// seen from the side: two flanges with the filament wound between them
-function side(f, paint) {
-  const h = 6 + 20 * f, y = 16 - h / 2;
-  const lines = [];
-  for (let yy = y + 2.5; yy < y + h - 1; yy += 3) lines.push(`<path class="wind" d="M8 ${yy.toFixed(2)}h16"/>`);
-  return `<rect class="hubs" x="7" y="13" width="18" height="6"/>
-    ${f ? `<rect x="7.5" y="${y.toFixed(2)}" width="17" height="${h.toFixed(2)}" rx="1" fill="${paint}" class="fil"/>${lines.join("")}` : ""}
-    <rect class="fl" x="3" y="1.5" width="4.5" height="29" rx="1.6"/><rect class="fl" x="24.5" y="1.5" width="4.5" height="29" rx="1.6"/>`;
-}
-
-// at an angle: back flange, the wound filament as a short cylinder, front flange with the hub hole
 function angled(f, paint) {
   const r = 4.5 + 8.5 * f;
   return `<ellipse class="fl back" cx="21" cy="16" rx="6.5" ry="14.5"/>

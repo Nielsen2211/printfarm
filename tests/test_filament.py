@@ -340,3 +340,40 @@ def test_filament_module_off_stops_tracking(client):
     assert client.get(f"/api/filament/spools/{s['id']}").json()["remaining_g"] == 1000
     assert client.app.state.filament.match({"id": pid, "state": {}}, {"filament_type": "PETG"}) == (True, None)
     assert any(m["id"] == "filament" and m["ready"] for m in client.get("/api/modules").json())
+
+
+def test_remove_spool_used_up_or_by_mistake(client):
+    pid = add_sim(client)
+    s = add_spool(client, state="opened")
+    client.post(f"/api/filament/spools/{s['id']}/load", json={"printer_id": pid, "slot": 0})
+    run_print(client, pid)
+    # used up: leaves the stock and the printer, but stays for the statistics
+    r = client.post(f"/api/filament/spools/{s['id']}/remove", json={"how": "used"})
+    assert r.status_code == 200, r.text
+    gone = client.get(f"/api/filament/spools/{s['id']}").json()
+    assert gone["state"] == "empty" and gone["printer_id"] is None
+    assert s["id"] not in [x["id"] for x in client.get("/api/filament/spools").json()]
+    assert client.get(f"/api/filament/spools/{s['id']}/history").json()[0]["grams"] == 40
+    assert client.get("/api/stats/jobs").json()[0]["grams"] == 40
+    # added by mistake: deleted for good
+    m = add_spool(client)
+    assert client.post(f"/api/filament/spools/{m['id']}/remove", json={"how": "mistake"}).status_code == 200
+    assert client.get(f"/api/filament/spools/{m['id']}").status_code == 404
+    assert client.post(f"/api/filament/spools/{m['id']}/remove", json={"how": "mistake"}).status_code == 404
+    assert client.post(f"/api/filament/spools/{s['id']}/remove", json={"how": "nope"}).status_code == 400
+
+
+def test_remove_spool_not_while_printing_with_it(client):
+    pid = add_sim(client)
+    s = add_spool(client, state="opened")
+    client.post(f"/api/filament/spools/{s['id']}/load", json={"printer_id": pid, "slot": 0})
+    r = client.post(f"/api/printers/{pid}/print", files={"file": ("lang.gcode", GCODE)},
+                    data={"options": '{"duration_s": 3600000}'})
+    assert r.status_code == 200, r.text
+    end = time.time() + 5
+    while not client.get(f"/api/filament/spools/{s['id']}").json()["in_print"]:
+        assert time.time() < end, "the print never started"
+        time.sleep(0.05)
+    r = client.post(f"/api/filament/spools/{s['id']}/remove", json={"how": "mistake"})
+    assert r.status_code == 400 and "print" in r.json()["detail"]
+    assert client.get(f"/api/filament/spools/{s['id']}").json()["state"] == "loaded"

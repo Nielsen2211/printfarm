@@ -117,6 +117,8 @@ class FilamentService:
             if p:
                 s["printer_name"] = p["name"]
                 s["slot_label"] = slot_label(s["slot"], p["kind"])
+        rt = getattr(self.manager, "printers", {}).get(s["printer_id"]) if s["printer_id"] else None
+        s["in_print"] = bool(rt is not None and getattr(rt, "open_job_id", None) is not None)
         s["low"] = s["state"] != "empty" and s["remaining_g"] < self.prefs.get("low_g")
         try:
             s["extra"] = json.loads(s.get("extra") or "{}")
@@ -244,6 +246,21 @@ class FilamentService:
         self.db.execute(f"UPDATE filament_spools SET {cols} WHERE id = ?", (*f.values(), sid))
         self._changed()
         self._notify("updated", sid)
+
+    def remove(self, sid: int, how: str) -> dict:
+        """Take a spool away for good: "used" (used up or thrown out) keeps it as empty, so statistics and
+        usage stay; "mistake" (added by mistake) deletes it. A spool in a printer comes out of the printer,
+        but not while that printer is printing with it (the usage of the print would be lost)."""
+        if how not in ("used", "mistake"):
+            raise ValueError(tr("Choose why the spool goes"))
+        row = self._row(sid)
+        if self._view(row)["in_print"]:
+            raise ValueError(tr("The printer is printing with this spool. Remove it when the print is done."))
+        if how == "used":
+            self.set_state(sid, "empty")
+        else:
+            self.delete(sid)
+        return {"printer_id": row["printer_id"], "slot": row["slot"]}
 
     def delete(self, sid: int):
         self.db.execute("DELETE FROM filament_spools WHERE id = ?", (sid,))

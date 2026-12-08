@@ -171,11 +171,13 @@ function groupModal(g) {
       <span class="hint">${t("Spools in the printers don't count. If you go below, the colour goes on the shopping list. 0 = no limit.")}</span></div></div></div>
     ${list.length ? `<div class="section"><h3>${t("Spools")}</h3>${list.map((s) => `<div class="frow">${sw(s, "sm")}<div class="main">
       <div class="title"><a href="javascript:void 0" data-spool="${s.id}">#${s.id} ${esc(s.brand)}</a> <span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span></div>
-      <div class="meta">${fmtG(s.remaining_g)} ${t("left")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div>`).join("")}</div>` : ""}
+      <div class="meta">${fmtG(s.remaining_g)} ${t("left")}${s.printer_name ? ` · ${esc(s.printer_name)} ${esc(s.slot_label)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div>
+      <button class="btn sm ghost" data-remove="${s.id}" aria-label="${t("Remove spool #{id}", { id: s.id })}">${icon("trash")}<span class="hide-sm">${t("Remove")}</span></button></div>`).join("")}</div>` : ""}
     <div class="btn-row"><button class="btn" data-close>${t("Close")}</button><span class="spacer"></span>
       <button class="btn" id="more">${icon("plus")}${t("Add spool in this colour")}</button><button class="btn primary" id="save">${t("Save")}</button></div>`);
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelectorAll("[data-spool]").forEach((a) => a.onclick = () => spoolDetail(+a.dataset.spool));
+  m.querySelectorAll("[data-remove]").forEach((b) => b.onclick = () => removeSpool(list.find((s) => s.id === +b.dataset.remove)));
   m.querySelector("#more").onclick = () => spoolForm(null, { material: g.material, color_name: g.color_name, color_hex: g.color_hex, ...(list[0] ? { brand: list[0].brand, price: list[0].price, net_weight_g: list[0].net_weight_g } : {}) });
   m.querySelector("#save").onclick = async () => {
     const r = await act(() => api("/api/filament/targets", { method: "PUT", body: { material: g.material, color_name: g.color_name, min_spools: +m.querySelector("#min").value || 0 } }), t("Saved"));
@@ -324,10 +326,10 @@ async function spoolDetail(id) {
       ${s.state !== "empty" ? `<button class="btn" data-a="weigh">${t("Weigh the spool")}</button>` : ""}
       ${s.state !== "empty" && s.state !== "loaded" ? `<button class="btn" data-a="move">${t("Move")}</button>` : ""}
       <button class="btn" data-a="edit">${t("Edit")}</button>
-      ${s.state !== "empty" ? `<button class="btn danger-ghost" data-a="empty">${t("The spool is empty")}</button>` : ""}
+      ${s.state !== "empty" ? `<button class="btn danger-ghost" data-a="remove">${icon("trash")}${t("Remove spool")}</button>` : ""}
     </div>
     <div class="btn-row"><button class="btn sm ghost" data-a="label">${icon("tag")}${t("Print label")}</button><button class="btn sm ghost" data-a="copy">${t("Add one like it")}</button>
-      <button class="btn sm ghost f-del" data-a="delete">${t("Delete")}</button><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`);
+      ${s.state === "empty" ? `<button class="btn sm ghost f-del" data-a="delete">${t("Delete")}</button>` : ""}<span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`);
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelectorAll("[data-type]").forEach((a) => a.onclick = () => typeDetail(+a.dataset.type, ctx));
   api(`/api/filament/spools/${s.id}/history`).then((h) => {
@@ -351,16 +353,40 @@ async function spoolDetail(id) {
     if (a === "weigh") weighForm(s);
     if (a === "edit") spoolForm(s);
     if (a === "copy") spoolForm(null, { ...s, state: "sealed", remaining_g: null, location: s.location });
-    if (a === "empty") {
-      closeModal();
-      if (await confirmModal(t("Is the spool empty?"), t("The spool is moved out of stock. It still shows in the statistics."), t("Yes, it's empty"), true))
-        done(() => api(`/api/filament/spools/${s.id}/empty`, { method: "POST" }), t("The spool is marked as empty"));
-    }
+    if (a === "remove") removeSpool(s);
     if (a === "delete") {
       closeModal();
       if (await confirmModal(t("Delete spool #{id}?", { id: s.id }), t("Only delete if the spool was entered by mistake. A used spool should be marked as empty."), t("Delete"), true))
         done(() => api(`/api/filament/spools/${s.id}`, { method: "DELETE" }).then(() => true), t("The spool was deleted"));
     }
+  });
+}
+
+// Remove a spool: used up / thrown out keeps it for the statistics, added by mistake deletes it.
+async function removeSpool(s) {
+  if (!s) return;
+  const uses = await api(`/api/filament/spools/${s.id}/history`).then((h) => h.length).catch(() => 0);
+  const m = openModal(`<h2>${t("Remove spool #{id}", { id: s.id })}</h2>
+    <p class="hint" style="margin-top:-.4rem">${esc(spoolLong(s))} · ${fmtG(s.remaining_g)} ${t("left")}</p>
+    ${s.in_print ? `<p>${t("{printer} is printing with this spool. Remove it when the print is done.", { printer: esc(s.printer_name) })}</p>` : `
+    ${s.printer_name ? `<p>${t("It's in {printer} ({slot}) and is taken out of the printer.", { printer: esc(s.printer_name), slot: esc(s.slot_label) })}</p>` : ""}
+    <div class="choices choices-2 f-remove">
+      <button type="button" class="choice" data-how="used"><strong>${t("Used up or thrown out")}</strong>
+        <p>${t("Leaves the stock. Its prints and usage stay in the statistics.")}</p></button>
+      <button type="button" class="choice" data-how="mistake"><strong>${t("Added by mistake")}</strong>
+        <p>${uses ? t("Deleted for good. It was used in {n} prints, so \"Used up\" fits better.", { n: uses }) : t("Deleted for good, as if it was never added.")}</p></button>
+    </div>`}
+    <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${s.in_print ? t("Close") : t("Cancel")}</button></div>`);
+  m.querySelector("[data-close]").onclick = closeModal;
+  const go = async (how, msg) => {
+    const r = await act(() => api(`/api/filament/spools/${s.id}/remove`, { method: "POST", body: { how } }), msg);
+    if (r) { closeModal(); picked.delete(s.id); await load(); }
+  };
+  m.querySelectorAll("[data-how]").forEach((b) => b.onclick = async () => {
+    if (b.dataset.how === "used") return go("used", t("Spool #{id} has left the stock", { id: s.id }));
+    closeModal();
+    if (await confirmModal(t("Delete spool #{id} for good?", { id: s.id }), t("It can't be undone."), t("Delete"), true))
+      go("mistake", t("The spool was deleted"));
   });
 }
 
