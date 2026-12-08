@@ -15,7 +15,8 @@
 //   });
 import { registerPage, go } from "./router.js";
 import { $, $$, act, api, esc, icon } from "./ui.js";
-import { bindLanguagePicker, languagePicker, t } from "./i18n.js";
+import { bindLanguagePicker, languagePicker, lang, t } from "./i18n.js";
+import { currencyLabel as curLabel, currencySelect, guessCurrency } from "./money.js";
 import { printersList, reloadSettings, store } from "./store.js";
 import { addPrinterFlow } from "./printer-ui.js";
 import { maybeStartTour } from "./tour.js";
@@ -59,6 +60,8 @@ function freshDraft() {
     profile: s.profile || "hobby",
     farm_name: s.farm_name || "",
     printer_count: s.printer_count || 1,
+    // a new install guesses from the browser's region; one that is set up keeps what it has
+    currency: s.currency_set || s["setup.done"] ? s.currency : guessCurrency(navigator, undefined, lang),
     modules: Object.fromEntries(store.modules.map((m) => [m.id, !!s[`modules.${m.id}`]])),
     modulesTouched: !!s["setup.done"],
     full: !!s["setup.done"],   // run again from Settings: every step; first run: only the quick ones
@@ -78,6 +81,7 @@ async function saveSetup(done) {
   }
   await api("/api/setup", { method: "POST", body: {
     profile: draft.profile, farm_name: draft.farm_name, printer_count: draft.printer_count, modules: draft.modules, done } });
+  if (draft.currency && (done || store.settings.currency_set)) await api("/api/settings", { method: "PUT", body: { currency: draft.currency } });
   await reloadSettings();
 }
 
@@ -187,6 +191,16 @@ registerSetupStep({
 });
 
 registerSetupStep({
+  id: "currency", order: 15,
+  title: "Which currency do you use?",
+  lead: "For every price in Spoolmill: spools, cost per print, statistics and invoices.",
+  render(el, d) {
+    el.innerHTML = `<div class="field" style="max-width:420px"><label for="wz-cur">${t("Currency")}</label>${currencySelect("wz-cur", d.currency)}</div>`;
+    $("#wz-cur", el).onchange = (e) => { d.currency = e.target.value; };
+  },
+});
+
+registerSetupStep({
   id: "modules", order: 20,
   title: "Which features do you want to use?",
   lead: "We've picked the ones that suit you. Turn them on and off as you like. You can change this under Settings.",
@@ -251,6 +265,7 @@ registerSetupStep({
         ${row("profile", aud.icon, t("Do you print for other people?"), `${aud.label()}. ${aud.text()}`)}
         ${row("printers", "printer", ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length }),
           ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready."))}
+        ${row("currency", "tag", t("Currency"), esc(curLabel(d.currency)))}
         ${row("modules", "sparkles", t("Features"),
           on.length ? esc(on.map((m) => t(m.name) + (m.ready ? "" : ` (${t("coming soon")})`)).join(", ")) : t("Printer control only"))}
       </div>

@@ -136,6 +136,33 @@ class FilamentDB:
         hits.sort(key=lambda h: h[0])
         return [h[1] for h in hits[:limit]]
 
+    def makers(self) -> list[str]:
+        """Every maker in the database, for the brand list in the add-spool form."""
+        self._used_at = time.time()
+        self._load()
+        return sorted({i["maker"] for i in self._items or [] if i["maker"]}, key=str.lower)
+
+    def maker_info(self, name: str) -> dict:
+        """What a maker makes, to fill in the add-spool form when the brand is picked: its materials (most
+        filaments first) and the usual diameter, net weight and empty spool weight."""
+        self._used_at = time.time()
+        self._load()
+        key = (name or "").strip().lower()
+        rows = [i for i in self._items or [] if i["maker"].lower() == key]
+        if not rows:
+            return {"materials": []}
+
+        def common(field):
+            vals = [r[field] for r in rows if r.get(field) not in (None, "")]
+            return max(set(vals), key=vals.count) if vals else None
+
+        mats: dict[str, int] = {}
+        for r in rows:
+            if r["material"]:
+                mats[r["material"]] = mats.get(r["material"], 0) + 1
+        return {"materials": [m for m, _ in sorted(mats.items(), key=lambda x: -x[1])],
+                "diameter": common("diameter"), "net_weight_g": common("weight"), "empty_spool_g": common("spool_weight")}
+
     def get(self, ext_id: str) -> dict | None:
         self._used_at = time.time()
         self._load()

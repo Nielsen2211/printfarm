@@ -46,6 +46,15 @@ What it does today (all merged to `main`):
   Queue items no printer can ever print (e.g. sliced for a model you don't have) say "Can't be printed" with the
   reason and are left out of the "everything is done" time (`QueueService.blocked`, branch `queue-cannot-print`).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
+  SpoolmanDB (community list, ~50,000 filaments) fills in maker, material, colour, density, weights and temperatures
+  when you add a spool or filament type (`app/filament/externaldb.py`, downloaded on first search, refreshed weekly).
+  Removing a spool (PR #68): each spool in the colour window and the spool detail has "Remove" with two choices,
+  "Used up or thrown out" (state empty, stays in statistics) or "Added by mistake" (deleted after a confirm).
+  `POST /api/filament/spools/{id}/remove {"how": "used"|"mistake"}`. A spool in a printer is taken out (Klipper's
+  active spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
+  Spool icon: `sw()` in `static/filament-common.js` draws an SVG spool seen at an angle (Rasmus picked it from three
+  proposals on 2026-12-08; the others are in project files `spole-ikoner/`). The filament cylinder gets thinner as
+  the spool empties (`percent`); several colours show as stripes or a gradient. Styles `.sw` in `filament.css`.
 - Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
   under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
@@ -92,8 +101,29 @@ What it does today (all merged to `main`):
   no logo we may use (not in Simple Icons, no public terms), so its card shows a plain "P"; ask Prusa Research before
   adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
   type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
+- Currency (branch `brand-currency`): one app-wide currency, an ISO code in the setting `currency` (`app/currency.py`,
+  `static/money.js`). Picked under Settings (Language card) and as a summary line in the setup guide (not a quick step;
+  a new install guesses it from the browser region/time zone). Filament settings and Business settings show the same select.
+  Every old `currency` field (filament prefs, business settings, stats, price calculator, invoices) now returns the symbol
+  via `Prefs` (a feature with `currency` in its defaults gets the global one). Installs from before keep "kr" (DKK);
+  an old free-text value is mapped by `currency.from_text`. `$`, `£`, `¥` go before the amount, others after (`withSymbol`).
+  PDFs fall back to the code when the symbol isn't in WinAnsi.
+- Brand in "Add spools" is a searchable drop-down (`static/combo.js` + `combo.css`, reusable): your brands first with
+  stock counts, then every maker in SpoolmanDB (`GET /api/filament/makers`); a new brand can still be typed. Picking one
+  fills material, net weight, empty spool weight and diameter from your last spool of that brand, else from SpoolmanDB
+  (`GET /api/filament/makers/info`).
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
+- QR codes on printers (branch `printer-qr`, 2026-12-08): Printers → "QR codes" (or "QR code" in the printer window)
+  opens `#/printers/labels[/<ids>]`. Paper labels (50×30, 62×29 Brother, 40×30, squares 50/80 mm, A4 3×8 and 2×3) with
+  name, `#id`, model and placement, printed or saved as PDF from the browser's print window; and a 3D-printable tag
+  (3MF with a white plate and the code + "Name #id" raised 0.6 mm in black as two parts, or STL; change filament at
+  1.2 mm on one-colour printers), built in the browser by `app/static/qr-3d.js` (no dependencies, watertight mesh).
+  The code opens `#/printer/<id>` (`app/static/printer-qr.js`; `#/p/<id>` is the dashboard drawer used by
+  notifications): a phone page with status, current print, spool, Cleared / Resume / Pause / Stop and "Change spool"
+  (spools grouped by place). Login and roles as everywhere (viewer sees, no buttons; the server checks).
+  The address in the code is picked from this address, `spoolmill.local` and the LAN/Tailscale addresses
+  (never localhost if anything else exists). Tests: `tests/test_printer_qr.py`.
 
 ## 2. Rasmus' standing preferences (follow these)
 
@@ -183,7 +213,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
   #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions
   instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license, #49 handoff, #50 more people with roles, #51 off-site
-  backup. Read a PR's description for the details of a feature.
+  backup, #68 remove a spool, spool icon (PR after #68). Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
@@ -227,16 +257,23 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    on a new computer (the vault key is never in a backup).
 7. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
-8. Ideas not started: carrier shipping APIs for business (only when he starts selling).
+8. **QR for storage places (next, Rasmus asked for it).** Waits for the storage places from the thread
+   "Forbedr Tilføj spoler med mærkeliste og valuta" to be merged. Plan agreed with Rasmus: a QR per place opens a phone
+   page with the spools there; tap a spool, "Put in printer", pick the printer (and AMS slot), the same from a computer.
+   Reuse `qrSvg`, the label sizes and `qr-3d.js` from `printer-qr.js`. Spool labels already exist (`filament-labels.js`);
+   they could get the 3D tag too. Printer ids are SQLite rowids: a deleted printer's code shows "Printer not found".
+   Check on a real phone (iPhone + Android camera app) that the code opens the page and returns after login, and
+   print a 3D tag on a Bambu with AMS (the 3MF's two parts should get two filaments).
+9. Ideas not started: carrier shipping APIs for business (only when he starts selling).
    Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
    and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from
    `static/role.js` page by page if Rasmus finds it noisy. Possible later: per-person notifications, a log of who did what.
-9. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
+10. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
    site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
    fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
    If a site has changed, fix its class in `app/findmodels/sites.py`. Next ideas: Thangs and Cults3D (Cults has an
    official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
-10. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
+11. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
    open-bambu-networking plugin does for OrcaSlicer). It signs commands with Bambu Studio's extracted key, needs the
    printers on the internet, and Bambu sent a cease-and-desist to a project doing the same in May 2026. Researched and
    dropped on 2026-12-08; Spoolmill stays on LAN mode.

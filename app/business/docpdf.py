@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from ..currency import fmt as fmt_cur
 from ..i18n import tr
 from .pdf import Pdf, hex_rgb, text_width, wrap
 
@@ -23,7 +24,7 @@ def fmt_money(v: float, lang: str, currency: str = "", decimals: int = 2) -> str
     if lang == "da":
         s = s.replace(",", "§").replace(".", ",").replace("§", ".")
     s = ("-" if v < 0 else "") + s
-    return f"{s} {currency}".strip()
+    return fmt_cur(s, currency)
 
 
 def fmt_qty(v: float, lang: str) -> str:
@@ -53,6 +54,10 @@ def render(d: dict, s: dict, logo=None) -> bytes:
     lang = d.get("lang") or "en"
     T = lambda text, **kw: tr(text, lang=lang, **kw)  # noqa: E731
     cur = s.get("currency") or ""
+    try:  # the built-in PDF fonts only have WinAnsi letters (kr, €, £, $, ¥ are fine; ₹, zł are not): use the code then
+        cur.encode("cp1252")
+    except UnicodeEncodeError:
+        cur = s.get("currency_code") or cur
     money = lambda v: fmt_money(v, lang, cur)  # noqa: E731
     accent = hex_rgb(s.get("color"))
     soft = _mix(accent, 0.9)

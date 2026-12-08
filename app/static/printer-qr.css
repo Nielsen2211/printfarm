@@ -1,0 +1,80 @@
+/* Printer QR codes: the page a scanned code opens (#/p/<id>) and the label page (#/printers/labels). */
+
+/* ---- the scanned page: one column, big buttons, made for a phone held in one hand */
+body[data-page="printer-scan"] main { padding: 0; }
+.pq-scan { max-width: 560px; margin: 0 auto; padding: .8rem .9rem 2rem; display: flex; flex-direction: column; gap: .7rem; }
+.pq-top a { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink-2); font-size: .9rem; text-decoration: none; }
+.pq-head { display: flex; align-items: center; gap: .8rem; }
+.pq-head h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+.pq-meta { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: .3rem; font-size: .88rem; }
+.pq-box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: .85rem .9rem; }
+.pq-box h2 { margin: 0 0 .5rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 650; }
+.pq-box > p { margin: .45rem 0 0; }
+.pq-needs { border-color: var(--paused); }
+.pq-needs > p { margin: 0; }
+.pq-job { display: block; margin-bottom: .5rem; overflow-wrap: anywhere; }
+.pq-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .5rem; margin-top: .75rem; }
+.pq-btns .btn { justify-content: center; min-height: 48px; }
+.pq-spool { display: flex; align-items: center; gap: .65rem; padding: .45rem 0; width: 100%; text-align: left; }
+.pq-spool + .pq-spool { border-top: 1px solid var(--line); }
+.pq-spool .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pq-spool small { color: var(--ink-3); font-size: .8rem; }
+.pq-spool .num { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.pq-temps { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: .9rem; color: var(--ink-2); }
+.pq-temps b { color: var(--ink); }
+.pq-note { text-align: center; margin: 0; }
+.pq-foot { display: flex; justify-content: center; }
+
+/* spool picker (dialog) */
+.pq-pick { max-height: min(55vh, 460px); overflow: auto; margin: .6rem 0 1rem; }
+.pq-pick h3 { display: flex; align-items: center; gap: .35rem; margin: .8rem 0 .2rem; font-size: .8rem; color: var(--ink-3); font-weight: 650; }
+.pq-pick h3:first-child { margin-top: 0; }
+.pq-spool.pick { background: none; border: 0; border-radius: var(--r-sm); padding: .55rem .4rem; cursor: pointer; color: inherit; font: inherit; }
+.pq-spool.pick:hover, .pq-spool.pick:focus-visible { background: var(--bg-2); }
+.pq-spool.pick + .pq-spool.pick { border-top: 1px solid var(--line); }
+#modal input#pq-q { width: 100%; margin-top: .4rem; }
+
+/* ---- label page */
+body[data-page="printer-labels"] main { padding: 1.2rem; }
+.pq-bar { max-width: 960px; display: flex; flex-direction: column; gap: .7rem; margin-bottom: 1.2rem; }
+.pq-bar h1 { margin: 0; font-size: 1.3rem; }
+.pq-bar > p { margin: 0; }
+.pq-bar-row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.pq-bar select { padding: .35rem .5rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); max-width: 100%; }
+.pq-bar .checkrow { padding: 0; align-items: center; display: inline-flex; gap: .35rem; }
+.pq-f { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--ink-2); flex-wrap: wrap; }
+.pq-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+.pq-chips .chip input { display: none; }
+.pq-chips .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pq-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; }
+.pq-col { border: 1px solid var(--line); border-radius: var(--r); padding: .8rem .9rem; display: flex; flex-direction: column; gap: .6rem; background: var(--panel); }
+.pq-col h2 { margin: 0; font-size: .95rem; }
+.pq-col .hint { margin: 0; }
+.warn-text { color: var(--paused); }
+
+.pq-sheet.roll { display: flex; flex-wrap: wrap; gap: 4mm; }
+.pq-sheet.a4 { width: 210mm; min-height: 297mm; background: #fff; padding: var(--mt) 0 0 var(--ml); box-sizing: border-box;
+  display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); gap: var(--gap); align-content: start; border: 1px solid #ccc; }
+.pq-label { width: var(--w); height: var(--h); box-sizing: border-box; background: #fff; color: #000; display: flex; gap: 2mm; padding: 2mm;
+  font-family: Arial, Helvetica, sans-serif; overflow: hidden; break-inside: avoid; }
+.pq-sheet.roll .pq-label { border: 1px solid #ccc; }
+.pq-label .qr { height: 100%; width: auto; aspect-ratio: 1; flex: none; }
+.pq-ltxt { display: flex; flex-direction: column; justify-content: center; gap: .6mm; min-width: 0; line-height: 1.15; }
+.pq-ltxt strong { font-size: 11pt; font-weight: 800; max-height: 2.4em; overflow: hidden; overflow-wrap: anywhere; }
+.pq-ltxt span { font-size: 7pt; color: #333; }
+.pq-ltxt small { font-size: 6pt; color: #555; }
+/* square: code on top, name under it */
+.pq-label.sq { flex-direction: column; align-items: center; gap: 1mm; padding: 3mm; }
+.pq-label.sq .qr { height: auto; width: auto; flex: 1; min-height: 0; }
+.pq-label.sq .pq-ltxt { align-items: center; text-align: center; flex: none; }
+.pq-label.sq .pq-ltxt strong { font-size: calc(var(--h) * .11); max-height: 1.2em; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.pq-label.sq .pq-ltxt span { font-size: calc(var(--h) * .055); }
+.pq-label.sq .pq-ltxt small { display: none; }
+
+@media print {
+  body[data-page="printer-labels"] .pq-bar, .sidebar, .toasts, #drawer, #scrim { display: none !important; }
+  body[data-page="printer-labels"], body[data-page="printer-labels"] main { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  .pq-sheet.roll { display: block; }
+  .pq-sheet.roll .pq-label { border: 0; break-after: page; }
+  .pq-sheet.a4 { border: 0; }
+}

@@ -9,6 +9,7 @@ import { mountPrinterNetCard } from "../printernet.js";
 import { mountWifiCard } from "../wifi.js";
 import { renderSettingsSections } from "../extensions.js";
 import { mountLogoField } from "../brand-settings.js";
+import { currencySelect } from "../money.js";
 import "../lang/da/settings.js";
 
 registerPage({
@@ -20,7 +21,10 @@ registerPage({
     main.innerHTML = pageHead(t("Settings")) + `<div class="stack" style="max-width:820px">
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Language")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("English is the main language. Phone notifications use the language you pick here.")}</p></div>
-        ${languagePicker()}</div></section>
+        ${languagePicker()}</div>
+        <div class="row" style="flex-wrap:wrap;margin-top:1.1rem"><div style="flex:1;min-width:220px"><h2><label for="currency">${t("Currency")}</label></h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.")}</p></div>
+        <div class="field" style="min-width:240px">${currencySelect("currency", s.currency)}</div></div></section>
       <section class="card pad-lg form">
         <h2>${t("Do you print for other people?")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Decides which features are on to begin with. Changing it never deletes anything.")}</p>
@@ -87,6 +91,7 @@ registerPage({
       if (up) this.render(main);
     });
     $("#tour", main).onclick = () => startTour();
+    $("#currency", main).onchange = (e) => save({ currency: e.target.value }, t("Saved"));
     $("#fname", main).onchange = (e) => save({ farm_name: e.target.value.trim() }, t("Saved"));
     $$("[data-m]", main).forEach((i) => i.onchange = async () => {
       await save({ [`modules.${i.dataset.m}`]: i.checked }, i.checked ? t("Turned on") : t("Turned off"));

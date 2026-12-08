@@ -1,7 +1,7 @@
 """Find models: /api/models/..."""
 from __future__ import annotations
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from . import da  # noqa: F401 - registers the Danish texts
@@ -85,6 +85,14 @@ def create_router(app: FastAPI) -> APIRouter:
     async def search(q: str = Query("", max_length=200), sources: str = ""):
         only = [s for s in sources.split(",") if s] or None
         return await finder.search(q, only)
+
+    @r.get("/thumb")
+    async def thumb(src: str, u: str = Query(..., max_length=2000)):
+        try:
+            data, kind = await finder.thumb(src, u)
+        except Exception:
+            raise HTTPException(404, "no picture")
+        return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     @r.get("/{sid}/{mid}/files")
     async def files(sid: str, mid: str):

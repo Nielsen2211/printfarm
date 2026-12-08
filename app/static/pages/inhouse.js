@@ -7,6 +7,7 @@ import { registerDashboardSection, registerPrinterCardNote, registerSettingsSect
 import { registerTourStep } from "../tour.js";
 import { registerSetupStep } from "../setup.js";
 import { LOCALE, t } from "../i18n.js";
+import { withSymbol } from "../money.js";
 import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast, deferWhileTouching } from "../ui.js";
 import { moduleOn, onMessage, reloadSettings, store } from "../store.js";
 import { closeModal, fmtG, openModal, statTile } from "../modal.js";
@@ -805,7 +806,7 @@ async function renderUsage(el, month) {
 }
 
 // ---------------------------------------------------------------- statistics
-const money = (v, cur) => `${Number(v || 0).toLocaleString(LOCALE, { maximumFractionDigits: v >= 100 ? 0 : 2 })} ${esc(cur)}`;
+const money = (v, cur) => withSymbol(Number(v || 0).toLocaleString(LOCALE, { maximumFractionDigits: v >= 100 ? 0 : 2 }), esc(cur));
 
 /** One-series column chart (single hue, no legend: the title names it). Hover shows the value. */
 function columns(items, { value, label, tip, every = 1 }) {

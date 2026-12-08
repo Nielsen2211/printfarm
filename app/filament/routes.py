@@ -370,6 +370,35 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
         db_hits = [h for h in fdb.search(q, 30, diameter) if h["id"] not in known] if len(q.strip()) >= 2 else []
         return {"own": own[:20], "db": db_hits, "db_status": fdb.status()}
 
+    @r.get("/makers")
+    def makers():
+        """Brands for the add-spool form: the ones you use first (with your spool count), then the community database."""
+        fdb.refresh_if_old()
+        own: dict[str, dict] = {}
+        for v in cat.vendors():
+            own[v["name"].lower()] = {"name": v["name"], "spools": v.get("spools") or 0, "own": True}
+        for s in db.query("SELECT brand, COUNT(*) AS n FROM filament_spools WHERE brand != '' AND state != 'empty' "
+                          "GROUP BY brand COLLATE NOCASE"):
+            o = own.setdefault(s["brand"].lower(), {"name": s["brand"], "spools": 0, "own": True})
+            o["spools"] = max(o["spools"], s["n"])
+        mine = sorted(own.values(), key=lambda x: (-x["spools"], x["name"].lower()))
+        rest = [{"name": n, "spools": 0, "own": False} for n in fdb.makers() if n.lower() not in own]
+        return {"makers": mine + rest, "db_status": fdb.status()}
+
+    @r.get("/makers/info")
+    def maker_info(name: str):
+        """What the brand makes (community database), plus your own last spool of it, to fill in the form."""
+        out = fdb.maker_info(name)
+        vid = cat.vendor_id(name, create=False)
+        v = cat.vendor(vid) if vid else None
+        if v and v.get("empty_spool_g") is not None:
+            out["empty_spool_g"] = v["empty_spool_g"]
+        last = db.one("SELECT material, net_weight_g, empty_spool_g, diameter FROM filament_spools WHERE brand = ? "
+                      "COLLATE NOCASE ORDER BY id DESC LIMIT 1", (name.strip(),))
+        if last:
+            out["last"] = dict(last)
+        return out
+
     @r.post("/types/from-db", status_code=201)
     def type_from_db(b: FromDbIn):
         r_ = db.one("SELECT id FROM filament_products WHERE external_id = ?", (b.id,))

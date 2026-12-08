@@ -203,9 +203,13 @@ class Makeronline(ModelSource):
     id, name, site = "makeronline", "Makeronline", "makeronline.com"
     login = "password"
     login_help = "Your Anycubic account. The password goes straight to Anycubic and is not kept; only the sign-in is."
+    thumb_referer = "https://www.makeronline.com/"
     BASE = "https://www.makeronline.com"
     CAS = "https://cas.anycubic.com/api/login"
     CAS_CLIENT, CAS_APP = "69ce24b6eaf78e597ac0", "ac_maker_online"
+
+    def _abs(self, url: str) -> str:
+        return "https:" + url if url.startswith("//") else self.BASE + url if url.startswith("/") else url
 
     async def search(self, client, query, account):
         r = await client.post(f"{self.BASE}/api/search/model", json={
@@ -219,7 +223,7 @@ class Makeronline(ModelSource):
         for it in (body.get("data") or {}).get("data") or []:
             out.append(_hit(self.id, it.get("mold_id"), it.get("title"),
                             author=it.get("show_user_name") or it.get("user_name", ""),
-                            thumbnail=(it.get("mold_image") or "").replace("thumbnail", "400x300"),
+                            thumbnail=self._abs(it.get("mold_image") or ""),
                             url=it.get("target_url") or f"{self.BASE}/model/{it.get('mold_id')}.html",
                             license=CC_BY_NUMBER.get(it.get("license"), "")))
         return out
