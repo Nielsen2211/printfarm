@@ -57,10 +57,15 @@ G28
 """
 
 
-def bambu_3mf(plates=((1, 3600, 12.5), (2, 7200, 20.0)), model="Bambu Lab P1S", sliced=True):
+def bambu_3mf(plates=((1, 3600, 12.5), (2, 7200, 20.0)), model="Bambu Lab P1S", sliced=True, mesh=False, colors=2):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("3D/3dmodel.model", "<model/>")
+        z.writestr("3D/3dmodel.model", '<model><resources><object id="1"><components><component p:path="/3D/Objects/o.model"'
+                   ' objectid="1"/></components></object></resources></model>' if mesh else "<model/>")
+        if mesh:
+            z.writestr("3D/Objects/o.model", '<model><resources><object id="1"><mesh><vertices>'
+                       '<vertex x="0" y="0" z="0"/><vertex x="9" y="0" z="0"/><vertex x="0" y="9" z="0"/></vertices>'
+                       '<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources></model>')
         z.writestr("Metadata/project_settings.config", '{"printer_model": "%s", "layer_height": "0.2", "nozzle_diameter": ["0.4"]}' % model)
         if sliced:
             xml = "<config><header/>"
@@ -68,7 +73,8 @@ def bambu_3mf(plates=((1, 3600, 12.5), (2, 7200, 20.0)), model="Bambu Lab P1S", 
                 xml += (f'<plate><metadata key="index" value="{idx}"/><metadata key="prediction" value="{pred}"/>'
                         f'<metadata key="weight" value="{w}"/>'
                         f'<filament id="1" type="PLA" color="#FFFFFF" used_m="1" used_g="{w * 0.6:.2f}"/>'
-                        f'<filament id="3" type="PETG" color="#000000" used_m="1" used_g="{w * 0.4:.2f}"/></plate>')
+                        + (f'<filament id="3" type="PETG" color="#000000" used_m="1" used_g="{w * 0.4:.2f}"/>' if colors > 1 else "")
+                        + '</plate>')
                 z.writestr(f"Metadata/plate_{idx}.gcode", "G28\n")
                 z.writestr(f"Metadata/plate_{idx}.png", PNG)
             xml += "</config>"

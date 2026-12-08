@@ -212,6 +212,9 @@ addTranslations("da", {
   // 3D models in the queue, sliced for the printer that gets them
   "It is sliced for the printer that gets it.": "Den slices til den printer, der får den.",
   "Sliced at start": "Slices ved start",
+  "Other models slice it": "Andre modeller slicer den",
+  "Printers of another model slice it for themselves first.": "Printere af en anden model slicer den selv først.",
+  "Sliced first": "Slices først",
   "Slicing for {printer}": "Slices til {printer}",
   "It is sliced for the printer that gets it, with that printer's profiles and the spool in it.": "Den slices til den printer, der får den, med printerens profiler og spolen i den.",
   "Slicing first. The print starts by itself when it is done.": "Slicer først. Printet starter af sig selv, når det er færdigt.",

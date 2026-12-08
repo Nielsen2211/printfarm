@@ -36,6 +36,10 @@ add_translations("da", {
     "The printer doesn't take {ext} files": "Printeren tager ikke {ext}-filer",
     "The file isn't sliced": "Filen er ikke slicet",
     "Sliced for {model}": "Slicet til {model}",
+    "Sliced for {model}. Only G-code in the file, so it can't be sliced again":
+        "Slicet til {model}. Filen har kun G-code, så den kan ikke slices igen",
+    "Sliced for {model}. Files with more filaments aren't sliced again":
+        "Slicet til {model}. Filer med flere filamenter slices ikke igen",
     "Missing {type} in the AMS": "Mangler {type} i AMS",
     "Missing the colour {color} in the AMS": "Mangler farven {color} i AMS",
     "No printers added": "Ingen printere tilføjet",

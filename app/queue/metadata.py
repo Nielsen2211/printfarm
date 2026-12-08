@@ -55,6 +55,7 @@ class FileMeta:
     plates: list[Plate] = field(default_factory=list)
     thumbnail: bytes | None = None   # picture of an unsliced project; not serialised
     model: dict | None = None        # 3D model (.stl/.obj/.step): {"size_mm": [x, y, z], "triangles": n}
+    has_model: bool = False          # a .3mf with the 3D model in it: it can be sliced again for another printer
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -283,6 +284,7 @@ def parse_3mf(path: Path) -> FileMeta:
             plates[idx] = gp
             meta.printer_model = meta.printer_model or gm.printer_model
         meta.sliced = bool(plate_gcodes)
+        meta.has_model = zip_has_mesh(z)
         if not meta.sliced:
             plates = {}  # project file only: nothing printable without slicing
         for idx, p in plates.items():
@@ -300,6 +302,29 @@ def parse_3mf(path: Path) -> FileMeta:
                     meta.thumbnail = data
                     break
     return meta
+
+
+def zip_has_mesh(z: zipfile.ZipFile) -> bool:
+    """Does the 3MF hold real 3D geometry? A project saved in Bambu Studio or OrcaSlicer does (in 3D/3dmodel.model
+    or 3D/Objects/*.model); a plate exported as .gcode.3mf has only the G-code and pictures."""
+    for info in z.infolist():
+        if not (info.filename.startswith("3D/") and info.filename.endswith(".model")):
+            continue
+        with z.open(info) as fh:
+            tail = b""
+            while chunk := fh.read(1 << 20):
+                if b"<vertex" in tail + chunk:
+                    return True
+                tail = chunk[-16:]
+    return False
+
+
+def has_mesh(path: Path) -> bool:
+    try:
+        with zipfile.ZipFile(path) as z:
+            return zip_has_mesh(z)
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def parse_file(path: Path, filename: str) -> FileMeta:
