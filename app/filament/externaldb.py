@@ -15,6 +15,8 @@ from pathlib import Path
 
 import httpx
 
+from ..queue.search import Matcher, index_text, normalize, words
+
 log = logging.getLogger(__name__)
 
 URL = os.environ.get("SPOOLMILL_FILAMENT_DB_URL", "https://donkie.github.io/SpoolmanDB/filaments.json")
@@ -40,11 +42,19 @@ def _compact(f: dict) -> dict | None:
         return None
 
 
+def search_key(maker: str, name: str, material: str, *rest: str) -> str:
+    """Forgiving search text (queue/search.py: any case, accents, punctuation, small typos), plus the maker and the
+    material written together, so "bambulab", "bambu-lab" and "Bambu Lab" all find Bambu Lab, "placf" finds PLA-CF."""
+    joined = [normalize(x).replace(" ", "") for x in (maker, material) if x]
+    return index_text(f"{maker} {name} {material}", " ".join(joined), *rest)
+
+
 class FilamentDB:
     def __init__(self, data_dir: Path):
         self.path = Path(data_dir) / "filament_db" / "filaments.json"
         self._items: list[dict] | None = None
         self._keys: list[str] = []
+        self._vocab: set[str] = set()
         self._mtime = 0.0
         self._task: asyncio.Task | None = None
         self._failed_at = 0.0
@@ -72,7 +82,8 @@ class FilamentDB:
             return
         items = [c for c in (_compact(f) for f in raw if isinstance(f, dict)) if c]
         self._items, self._mtime = items, mtime
-        self._keys = [f"{i['maker']} {i['name']} {i['material']} {i['id']}".lower() for i in items]
+        self._keys = [search_key(i["maker"], i["name"], i["material"]) for i in items]
+        self._vocab = {w for k in self._keys for w in words(k.replace("\x1f", " "))}
 
     async def download(self):
         try:
@@ -115,24 +126,21 @@ class FilamentDB:
     def forget_if_idle(self, idle_s: float = 900):
         """The list takes some memory (a Raspberry Pi has little): let it go when nobody searched for a while."""
         if self._items is not None and time.time() - self._used_at > idle_s:
-            self._items, self._keys, self._mtime = None, [], 0.0
+            self._items, self._keys, self._vocab, self._mtime = None, [], set(), 0.0
 
     def search(self, q: str, limit: int = 30, diameter: float | None = None) -> list[dict]:
         self._used_at = time.time()
         self._load()
         if not self._items:
             return []
-        words = [w for w in q.lower().replace(",", " ").split() if w]
-        if not words:
+        m = Matcher(q, self._vocab)
+        if not m.want:
             return []
         hits = []
         for item, key in zip(self._items, self._keys):
-            if all(w in key for w in words):
-                score = (0 if key.startswith(words[0]) else 1, 0 if diameter is None or abs(item["diameter"] - diameter) < 0.01 else 1,
-                         len(item["name"]))
-                hits.append((score, item))
-                if len(hits) > 2000:
-                    break
+            s = m.score(key)
+            if s is not None:
+                hits.append(((-s, 0 if diameter is None or abs(item["diameter"] - diameter) < 0.01 else 1, len(item["name"])), item))
         hits.sort(key=lambda h: h[0])
         return [h[1] for h in hits[:limit]]
 

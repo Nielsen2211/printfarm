@@ -378,32 +378,22 @@ async function spoolDetail(id) {
   });
 }
 
-// Remove a spool: used up / thrown out keeps it for the statistics, added by mistake deletes it.
+// Remove a spool after one "are you sure". The server keeps a spool that was used in prints (as empty,
+// so statistics and usage stay) and deletes one that never was.
 async function removeSpool(s) {
   if (!s) return;
-  const uses = await api(`/api/filament/spools/${s.id}/history`).then((h) => h.length).catch(() => 0);
-  const m = openModal(`<h2>${t("Remove spool #{id}", { id: s.id })}</h2>
-    <p class="hint" style="margin-top:-.4rem">${esc(spoolLong(s))} · ${fmtG(s.remaining_g)} ${t("left")}</p>
-    ${s.in_print ? `<p>${t("{printer} is printing with this spool. Remove it when the print is done.", { printer: esc(s.printer_name) })}</p>` : `
-    ${s.printer_name ? `<p>${t("It's in {printer} ({slot}) and is taken out of the printer.", { printer: esc(s.printer_name), slot: esc(s.slot_label) })}</p>` : ""}
-    <div class="choices choices-2 f-remove">
-      <button type="button" class="choice" data-how="used"><strong>${t("Used up or thrown out")}</strong>
-        <p>${t("Leaves the stock. Its prints and usage stay in the statistics.")}</p></button>
-      <button type="button" class="choice" data-how="mistake"><strong>${t("Added by mistake")}</strong>
-        <p>${uses ? t("Deleted for good. It was used in {n} prints, so \"Used up\" fits better.", { n: uses }) : t("Deleted for good, as if it was never added.")}</p></button>
-    </div>`}
-    <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${s.in_print ? t("Close") : t("Cancel")}</button></div>`);
-  m.querySelector("[data-close]").onclick = closeModal;
-  const go = async (how, msg) => {
-    const r = await act(() => api(`/api/filament/spools/${s.id}/remove`, { method: "POST", body: { how } }), msg);
-    if (r) { closeModal(); picked.delete(s.id); await load(); }
-  };
-  m.querySelectorAll("[data-how]").forEach((b) => b.onclick = async () => {
-    if (b.dataset.how === "used") return go("used", t("Spool #{id} has left the stock", { id: s.id }));
-    closeModal();
-    if (await confirmModal(t("Delete spool #{id} for good?", { id: s.id }), t("It can't be undone."), t("Delete"), true))
-      go("mistake", t("The spool was deleted"));
-  });
+  if (s.in_print) {
+    const m = openModal(`<h2>${t("Remove spool #{id}", { id: s.id })}</h2>
+      <p>${t("{printer} is printing with this spool. Remove it when the print is done.", { printer: esc(s.printer_name) })}</p>
+      <div class="btn-row"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`);
+    m.querySelector("[data-close]").onclick = closeModal;
+    return;
+  }
+  closeModal();
+  const where = s.printer_name ? t("It's taken out of {printer} ({slot}).", { printer: s.printer_name, slot: s.slot_label }) : spoolLong(s);
+  if (!await confirmModal(t("Are you sure you want to remove spool #{id}?", { id: s.id }), where, t("Remove"), true)) return;
+  const r = await act(() => api(`/api/filament/spools/${s.id}/remove`, { method: "POST", body: {} }), t("Spool #{id} was removed", { id: s.id }));
+  if (r) { picked.delete(s.id); await load(); }
 }
 
 function printLabels(ids) {

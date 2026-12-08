@@ -398,3 +398,6 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
   #fm-acts .spacer { display: none; }
   #fm-acts .btn { flex: 1 1 40%; justify-content: center; }
 }
+
+.lib-find { text-align: center; margin: .9rem 0 0; color: var(--ink-3); }
+.lib-find a { color: var(--accent); font-weight: 600; }

@@ -48,10 +48,11 @@ What it does today (all merged to `main`):
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
   SpoolmanDB (community list, ~50,000 filaments) fills in maker, material, colour, density, weights and temperatures
   when you add a spool or filament type (`app/filament/externaldb.py`, downloaded on first search, refreshed weekly).
-  Removing a spool (PR #68): each spool in the colour window and the spool detail has "Remove" with two choices,
-  "Used up or thrown out" (state empty, stays in statistics) or "Added by mistake" (deleted after a confirm).
-  `POST /api/filament/spools/{id}/remove {"how": "used"|"mistake"}`. A spool in a printer is taken out (Klipper's
-  active spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
+  Removing a spool: each spool in the colour window and the spool detail has "Remove" with one "Are you sure?"
+  (Rasmus found a choice between "used up" and "by mistake" needless). `POST /api/filament/spools/{id}/remove`:
+  a spool used in prints is kept as empty (statistics and usage stay, "Put back in stock" still works), one never
+  used is deleted (`how` "used"/"mistake" still force either). A spool in a printer is taken out (Klipper's active
+  spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
   Spool icon: `sw()` in `static/filament-common.js` draws an SVG spool seen at an angle (Rasmus picked it from three
   proposals on 2026-12-08; the others are in project files `spole-ikoner/`). The filament cylinder gets thinner as
   the spool empties (`percent`); several colours show as stripes or a gradient. Styles `.sw` in `filament.css`.
@@ -98,9 +99,10 @@ What it does today (all merged to `main`):
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
-  no logo we may use (not in Simple Icons, no public terms), so its card shows a plain "P"; ask Prusa Research before
+  no logo we may use (not in Simple Icons, no public terms), so its card shows our own "P" on an orange tile; ask Prusa Research before
   adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
-  type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
+  type in `KIND_INFO`. Logos sit on a light 44 px tile with 7 px padding in both modes (Creality's wordmark on a
+  2:1 tile) so their own colours stay readable and nothing touches the edge.
 - Currency (branch `brand-currency`): one app-wide currency, an ISO code in the setting `currency` (`app/currency.py`,
   `static/money.js`). Picked under Settings (Language card) and as a summary line in the setup guide (not a quick step;
   a new install guesses it from the browser region/time zone). Filament settings and Business settings show the same select.
@@ -112,6 +114,11 @@ What it does today (all merged to `main`):
   stock counts, then every maker in SpoolmanDB (`GET /api/filament/makers`); a new brand can still be typed. Picking one
   fills material, net weight, empty spool weight and diameter from your last spool of that brand, else from SpoolmanDB
   (`GET /api/filament/makers/info`).
+  Searching is forgiving (2026-12-08, Rasmus typed "Bambulab" and got nothing): "Find your filament" scores with the
+  library's `Matcher` (`app/queue/search.py`) over `search_key()` in `externaldb.py`, which also holds the maker and
+  material written together; the brand drop-down uses `matchScore` in `combo.js` (no spaces/dashes/case, small typos).
+  The brand list adds well-known brands SpoolmanDB lacks (`app/filament/brands.py`, e.g. 3DXTech), once each.
+  Not done: SimplyPrint's Open Filament Database as a second filament source (more brands with data).
 - Places inside places (branch `storage-places`): Filament → Places can nest up to three levels (e.g. Garage › Shelf A
   › Top; "New place inside" on a card, "Inside" when renaming moves it). Stored as the whole path with " › "
   (`SEP`, `clean_place` in `app/filament/catalog.py`) in `filament_locations.name` and `filament_spools.location`, so no
@@ -158,10 +165,11 @@ What it does today (all merged to `main`):
 - **Pages must be light and not look AI-generated**: plain, tool-like, few boxes, few lines, no generic gradients,
   no emoji, no wordy text. Reuse the patterns in `DESIGN.md` (`.set-list`, `.svc-pick`, `.kpis`, `.biz-facts`, ...).
 - **One product family**: Hobby, Small business, Print farm and In-house have the same setup, layout and patterns.
-  Bigger profiles only add features. Owners never see the word "profile" or the profile names: setup asks two
-  plain questions ("How many printers do you have?" 1 / 2 to 9 / 10 or more, and "Do you print for other people?"
-  no / I sell prints / colleagues at work), picks "1" and "no" in advance, and Spoolmill works out the profile itself
-  (`profileFor` in `app/static/setup.js`; selling with 10+ printers = farm).
+  Bigger profiles only add features. Owners never see the word "profile": setup asks two short questions
+  ("How many printers do you have?" 1 / 2 to 9 / 10 or more, and "Which fits you best?" Hobby / Self-employed /
+  Workplace, in Danish Hobby / Selvstændig / Virksomhed, each with one line of explanation; Rasmus chose these names
+  2026-12-08), picks "1" and "Hobby" in advance, and Spoolmill works out the profile itself
+  (`profileFor` in `app/static/setup.js`; Self-employed with 10+ printers = farm).
 - **Quick setup**: login first, two plain questions, printers, done. Optional things (notifications, filament price,
   remote access, business details) come after setup, on their own pages or the Get started list, not in the wizard.
   Demo printers are a developer option only (`python run.py --demo`).

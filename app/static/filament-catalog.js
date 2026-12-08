@@ -39,7 +39,7 @@ export function filamentFinder() {
 
 export function bindFinder(box) {
   const input = box.querySelector("input"), hits = box.querySelector(".f-hits");
-  let timer = null, seq = 0, list = [];
+  let timer = null, seq = 0, list = [], retry = null, tries = 0;
   const pick = (p) => {
     input.value = typeName(p);
     hits.hidden = true;
@@ -48,8 +48,12 @@ export function bindFinder(box) {
   const show = (r) => {
     list = [...r.own.map((p) => ({ own: p })), ...r.db.map((d) => ({ db: d }))];
     const st = r.db_status || {};
-    const note = !r.db.length && st.loading ? t("Getting the filament database…")
-      : !r.db.length && !st.available && st.error ? t("The filament database needs internet the first time.") : "";
+    // the community database is fetched the first time someone searches: say so, and search again once it is here
+    const waiting = !st.available && !st.error;
+    const note = !r.db.length && (st.loading || waiting) ? t("Getting the filament database…")
+      : !r.db.length && !st.available && st.error ? t("The filament database needs internet the first time. Fill in below for now.") : "";
+    clearTimeout(retry);
+    if (!r.db.length && (st.loading || waiting) && tries++ < 20) retry = setTimeout(() => input.oninput(), 3000);
     if (!list.length && !note) { hits.innerHTML = `<div class="f-hit hint">${t("Nothing found. Fill in below.")}</div>`; hits.hidden = false; return; }
     hits.innerHTML = list.map((x, i) => {
       if (x.own) {

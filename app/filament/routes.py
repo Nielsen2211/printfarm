@@ -11,7 +11,9 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import klipper, materials, transfer
-from .externaldb import FilamentDB
+from ..queue.search import Matcher, normalize, words
+from .brands import KNOWN
+from .externaldb import FilamentDB, search_key
 from .service import STATES, FilamentService
 from ..i18n import tr
 
@@ -67,7 +69,7 @@ class LoadIn(BaseModel):
 
 
 class RemoveIn(BaseModel):
-    how: str = Field(..., max_length=10)  # "used" or "mistake"
+    how: str = Field("auto", max_length=10)  # "auto", "used" or "mistake"
 
 
 class UnloadIn(BaseModel):
@@ -273,7 +275,7 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
         was = guard(svc.remove, sid, b.how)
         if was["printer_id"] and not was["slot"]:  # Klipper's active spool is gone
             await klipper.set_active_spool(manager, was["printer_id"], None)
-        return {"ok": True, "spool": svc.get(sid)}
+        return {"ok": True, "kept": was["kept"], "spool": svc.get(sid)}
 
     @r.post("/spools/{sid}/load")
     async def load(sid: int, b: LoadIn):
@@ -365,12 +367,14 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
     @r.get("/search")
     def search(q: str = "", diameter: float | None = None):
         """Filament types for the add-spool form: your own first, then the community database."""
-        words = [w for w in q.lower().split() if w]
-        own = [p for p in cat.products() if words and all(
-            w in f"{p['vendor']} {p['name']} {p['material']} {p['color_name']} {p['article_nr']}".lower() for w in words)]
+        prods = cat.products()
+        keys = [search_key(p["vendor"] or "", p["name"], p["material"], p["color_name"], p["article_nr"]) for p in prods]
+        m = Matcher(q, {w for k in keys for w in words(k.replace("\x1f", " "))})
+        scored = [(m.score(k), i) for i, k in enumerate(keys)] if m.want else []
+        own = [prods[i] for s, i in sorted((x for x in scored if x[0] is not None), key=lambda x: (-x[0], x[1]))]
         fdb.refresh_if_old()
         known = {p["external_id"] for p in own if p.get("external_id")}
-        db_hits = [h for h in fdb.search(q, 30, diameter) if h["id"] not in known] if len(q.strip()) >= 2 else []
+        db_hits = [h for h in fdb.search(q, 50, diameter) if h["id"] not in known] if len(q.strip()) >= 2 else []
         return {"own": own[:20], "db": db_hits, "db_status": fdb.status()}
 
     @r.get("/makers")
@@ -385,7 +389,15 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
             o = own.setdefault(s["brand"].lower(), {"name": s["brand"], "spools": 0, "own": True})
             o["spools"] = max(o["spools"], s["n"])
         mine = sorted(own.values(), key=lambda x: (-x["spools"], x["name"].lower()))
-        rest = [{"name": n, "spools": 0, "own": False} for n in fdb.makers() if n.lower() not in own]
+        # every maker in the community database plus brands people know (brands.py), once each:
+        # "3DXTech" and "3DX Tech" or "Bambu Lab" and "BambuLab" are the same brand
+        key = lambda n: normalize(n).replace(" ", "")  # noqa: E731
+        seen = {key(o["name"]) for o in own.values()}
+        rest = []
+        for n in sorted([*fdb.makers(), *KNOWN], key=str.lower):
+            if key(n) not in seen:
+                seen.add(key(n))
+                rest.append({"name": n, "spools": 0, "own": False})
         return {"makers": mine + rest, "db_status": fdb.status()}
 
     @r.get("/makers/info")

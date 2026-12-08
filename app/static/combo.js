@@ -10,7 +10,29 @@
 //   c.refresh();   // read items() again next time it opens
 import { esc, icon } from "./ui.js";
 
-const MAX_ROWS = 80;  // the community database knows several hundred makers; typing narrows it down
+const MAX_ROWS = 80;
+
+// Forgiving match, like the library search: case, accents, spaces and dashes don't count ("bambulab" finds
+// "Bambu Lab"), and one or two wrong letters are forgiven ("prusamnet" finds "Prusament").
+const norm = (s) => (s || "").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").normalize("NFKD").replace(/[^a-z0-9]/g, "");
+function near(a, b, k) {  // edit distance of a to the closest same-length-ish start of b is <= k
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return Math.min(...prev.slice(Math.max(0, a.length - k), a.length + k + 1)) <= k;
+}
+/** 3 = starts with it, 2 = contains it, 1 = close (a small typo), 0 = no. */
+export function matchScore(text, q) {
+  const t = norm(text), n = norm(q);
+  if (!n) return 3;
+  if (t.startsWith(n)) return 3;
+  if (t.includes(n)) return 2;
+  const k = n.length < 4 ? 0 : n.length < 6 ? 1 : 2;
+  return k && near(n, t, k) ? 1 : 0;
+}  // the community database knows several hundred makers; typing narrows it down
 
 export function combo(input, { items, onPick = () => {}, newText = null, empty = "" }) {
   const box = document.createElement("div");
@@ -45,12 +67,11 @@ export function combo(input, { items, onPick = () => {}, newText = null, empty =
 
   const draw = async (showAll = false) => {
     await load();
-    const q = showAll ? "" : input.value.trim().toLowerCase();
-    const hits = q ? all.filter((x) => x.value.toLowerCase().includes(q))
-      .sort((a, b) => (b.value.toLowerCase().startsWith(q) ? 1 : 0) - (a.value.toLowerCase().startsWith(q) ? 1 : 0)) : all;
+    const q = showAll ? "" : input.value.trim();
+    const hits = q ? all.map((x, i) => [matchScore(x.value, q), i, x]).filter(([s]) => s).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((h) => h[2]) : all;
     rows = hits.slice(0, MAX_ROWS);
     const typed = input.value.trim();
-    const exact = typed && all.some((x) => x.value.toLowerCase() === typed.toLowerCase());
+    const exact = typed && all.some((x) => norm(x.value) === norm(typed));
     const extra = newText && typed && !exact && !showAll ? { value: typed, isNew: true } : null;
     if (extra) rows = [...rows, extra];  // last, so the brands that match come first
     active = rows.findIndex((x) => x.value.toLowerCase() === typed.toLowerCase());

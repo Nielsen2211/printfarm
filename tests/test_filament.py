@@ -377,3 +377,18 @@ def test_remove_spool_not_while_printing_with_it(client):
     r = client.post(f"/api/filament/spools/{s['id']}/remove", json={"how": "mistake"})
     assert r.status_code == 400 and "print" in r.json()["detail"]
     assert client.get(f"/api/filament/spools/{s['id']}").json()["state"] == "loaded"
+
+
+def test_remove_spool_keeps_used_and_deletes_unused(client):
+    pid = add_sim(client)
+    s = add_spool(client, state="opened")
+    client.post(f"/api/filament/spools/{s['id']}/load", json={"printer_id": pid, "slot": 0})
+    run_print(client, pid)
+    r = client.post(f"/api/filament/spools/{s['id']}/remove", json={})
+    assert r.status_code == 200 and r.json()["kept"] is True
+    assert client.get(f"/api/filament/spools/{s['id']}").json()["state"] == "empty"
+    assert client.get("/api/stats/jobs").json()[0]["grams"] == 40
+    fresh = add_spool(client)
+    r = client.post(f"/api/filament/spools/{fresh['id']}/remove", json={})
+    assert r.status_code == 200 and r.json()["kept"] is False
+    assert client.get(f"/api/filament/spools/{fresh['id']}").status_code == 404
