@@ -43,6 +43,8 @@ What it does today (all merged to `main`):
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",
   and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45).
   3D models in the queue are sliced for the printer that gets them (PR #47, newest).
+  Queue items no printer can ever print (e.g. sliced for a model you don't have) say "Can't be printed" with the
+  reason and are left out of the "everything is done" time (`QueueService.blocked`, branch `queue-cannot-print`).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
 - Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
   under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).

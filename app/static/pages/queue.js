@@ -45,14 +45,17 @@ function draw(items, status, done, plan) {
   $("#q-auto-t").textContent = status.auto ? t("Auto start") : t("Paused");
   const left = items.reduce((n, i) => n + i.remaining, 0);
   const printing = items.reduce((n, i) => n + i.printing, 0);
-  const etas = items.filter((i) => (i.status === "queued" && !i.held) || i.printing).map((i) => i.eta);
+  const blocked = items.filter((i) => i.blocked).length;
+  const etas = items.filter((i) => ((i.status === "queued" && !i.held) || i.printing) && !i.blocked).map((i) => i.eta);
   const eta = !etas.length ? "–" : etas.some((e) => e == null) ? t("Over 2 days") : fmtAt(Math.max(...etas));
   const next = plan.rounds.find((r) => r.plates.length || r.starts.length || r.attention?.length);
   $("#q-stats").hidden = !items.length && !done.length;
   $("#q-stats").innerHTML =
     stat("ready", "layers", left, left === 1 ? t("prints waiting") : t("prints waiting in the queue")) +
     stat("printing", "printer", printing, t("printing from the queue now")) +
-    stat("success", "check", `<span class="q-small">${esc(eta)}</span>`, t("everything in the queue is done")) +
+    (blocked && !etas.length ? stat("failed", "alert", blocked, t("can't be printed"))
+      : stat("success", "check", `<span class="q-small">${esc(eta)}</span>`, blocked
+        ? `${t("everything else is done")} · <strong class="q-bad">${blocked} ${t("can't be printed")}</strong>` : t("everything in the queue is done"))) +
     stat("paused", "hand", `<span class="q-small">${next ? (isNow(next.at) ? t("Now") : esc(fmtAt(next.at))) : "–"}</span>`,
       plan.mode === "rounds" ? t("next round") : t("is your next visit"));
 
@@ -114,7 +117,8 @@ function itemCard(i) {
   const slicing = (i.preparing || []).map((r) => `<span class="badge st-preparing">${icon("layers")}${t("Slicing for {printer}", { printer: esc(r.printer_name) })}</span>`);
   const runs = i.runs.length || slicing.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing">${icon("play")}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}${slicing.join("")}</div>` : "";
   const calm = CALM.includes(i.waiting);
-  const wait = i.waiting && i.remaining ? `<div class="q-wait ${calm ? "" : "warn"}">${calm ? "" : icon("alert")}${esc(i.waiting)}</div>` : "";
+  const wait = i.blocked ? `<div class="q-wait bad">${icon("alert")}<span><strong>${t("Can't be printed")}.</strong> ${esc(i.blocked)}</span></div>`
+    : i.waiting && i.remaining ? `<div class="q-wait ${calm ? "" : "warn"}">${calm ? "" : icon("alert")}${esc(i.waiting)}</div>` : "";
   const queued = i.status === "queued";
   return `<div class="q-item ${i.held ? "held" : ""} ${i.printing ? "printing" : ""}" data-id="${i.id}" ${queued ? 'draggable="true"' : ""}>
     <div class="q-handle">${queued ? `<button data-mv="-1" aria-label="${t("Move up")}">▲</button><span class="grip" aria-hidden="true">⋮⋮</span><button data-mv="1" aria-label="${t("Move down")}">▼</button>` : ""}</div>
@@ -122,7 +126,7 @@ function itemCard(i) {
     <div class="q-main"><div class="q-title"><strong>${esc(i.name)}</strong>${i.copies > 1 ? `<span class="tag">× ${i.copies}</span>` : ""}${tags.join("")}</div>
       ${prog}<div class="q-meta">${meta.join("")}</div>${runs}${wait}</div>
     <div class="q-actions">${queued ? `
-      ${i.remaining ? `<button class="btn sm" data-a="now">${icon("play")}${t("Print now")}</button>` : ""}
+      ${i.remaining && !i.blocked ? `<button class="btn sm" data-a="now">${icon("play")}${t("Print now")}</button>` : ""}
       <button class="btn sm ghost" data-a="hold">${i.held ? icon("play") + t("Resume") : icon("pause") + t("Hold")}</button>
       <button class="btn sm ghost" data-a="edit">${icon("edit")}${t("Edit")}</button>` : ""}</div>
   </div>`;

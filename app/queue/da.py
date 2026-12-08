@@ -44,6 +44,8 @@ add_translations("da", {
     "Missing the colour {color} in the AMS": "Mangler farven {color} i AMS",
     "No printers added": "Ingen printere tilføjet",
     "No printer fits: ": "Ingen printer passer: ",
+    "It is sliced for {model}, and none of your printers is one. Slice it again for one of them.":
+        "Den er slicet til {model}, og ingen af dine printere er en. Slice den igen til en af dem.",
     "Auto start is off on the printers that fit": "Automatisk start er slået fra på de printere, der passer",
     "Waiting for a plate to be cleared": "Venter på, at en plade bliver tømt",
     "Waiting for a free printer": "Venter på en ledig printer",

@@ -30,6 +30,7 @@
 .q-meta .i { color: var(--ink-3); }
 .q-wait { color: var(--ink-3); font-size: .85rem; display: flex; gap: .35rem; align-items: center; }
 .q-wait.warn { color: var(--paused); font-weight: 650; }
+.q-wait.bad, .q-bad { color: var(--failed); }
 .q-progress { display: flex; align-items: center; gap: .7rem; }
 .q-progress span { font-size: .84rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .q-bar { flex: 1; max-width: 260px; height: 6px; border-radius: 4px; background: var(--bg-2); display: flex; overflow: hidden; }
