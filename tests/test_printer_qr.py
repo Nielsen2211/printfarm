@@ -144,3 +144,81 @@ def test_3d_tag_is_a_clean_two_colour_3mf(tmp_path):
     assert len(doc.getElementsByTagName("item")) == 3
     colours = [b.getAttribute("displaycolor") for b in doc.getElementsByTagName("base")]
     assert colours == ["#FFFFFFFF", "#000000FF"]
+
+
+# ---------------------------------------------------------------- "I put red PLA in" and storage-place codes
+from app.scan.routes import EXTERNAL_SLOT, slot_numbers  # noqa: E402
+
+
+def add_spool(c, **kw):
+    body = {"material": "PLA", "color_name": "Red", "color_hex": "#c12e1f", **kw}
+    r = c.post("/api/filament/spools", json=body)
+    assert r.status_code == 201, r.text
+    return [s["id"] for s in r.json()]
+
+
+def test_fill_takes_the_open_spool_first_then_the_oldest(owner):
+    pid = printer(owner, "finished")
+    sealed = add_spool(owner, count=2, location="Shelf A")
+    opened = add_spool(owner, state="opened", remaining_g=300, location="Dry box")[0]
+    add_spool(owner, material="PETG", color_name="Black", color_hex="#111111")
+    d = owner.get(f"/api/scan/printers/{pid}/fill").json()
+    assert [s["slot"] for s in d["slots"]] == [0]  # a printer without AMS has one place for a spool
+    red = next(k for k in d["kinds"] if k["material"] == "PLA")
+    assert red["count"] == 3 and red["pick"]["id"] == opened and [s["id"] for s in red["others"]] == sealed
+    assert d["kinds"][0]["material"] == "PLA"  # the kind with an open spool comes first
+    # without the open one, the oldest sealed spool is taken
+    owner.post(f"/api/filament/spools/{opened}/load", json={"printer_id": pid, "slot": 0})
+    red = next(k for k in owner.get(f"/api/scan/printers/{pid}/fill").json()["kinds"] if k["material"] == "PLA")
+    assert red["pick"]["id"] == sealed[0]
+
+
+def test_slots_come_from_the_printer():
+    plain = {"kind": "moonraker", "model": "Voron 2.4"}
+    assert slot_numbers(plain, {}, []) == [0]
+    assert slot_numbers({"kind": "prusalink", "model": "MK4S MMU3"}, {}, []) == [0, 1, 2, 3, 4]
+    assert slot_numbers({"kind": "creality", "model": "K2 Plus CFS"}, {}, []) == [0, 1, 2, 3]
+    # Bambu: the external holder, plus the AMS slots the printer reports (also empty ones), none without an AMS
+    assert slot_numbers({"kind": "bambu", "model": "P1S"}, {}, []) == [EXTERNAL_SLOT]
+    two = {"ams_units": [{"unit": 0, "slots": 4}, {"unit": 1, "slots": 4}]}
+    assert slot_numbers({"kind": "bambu", "model": "X1C"}, two, []) == [EXTERNAL_SLOT, *range(8)]
+    ht = {"ams_units": [{"unit": 0, "slots": 1}]}  # AMS HT holds one spool
+    assert slot_numbers({"kind": "bambu", "model": "H2D"}, ht, []) == [EXTERNAL_SLOT, 0]
+    # a spool already in a slot keeps that slot on the list
+    assert slot_numbers(plain, {}, [{"slot": 2}]) == [0, 2]
+
+
+def test_bambu_reports_its_ams_units():
+    from app.adapters.bambu import parse_report
+    ams = {"ams": [{"id": "0", "tray": [{"id": "0", "tray_type": "PLA", "tray_color": "FF0000FF"}, {"id": "1"}, {"id": "2"}, {"id": "3"}]}]}
+    st = parse_report({"gcode_state": "IDLE", "ams": ams}, "P1S")
+    assert st.extra["ams_units"] == [{"unit": 0, "slots": 4}]
+    assert [a["type"] for a in st.extra["ams"]] == ["PLA"]
+
+
+def test_place_code_shows_what_is_there(owner):
+    pid = printer(owner, "finished")
+    owner.post("/api/filament/places", json={"name": "Shelf A"})
+    place = next(p for p in owner.get("/api/filament/places").json() if p["name"] == "Shelf A")
+    here = add_spool(owner, count=2, location="Shelf A")
+    other = add_spool(owner, material="PETG", color_name="Black", color_hex="#111111", location="Garage")[0]
+    owner.post(f"/api/filament/spools/{other}/load", json={"printer_id": pid, "slot": 0})
+    d = owner.get(f"/api/scan/places/{place['id']}").json()
+    assert d["place"]["name"] == "Shelf A" and sorted(s["id"] for s in d["spools"]) == here
+    assert d["elsewhere"][0]["id"] == other  # spools in a printer first: those are the ones you put back
+    assert owner.get("/api/scan/places/999").status_code == 404
+    # take one out into the printer, put the other back from the printer
+    owner.post(f"/api/filament/spools/{here[0]}/load", json={"printer_id": pid, "slot": 0})
+    owner.post("/api/filament/spools/move", json={"ids": [other], "location": "Shelf A"})
+    d = owner.get(f"/api/scan/places/{place['id']}").json()
+    assert sorted(s["id"] for s in d["spools"]) == sorted([here[1], other])
+
+
+def test_view_only_can_scan_but_not_take(owner):
+    pid = printer(owner, "finished")
+    sid = add_spool(owner)[0]
+    owner.post("/api/filament/places", json={"name": "Shelf A"})
+    bo = person(owner, "Bo", "viewer")
+    assert bo.get(f"/api/scan/printers/{pid}/fill").status_code == 200
+    assert bo.get(f"/api/scan/places/{owner.get('/api/filament/places').json()[0]['id']}").status_code == 200
+    assert bo.post("/api/filament/spools/move", json={"ids": [sid], "location": "Shelf A"}).status_code == 403

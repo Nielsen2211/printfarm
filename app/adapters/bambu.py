@@ -72,8 +72,10 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
 
     progress = _num(p.get("mc_percent"))
     remaining = _num(p.get("mc_remaining_time"))
-    ams = []
+    ams, units = [], []
     for unit in (p.get("ams") or {}).get("ams") or []:
+        # every AMS (AMS, AMS 2 Pro, AMS Lite: 4 slots; AMS HT: 1), also with empty slots, so Spoolmill knows how many there are
+        units.append({"unit": int(unit.get("id", 0)), "slots": len(unit.get("tray") or []) or 4})
         for tray in unit.get("tray") or []:
             if not tray.get("tray_type"):
                 continue
@@ -87,6 +89,8 @@ def parse_report(p: dict, model: str | None = None) -> PrinterState:
             })
     active = status in (Status.PRINTING, Status.PAUSED, Status.PREPARING)
     extra: dict = {"ams": ams} if ams else {}
+    if units:
+        extra["ams_units"] = units
     rtsp = (p.get("ipcam") or {}).get("rtsp_url")
     if rtsp:  # camera kind: an rtsps:// address (X1/H2/P2S), or "disable" when LAN liveview is off
         extra["rtsp_url"] = rtsp

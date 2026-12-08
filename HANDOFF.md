@@ -119,6 +119,18 @@ What it does today (all merged to `main`):
   (spools grouped by place). Login and roles as everywhere (viewer sees, no buttons; the server checks).
   The address in the code is picked from this address, `spoolmill.local` and the LAN/Tailscale addresses
   (never localhost if anything else exists). Tests: `tests/test_printer_qr.py`.
+  Made as simple as possible (Rasmus, 2026-12-08, branch `qr-simple-actions`): the phone page leads with big buttons,
+  "The plate is cleared" and "I put filament in". The latter shows the filament in stock by colour + material; one tap
+  takes a spool from stock (an open one first, the smallest; else the oldest sealed) and loads it, the slot picked from
+  what the AMS reports (else the first free one); the result says where it was taken from, with the other spools of that
+  kind to switch to in one tap (the wrong guess gets its old state back). "Put another one in" for AMS/multi-tool
+  printers; nothing forces filling every slot. Slots: `slot_numbers` in `app/scan/routes.py` (Bambu: external +
+  the AMS units the printer reports, new `ams_units` in the Bambu adapter; others: one, or by model name).
+  Storage places (optional; one shared stock is the default): `#/place/<id>` (`app/static/place-qr.js`, place id so a
+  rename keeps the code) with "Take filament out" (spool, then printer, then slot) and "Put filament in" (spools in
+  printers first). Labels for places from the same label page (`#/places/labels`), shown when places exist.
+  Read-only helpers in `GET /api/scan/printers/{id}/fill` and `GET /api/scan/places/{id}`; the buttons use the
+  filament module's load/move calls, so roles apply unchanged.
 
 ## 2. Rasmus' standing preferences (follow these)
 
@@ -252,13 +264,13 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    on a new computer (the vault key is never in a backup).
 7. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
-8. **QR for storage places (next, Rasmus asked for it).** Waits for the storage places from the thread
-   "Forbedr Tilføj spoler med mærkeliste og valuta" to be merged. Plan agreed with Rasmus: a QR per place opens a phone
-   page with the spools there; tap a spool, "Put in printer", pick the printer (and AMS slot), the same from a computer.
-   Reuse `qrSvg`, the label sizes and `qr-3d.js` from `printer-qr.js`. Spool labels already exist (`filament-labels.js`);
-   they could get the 3D tag too. Printer ids are SQLite rowids: a deleted printer's code shows "Printer not found".
-   Check on a real phone (iPhone + Android camera app) that the code opens the page and returns after login, and
-   print a 3D tag on a Bambu with AMS (the 3MF's two parts should get two filaments).
+8. **QR follow-ups.** Check on a real phone (iPhone + Android camera app) that a code opens the page and returns after
+   login, and print a 3D tag on a Bambu with AMS (the 3MF's two parts should get two filaments). Check that a real
+   Bambu reports `ams_units` (also AMS Lite and AMS HT) so the slot list is right. Other multi-spool printers are
+   guessed from the model name (`MULTI` in `app/scan/routes.py`: MMU, XL, CFS/K2, CANVAS); Moonraker could ask
+   Happy Hare/AFC for the real count. When PR 72 adds a "use storage places" setting, show the place tab on the label
+   page and the place codes only when it is on (now: only when places exist). Printer ids are SQLite rowids: a
+   deleted printer's code shows "Printer not found". Spool labels (`filament-labels.js`) could get the 3D tag too.
 9. Ideas not started: carrier shipping APIs for business (only when he starts selling).
    Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
    and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from

@@ -53,6 +53,7 @@ from .auth.local import LocalAdmin
 from .wifi import routes as wifi_routes
 from .plateswap import routes as plateswap_routes
 from .stats import routes as stats_routes
+from .scan import routes as scan_routes
 from .manager import MASK, PrinterManager
 from .models import AdapterError
 from .queue import create_router as create_queue_router
@@ -406,6 +407,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(spoolman_api.create_router(app, app.state.filament, "/spoolman/{api_key}/api/v1", with_ws=True),
                        include_in_schema=False)
     app.include_router(spoolman_api.create_router(app, app.state.filament, "/api/v1", with_ws=False), include_in_schema=False)
+    app.include_router(scan_routes.create_router(app))  # after filament: QR pages for printers and places
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
     app.include_router(system_routes.create_router(app, data_dir))
