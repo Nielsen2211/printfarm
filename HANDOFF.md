@@ -99,9 +99,10 @@ What it does today (all merged to `main`):
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
-  no logo we may use (not in Simple Icons, no public terms), so its card shows a plain "P"; ask Prusa Research before
+  no logo we may use (not in Simple Icons, no public terms), so its card shows our own "P" on an orange tile; ask Prusa Research before
   adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
-  type in `KIND_INFO`. Logos sit on a light tile in both modes so their own colours stay readable.
+  type in `KIND_INFO`. Logos sit on a light 44 px tile with 7 px padding in both modes (Creality's wordmark on a
+  2:1 tile) so their own colours stay readable and nothing touches the edge.
 - Currency (branch `brand-currency`): one app-wide currency, an ISO code in the setting `currency` (`app/currency.py`,
   `static/money.js`). Picked under Settings (Language card) and as a summary line in the setup guide (not a quick step;
   a new install guesses it from the browser region/time zone). Filament settings and Business settings show the same select.
