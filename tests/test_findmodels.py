@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters import simulator
+from app.findmodels.ranking import rank, suggest
 from app.findmodels.sources import SourceError, check_public_https, license_info
 from app.main import create_app
 from app.slicer.models import cube_stl
@@ -118,18 +119,17 @@ def test_search_mixes_sites_and_reports_the_ones_that_fail(env):
     _, c, sites = env
     sites.broken.add("www.makeronline.com")
     r = c.get("/api/models/search", params={"q": "benchy"}).json()
-    names = [h["name"] for h in r["results"]]
-    assert names[:3] == ["Benchy", "Planter", "Vase"]          # one from each site first
-    assert "Hook" in names
+    assert [h["name"] for h in r["results"]] == ["Benchy"]       # the only title with the word
+    assert [h["name"] for h in r["more"]] == ["Planter", "Vase", "Hook"]   # less close: pictures first, sites mixed
     rep = {x["id"]: x for x in r["sources"]}
     assert rep["printables"]["ok"] and rep["makerworld"]["ok"]
     assert rep["thingiverse"]["login"] is True                 # needs a key just to search
     assert not rep["makeronline"]["ok"] and "makeronline" in rep["makeronline"]["error"].lower()
     benchy = r["results"][0]
     assert benchy["license"] == "CC BY-NC" and benchy["commercial"] is False and benchy["can_fetch"]
-    planter = next(h for h in r["results"] if h["name"] == "Planter")
+    planter = next(h for h in r["more"] if h["name"] == "Planter")
     assert planter["license"] == "CC BY-NC-SA" and planter["can_fetch"] is False   # MakerWorld: not signed in
-    assert next(h for h in r["results"] if h["name"] == "Vase")["can_fetch"] is False
+    assert next(h for h in r["more"] if h["name"] == "Vase")["can_fetch"] is False
 
 
 def test_search_one_site_and_turned_off_sites(env):
@@ -208,3 +208,48 @@ def test_licences():
     assert license_info("CC0")[1] is True
     assert license_info("Standard Digital File License")[1] is False
     assert license_info("")[1] is None and license_info("All rights reserved")[1] is None
+
+
+def hit(name, source="printables", thumb="t.png"):
+    return {"name": name, "author": "", "source": source, "thumbnail": thumb}
+
+
+def test_titles_that_fit_come_first_and_typos_get_a_suggestion():
+    # what the sites answered for "mikita" (Rasmus, 2026-12-08)
+    hits = [hit("Mikita Carbide Compact Router base"), hit("Universal Leaf Blower Gutter", "makerworld"),
+            hit("Tweezers", "makeronline", ""), hit("Makita 9403 Belt sander dust port"),
+            hit("初音未来 手办", "makerworld"), hit("Taki", "makeronline", ""),
+            hit("Makita Beer box Longer Handle", "makerworld"), hit("Cute Anime Hatsune Miku", "makerworld"),
+            hit("MakPac Name Plate", "makerworld"), hit("Universal Makita drill holder")]
+    close, rest = rank(hits, "mikita")
+    names = [h["name"] for h in close]
+    assert names[0] == "Mikita Carbide Compact Router base"
+    assert {"Makita 9403 Belt sander dust port", "Makita Beer box Longer Handle", "Universal Makita drill holder"} <= set(names)
+    assert not {"Tweezers", "Taki", "Cute Anime Hatsune Miku", "初音未来 手办"} & set(names)
+    assert [h["name"] for h in rest][-2:] == ["Tweezers", "Taki"]          # no picture: last
+    assert suggest(hits, "mikita") == "makita"
+    assert suggest(hits, "makita") == "" and suggest(hits, "router") == ""
+    close, _ = rank([hit("Drill holder"), hit("Makita drill holder for the wall")], "makita drill")
+    assert [h["name"] for h in close] == ["Makita drill holder for the wall"]
+
+
+def test_makeronline_pictures_go_through_spoolmill_with_its_referrer(env):
+    app, c, sites = env
+    real = sites.__call__
+
+    def answer(req):
+        if req.url.host == "www.makeronline.com" and req.url.path == "/api/search/model":
+            return httpx.Response(200, json={"code": 0, "data": {"data": [
+                {"mold_id": 7, "title": "Benchy boat", "mold_image": "//img.makeronline.test/a.jpg", "license": 1}]}})
+        if req.url.host == "img.makeronline.test":
+            ok = req.headers.get("referer") == "https://www.makeronline.com/"
+            return httpx.Response(200 if ok else 403, content=b"\x89PNG", headers={"content-type": "image/png"})
+        return real(req)
+
+    app.state.models.transport = httpx.MockTransport(answer)
+    r = c.get("/api/models/search", params={"q": "benchy", "sources": "makeronline"}).json()
+    thumb = r["results"][0]["thumbnail"]
+    assert thumb.startswith("/api/models/thumb?") and "img.makeronline.test" in thumb
+    got = c.get(thumb)
+    assert got.status_code == 200 and got.headers["content-type"] == "image/png"
+    assert c.get("/api/models/thumb", params={"src": "printables", "u": "https://x/a.png"}).status_code == 404

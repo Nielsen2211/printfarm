@@ -259,7 +259,7 @@ or "token") and `register_source()`; `sites.py` registers Printables, MakerWorld
 note), keeps accounts encrypted in settings `models.accounts` (prefix `models.` is protected), and `fetch()` downloads the
 picked files (https and public addresses only, 500 MB cap, zips unpacked to their .stl/.3mf/.obj/.step), adds them to the
 library with the site as a tag and `origin` in the meta, and optionally queues one item per plate. API under
-`/api/models/...`; operators may fetch, only owners sign in or switch sites. Tests use `httpx.MockTransport`
+`/api/models/...`. `ranking.py` orders all sites' results as one list by how well the title fits (the library's forgiving `Matcher`), puts the rest under "less close", and offers "Did you mean …?" (`suggest`). A site whose pictures need its own referrer sets `thumb_referer` and they go through `/api/models/thumb` (Makeronline). Operators may fetch, only owners sign in or switch sites. Tests use `httpx.MockTransport`
 (`ModelFinder.transport`) and never call the sites.
 
 ## Backup, restore and update (`app/system/`)

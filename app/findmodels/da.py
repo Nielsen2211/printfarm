@@ -23,6 +23,7 @@ DA = {
     "{site} did not accept the code. Ask for a new one.": "{site} godkendte ikke koden. Bed om en ny.",
     "{site} did not accept the sign-in. Try again.": "{site} godkendte ikke login. Prøv igen.",
     "{site} doesn't sign in with a code.": "{site} logger ikke ind med en kode.",
+    "{site} gave no picture.": "{site} gav intet billede.",
     "{site} gave no download for {name}.": "{site} gav ingen download til {name}.",
     "{site} needs no account.": "{site} kræver ingen konto.",
     "{site} wants a picture check for this download. Download it on the site instead.":

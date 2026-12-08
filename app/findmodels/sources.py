@@ -81,6 +81,7 @@ class ModelSource:
     login_for = "download"        # what an account is needed for: "download" or "search"
     can_download = True           # False: search only, the result opens on the site
     login_help = ""               # one short English line under the sign-in fields
+    thumb_referer = ""            # set when the site's pictures only load with its page as referrer: Spoolmill fetches them
 
     def needs_account(self, account: str | None, for_what: str) -> bool:
         if not self.login or account:

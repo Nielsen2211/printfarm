@@ -344,6 +344,9 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 /* find models (pages/models.js) */
 .fm-chips:not(:empty) { margin-bottom: .8rem; }
 .fm-lead { margin: .4rem 0 0; }
+.fm-suggest { margin: 0 0 .8rem; font-size: 1.02rem; }
+.fm-more { margin-top: 1.4rem; }
+.fm-more > summary { margin-bottom: .8rem; }
 .fm-notes { display: grid; gap: .25rem; margin-bottom: .8rem; color: var(--ink-2); font-size: .88rem; }
 .fm-notes > span { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .fm-notes .i { width: 15px; height: 15px; color: var(--paused); flex: none; }
