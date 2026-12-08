@@ -2,6 +2,9 @@
 from ..i18n import add_translations
 
 add_translations("da", {
+    "Choose why the spool goes": "Vælg hvorfor rullen skal væk",
+    "The printer is printing with this spool. Remove it when the print is done.":
+        "Printeren printer med denne rulle. Fjern den, når printet er færdigt.",
     "Unknown state": "Ukendt tilstand",
     "Spool not found": "Rullen findes ikke",
     "Tool {n}": "Værktøj {n}",
