@@ -222,6 +222,12 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
  AI failure detection on the camera (Obico-style). Rasmus dropped it on
    2026-12-08 to keep the hardware needs low (it is heavy for a Pi).
 
+Done 2026-12-08, no follow-up needed: **"Did it finish?" after offline.** A print that ended while the printer or
+Spoolmill was offline and came back idle used to count as stopped, so the queue printed the copy again. Now the
+manager asks under "Waiting for you" (`needs == "ask_finished"`, `POST /api/printers/{id}/did-finish` or
+`/did-not-finish`, `confirm_finished` in `app/manager.py`); the queue waits meanwhile. Tests: `tests/test_offline_finish.py`.
+Check on real hardware that printers that drop to idle after a finished print get the question after a reconnect.
+
 ## 7. Working style that worked
 
 - One branch + PR per feature, tests green, screenshots in the PR or shared with Rasmus, short Danish summary to him

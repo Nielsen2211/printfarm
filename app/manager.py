@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 MASK = "••••••"
 
 # Why a printer "needs you", most urgent first.
-NEEDS_ORDER = ["error", "failed", "paused", "clear_plate"]
+NEEDS_ORDER = ["error", "failed", "paused", "ask_finished", "clear_plate"]
 
 
 class EventBus:
@@ -62,16 +62,22 @@ class PrinterRuntime:
         self.state = PrinterState()
         self.open_job_id: int | None = None
         self.job_started_at: float | None = None  # started_at of the open job, to correct it without a database read
+        # The open job was out of sight (printer offline or Spoolmill restarted) since we last saw it print.
+        self.unseen_since: float | None = None
+        # The printer came back idle after an unseen job: we can't tell if it finished, so we ask.
+        self.ask_finished = False
 
 
-def needs_attention(status: Status, plate_clear_pending: bool) -> str | None:
+def needs_attention(status: Status, plate_clear_pending: bool, ask_finished: bool = False) -> str | None:
     if status == Status.ERROR:
         return "error"
     if status == Status.FAILED:
         return "failed" if plate_clear_pending else None
     if status == Status.PAUSED:
         return "paused"
-    if status == Status.FINISHED and plate_clear_pending:
+    if ask_finished:
+        return "ask_finished"
+    if status in (Status.FINISHED, Status.IDLE) and plate_clear_pending:
         return "clear_plate"
     return None
 
@@ -136,6 +142,8 @@ class PrinterManager:
         job = self.db.open_job(pid)
         rt.open_job_id = job["id"] if job else None
         rt.job_started_at = job["started_at"] if job else None
+        if job:
+            rt.unseen_since = time.time()  # we don't know what happened while Spoolmill was off
         self.printers[pid] = rt
         try:
             await adapter.start()
@@ -163,6 +171,12 @@ class PrinterManager:
         was_active = old.status in ACTIVE_STATUSES
         is_active = new.status in ACTIVE_STATUSES
 
+        if rt.open_job_id is not None and new.status == Status.OFFLINE and rt.unseen_since is None:
+            rt.unseen_since = time.time()
+        if is_active:
+            rt.unseen_since = None
+            rt.ask_finished = False  # it is still (or again) printing the same job
+
         if is_active and rt.open_job_id is None:
             # Spoolmill may first see a print long after it began (it was off, or the printer was just added):
             # count from the printer's own start, not from the moment we noticed it.
@@ -171,7 +185,13 @@ class PrinterManager:
             rt.open_job_id = self.db.start_job(pid, new.job_name, rt.job_started_at)
             self._set_pending(rt, False)
             self.events.emit("job_started", pid, {"job_id": rt.open_job_id, "name": new.job_name})
+        elif rt.open_job_id is not None and new.status == Status.IDLE and (rt.unseen_since is not None or rt.ask_finished):
+            # Idle after a gap: the print may have finished or been stopped while we couldn't see it.
+            # Guessing "stopped" would print the copy again, so the person tells us (confirm_finished).
+            rt.ask_finished = True
         elif rt.open_job_id is not None and new.status in (Status.FINISHED, Status.FAILED, Status.IDLE, Status.ERROR):
+            rt.ask_finished = False
+            rt.unseen_since = None
             outcome = {Status.FINISHED: "success", Status.FAILED: "failed",
                        Status.ERROR: "failed", Status.IDLE: "cancelled"}[new.status]
             ran = new.elapsed_s if new.elapsed_s else old.elapsed_s if was_active else None
@@ -228,7 +248,7 @@ class PrinterManager:
             "config": {k: (MASK if k in secret and v else v) for k, v in row["config"].items()},
             "plate_clear_pending": pending,
             "display_status": display,
-            "needs": needs_attention(state.status, pending),
+            "needs": needs_attention(state.status, pending, bool(rt and rt.ask_finished)),
             "can_start": self.can_start(row["id"])[0],
             "hold_reason": self.hold_reason(row["id"]),
             "capabilities": sorted(cls.capabilities) if cls else [],
@@ -301,6 +321,22 @@ class PrinterManager:
         self.events.emit("plate_cleared", pid, {"auto": auto})
         self._dirty.add(pid)
 
+    def confirm_finished(self, pid: int, finished: bool):
+        """Answer for a print that ended while the printer was out of sight (needs ``ask_finished``)."""
+        rt = self._rt(pid)
+        if not rt.ask_finished or rt.open_job_id is None:
+            raise AdapterError(tr("There is no print to confirm"))
+        outcome = "success" if finished else "cancelled"
+        job_id = rt.open_job_id
+        job = self.db.one("SELECT name FROM print_jobs WHERE id = ?", (job_id,))
+        # It ended at the latest when we lost sight of it; that is closer than now for the history.
+        self.db.end_job(job_id, outcome, at=rt.unseen_since)
+        rt.open_job_id, rt.job_started_at, rt.unseen_since, rt.ask_finished = None, None, None, False
+        if finished:
+            self._set_pending(rt, True)  # the print is probably still on the plate
+        self.events.emit("job_finished", pid, {"job_id": job_id, "outcome": outcome, "name": job["name"] if job else None})
+        self._dirty.add(pid)
+
     def can_start(self, pid: int) -> tuple[bool, str | None]:
         """Whether a new print may be started now (used by the UI and, later, the queue)."""
         rt = self.printers.get(pid)
@@ -311,6 +347,8 @@ class PrinterManager:
             return False, tr("The printer isn't ready")
         if st in ACTIVE_STATUSES:
             return False, tr("The printer is busy")
+        if rt.ask_finished:
+            return False, tr("Tell Spoolmill if the last print finished")
         if rt.row["plate_clear_pending"]:
             return False, tr("Clear the plate first")
         why = self.hold_reason(pid)

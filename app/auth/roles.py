@@ -25,7 +25,7 @@ ANYONE_WRITES = [re.compile(p) for p in (
 )]
 
 OPERATOR_WRITES = [re.compile(p) for p in (
-    r"^/api/printers/\d+/(print|pause|resume|cancel|clear-plate)$",
+    r"^/api/printers/\d+/(print|pause|resume|cancel|clear-plate|did-finish|did-not-finish)$",
     r"^/api/queue/(items(/\d+(/start)?)?|order|clear-done|dispatch)$",
     r"^/api/library/",
     r"^/api/models/fetch$",

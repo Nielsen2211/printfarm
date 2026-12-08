@@ -775,9 +775,10 @@ class Database:
     def set_job_start(self, job_id: int, started_at: float):
         self.execute("UPDATE print_jobs SET started_at = ? WHERE id = ?", (started_at, job_id))
 
-    def end_job(self, job_id: int, outcome: str, elapsed_s: float | None = None):
-        """Close a print. elapsed_s is the printer's own print time; when given, the start is set from it."""
-        now = time.time()
+    def end_job(self, job_id: int, outcome: str, elapsed_s: float | None = None, at: float | None = None):
+        """Close a print. elapsed_s is the printer's own print time; when given, the start is set from it.
+        at: when it ended, if not now (a print that ended while the printer was out of sight)."""
+        now = at or time.time()
         if elapsed_s and elapsed_s > 0:
             self.execute("UPDATE print_jobs SET started_at = ?, ended_at = ?, outcome = ? WHERE id = ?",
                          (now - elapsed_s, now, outcome, job_id))

@@ -259,6 +259,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         try:
             if action == "clear-plate":
                 await manager.clear_plate(pid)
+            elif action in ("did-finish", "did-not-finish"):
+                manager.confirm_finished(pid, action == "did-finish")
             elif action in ("pause", "resume", "cancel"):
                 await manager.command(pid, action)
             else:
