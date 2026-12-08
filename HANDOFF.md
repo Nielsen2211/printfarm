@@ -135,6 +135,8 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
+- Queue page on phones: the auto start switch was hidden by `.q-auto span:last-child` in `queue.css` (it also hit the
+  switch track). Now `.q-auto > span:last-child`, so only the "Auto start"/"Paused" word is hidden below 560 px.
 
 ## 6. Open and next work (in priority order)
 
