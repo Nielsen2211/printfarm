@@ -25,11 +25,16 @@ button.stat { border: 1px solid var(--line); }
 .all-good { color: var(--ink-3); padding: .4rem 0 .2rem; display: flex; gap: .5rem; align-items: center; }
 .all-good::before { content: "✓"; color: var(--done); font-weight: 800; }
 
-/* filament swatch */
-.sw { width: 30px; height: 30px; border-radius: 50%; flex: none; border: 2px solid var(--line); background: var(--c, #888); position: relative;
-  box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--c, #888) 70%, #000 30%); }
-.sw::after { content: ""; position: absolute; inset: 35%; border-radius: 50%; background: var(--panel); }
-.sw.sm { width: 20px; height: 20px; box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--c, #888) 70%, #000 30%); }
+/* spool icon (filament-common.js sw()) in the filament's colour */
+.sw { --sw-fl: color-mix(in srgb, var(--ink) 16%, var(--panel)); --sw-edge: color-mix(in srgb, var(--ink) 34%, var(--panel));
+  width: 30px; height: 30px; flex: none; display: inline-block; line-height: 0; }
+.sw svg { width: 100%; height: 100%; overflow: visible; }
+.sw .fl { fill: var(--sw-fl); stroke: var(--sw-edge); stroke-width: 1; }
+.sw .fl.back { fill: color-mix(in srgb, var(--ink) 24%, var(--panel)); }
+.sw .hub, .sw .hubs { fill: var(--sw-edge); }
+.sw .wind { fill: none; stroke: color-mix(in srgb, var(--c, #888) 62%, #000); stroke-width: .7; opacity: .55; }
+.sw.sm { width: 20px; height: 20px; }
+.sw.sm .wind { display: none; }
 
 /* stock grid by colour */
 .stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
@@ -74,7 +79,7 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 600; 
 
 /* spool detail */
 .spool-hero { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
-.spool-hero .sw { width: 64px; height: 64px; box-shadow: inset 0 0 0 10px color-mix(in srgb, var(--c, #888) 70%, #000 30%); }
+.spool-hero .sw { width: 64px; height: 64px; }
 .spool-hero h2 { margin: 0; }
 .spool-hero .sub { color: var(--ink-3); }
 .action-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; margin: .8rem 0; }
@@ -214,3 +219,5 @@ body[data-page="filament-labels"] main { padding: 1.2rem; }
 .show-sm { display: none; }
 .btn.f-del { color: var(--failed); }
 @media (max-width: 760px) { .show-sm { display: block; } }
+.sw .edge, .sw .fil { stroke: var(--sw-edge); stroke-width: .6; }
+.sw .edge { fill: none; }
