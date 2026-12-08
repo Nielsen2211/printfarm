@@ -259,7 +259,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 1. **Publish release v0.5.1.** v0.5.0 and v0.5.0.1 (Grafit look) are published. 0.5.1 is the big update after that:
    QR codes on printers (#70), brand drop-down and one currency (#69), remove a spool from the colour list (#68),
    brand logos (#67), Find models ranking (#73), places inside places (#72), the spool icon and colour window (#71),
-   update check every hour (#66), fresh app files after an update + update animation and screen (#74).
+   update check every hour (#66), fresh app files after an update + update animation and screen (#74), "Are you sure?" when
+   removing a spool (#77), forgiving filament/brand search (#78), logo spacing (#79), Find models from the library (#80),
+   setup asks Hobby / Self-employed / Company (#81).
    Rasmus presses Publish at
    https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.1&target=main&title=Spoolmill%200.5.1
    Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.1.img.xz` + Imager manifest), Windows `.exe`,
