@@ -26,7 +26,8 @@ What it does today (all merged to `main`):
 - File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
 - Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43). Slice dialog with Fast / Normal /
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",
-  and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45). 3D models in the queue are sliced for the printer that gets them (PR #47, newest).
+  and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45).
+  3D models in the queue are sliced for the printer that gets them (PR #47, newest).
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
@@ -118,7 +119,8 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 5. Branches, PRs, history
 
-- `main` has every PR up to #47 merged, nothing is open (checked 2026-12-08). Look at open PRs first anyway.
+- `main` has every PR up to #48 merged, nothing is open (checked 2026-12-08). Two Claude sessions may work in
+  parallel, so look at open PRs first anyway.
 - One feature per branch, PR to `main`, squash merge. PR history: #1 business, #3 queue/library/planner, #4 redesign,
   #7 cameras, #8 easy add, #9 login/PWA, #10 backup/update, #11 maintenance/plate changers, #12 brands, #13 language +
   Bambu errors, #15 printer photos, #16 API/HTTPS/retention, #17 library search, #18 tour, #19 quotes/invoices,
@@ -126,17 +128,19 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
   #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions
-  instead of a type, #47 slicing in the queue. Read a PR's description for the details of a feature.
+  instead of a type, #47 slicing in the queue, #48 AGPL-3.0 license. Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
 
 ## 6. Open and next work (in priority order)
 
-1. **Publish release v0.5.0.** `__version__` is 0.5.0 on `main`. Rasmus presses Publish at
+1. **Publish release v0.5.0.** `__version__` is 0.5.0 on `main` and v0.5.0 was never published, so it ships all of
+   #43-#48 (slicing, slicer settings, slicing in the queue, two-question setup, AGPL license). Rasmus presses Publish at
    https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.0&target=main&title=Spoolmill%200.5.0
    Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.0.img.xz` + Imager manifest),
    Windows `.exe`, Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. v0.4.0 is the last published release.
+   For the next release after that, bump `__version__` (0.6.0) first.
 2. **Test slicing with the real OrcaSlicer** (pinned 2.5.3, `app/slicer/engine.py`). Never run against the real binary.
    Linux build needs glibc 2.38 (Pi OS **Trixie** 64-bit, Debian 13, Ubuntu 24.04; not Bookworm). Best done on
    Rasmus' CachyOS machine or a Pi with Trixie. Check presets per printer, the `--arrange 0` placement from the 3D view,
@@ -155,8 +159,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    Existing Pis need `sudo install.sh` once to get the newer root helpers; the in-app update does not update them.
 6. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
-7. Ideas not started: local AI failure detection on the camera (Obico-style, optional, heavy for a Pi); carrier
-   shipping APIs for business (only when he starts selling).
+7. Ideas not started: carrier shipping APIs for business (only when he starts selling).
+8. **Decided against (don't start these):** AI failure detection on the camera (Obico-style). Rasmus dropped it on
+   2026-12-08 to keep the hardware needs low (it is heavy for a Pi).
 
 ## 7. Working style that worked
 
