@@ -33,12 +33,12 @@ DEFAULTS = {
     "keep": 14,               # automatic backups to keep
     "include_files": True,    # include the file library
     "copy_to": "",            # also copy each backup to this folder (USB stick, NAS)
-    "check_updates": True,    # look for a new version twice a day
+    "check_updates": True,    # look for a new version every hour
     "last_auto_day": "",
     "last_error": "",
     "last_error_at": 0,
 }
-UPDATE_CHECK_S = 12 * 3600
+UPDATE_CHECK_S = 3600   # a new release shows within the hour (GitHub allows 60 unauthenticated calls an hour)
 
 
 class CreateIn(BaseModel):

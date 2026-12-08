@@ -394,3 +394,12 @@ def test_backups_from_before_the_rename_still_count():
     assert NAME_RE.match("printfarm-20261201-101500-auto.zip")  # legacy-name
     assert not NAME_RE.match("other-20261201-101500-auto.zip")
     assert "printfarm" in APPS and "spoolmill" in APPS  # legacy-name
+
+
+def test_four_part_versions_compare_as_numbers():
+    from app.system.updater import newer
+    assert newer("v0.5.0.1", "0.5.0")
+    assert newer("0.5.1", "0.5.0.1")
+    assert newer("0.6.0", "0.5.0.1")
+    assert not newer("v0.5.0", "0.5.0.1")
+    assert not newer("v0.5.0.1", "0.5.0.1")
