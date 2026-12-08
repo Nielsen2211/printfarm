@@ -54,6 +54,33 @@ def _extra_out(row: dict) -> dict:
     return row
 
 
+SEP = " › "        # between the levels of a place: "Garage › Shelf A › Top"
+MAX_DEPTH = 3       # levels
+_SPLIT = re.compile(r"\s*(?:›|>)\s*")
+
+
+def _has_sep(text: str) -> bool:
+    return bool(_SPLIT.search(text or ""))
+
+
+def clean_place(text: str | None) -> str:
+    """'Garage > Shelf A ›  Top' -> 'Garage › Shelf A › Top' (at most three levels, 40 letters each)."""
+    parts = [p.strip()[:40] for p in _SPLIT.split((text or "").strip()) if p.strip()]
+    return SEP.join(parts[:MAX_DEPTH])
+
+
+def parent_of(path: str) -> str:
+    return path.rsplit(SEP, 1)[0] if SEP in path else ""
+
+
+def leaf_of(path: str) -> str:
+    return path.rsplit(SEP, 1)[-1]
+
+
+def _like(prefix: str) -> str:
+    return prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 class Catalog:
     def __init__(self, db: Database, prefs, changed):
         self.db = db
@@ -238,57 +265,126 @@ class Catalog:
                 self.db.execute("UPDATE filament_spools SET filament_id = ? WHERE id = ?", (fid, s["id"]))
 
     # ---- places ----------------------------------------------------------
+    # A place can sit inside another, up to three levels (e.g. Garage › Shelf A › Top). It is stored as its whole
+    # path, in filament_locations.name and in a spool's location, so "Top" can exist on two shelves and nothing
+    # else in the app (Spoolman API, labels, search) needs to know about levels.
     def locations(self) -> list[dict]:
         named = self.db.query("SELECT * FROM filament_locations ORDER BY position, name COLLATE NOCASE")
         counts = {r["location"].lower(): r for r in self.db.query(
             "SELECT location, COUNT(*) AS spools, COALESCE(SUM(remaining_g), 0) AS grams FROM filament_spools "
             "WHERE state NOT IN ('empty', 'loaded') AND location != '' GROUP BY location COLLATE NOCASE")}
-        out, seen = [], set()
+        rows, seen = [], set()
         for r in named:
-            c = counts.get(r["name"].lower())
-            out.append({"id": r["id"], "name": r["name"], "spools": c["spools"] if c else 0, "grams": round(c["grams"]) if c else 0})
+            rows.append({"id": r["id"], "name": r["name"], "position": r["position"]})
             seen.add(r["name"].lower())
         for key, c in sorted(counts.items()):
             if key not in seen:  # typed on a spool but never added to the list
-                out.append({"id": None, "name": c["location"], "spools": c["spools"], "grams": round(c["grams"])})
+                rows.append({"id": None, "name": c["location"], "position": 10 ** 6})
+        # tree order: each place right after its parent, siblings in their own order
+        by_parent: dict[str, list[dict]] = {}
+        for r in rows:
+            by_parent.setdefault(parent_of(r["name"]).lower(), []).append(r)
+        out = []
+
+        def walk(key: str, depth: int):
+            for r in by_parent.get(key, []):
+                c = counts.get(r["name"].lower())
+                own_n, own_g = (c["spools"], c["grams"]) if c else (0, 0)
+                pre = r["name"].lower() + SEP.lower()
+                inside = [x for k, x in counts.items() if k.startswith(pre)]
+                out.append({"id": r["id"], "name": r["name"], "leaf": leaf_of(r["name"]), "parent": parent_of(r["name"]),
+                            "depth": depth, "spools": own_n, "grams": round(own_g),
+                            "total_spools": own_n + sum(x["spools"] for x in inside),
+                            "total_grams": round(own_g + sum(x["grams"] for x in inside))})
+                walk(r["name"].lower(), depth + 1)
+        walk("", 0)
+        # a place whose parent is not a place (an old spool typed "A › B" by hand): at the end, at the top level
+        missing = [r for r in rows if r["name"] not in {o["name"] for o in out}]
+        for r in missing:
+            c = counts.get(r["name"].lower())
+            out.append({"id": r["id"], "name": r["name"], "leaf": leaf_of(r["name"]), "parent": parent_of(r["name"]),
+                        "depth": 0, "spools": c["spools"] if c else 0, "grams": round(c["grams"]) if c else 0,
+                        "total_spools": c["spools"] if c else 0, "total_grams": round(c["grams"]) if c else 0})
         return out
 
-    def add_location(self, name: str) -> dict:
-        name = (name or "").strip()[:60]
-        if not name:
+    def add_location(self, name: str, parent: str = "") -> dict:
+        raw = f"{parent}{SEP}{name}" if parent and (name or "").strip() else name
+        path = clean_place(raw)
+        if not path:
             raise ValueError(tr("Give the place a name"))
-        if not self.db.one("SELECT 1 FROM filament_locations WHERE name = ? COLLATE NOCASE", (name,)):
-            pos = (self.db.one("SELECT MAX(position) AS m FROM filament_locations") or {}).get("m") or 0
-            self.db.execute("INSERT INTO filament_locations (name, position) VALUES (?, ?)", (name, pos + 1))
+        if len([x for x in _SPLIT.split(raw or "") if x.strip()]) > MAX_DEPTH:
+            raise ValueError(tr("Places can be at most three levels deep"))
+        self._ensure(path)
         self.changed()
-        return {"name": name}
+        return {"name": path}
 
-    def rename_location(self, old: str, new: str):
-        new = (new or "").strip()[:60]
+    def _ensure(self, path: str):
+        """The place and every place it sits in."""
+        parts = path.split(SEP)
+        for i in range(1, len(parts) + 1):
+            p = SEP.join(parts[:i])
+            if not self.db.one("SELECT 1 FROM filament_locations WHERE name = ? COLLATE NOCASE", (p,)):
+                pos = (self.db.one("SELECT MAX(position) AS m FROM filament_locations") or {}).get("m") or 0
+                self.db.execute("INSERT INTO filament_locations (name, position) VALUES (?, ?)", (p, pos + 1))
+
+    def ensure_location(self, path: str | None) -> str:
+        """Clean what was typed or picked for a spool, and add it to the list of places. Returns the clean path."""
+        path = clean_place(path)
+        if path:
+            self._ensure(path)
+        return path
+
+    def rename_location(self, old: str, new: str, parent: str | None = None):
+        """new is the new name at the same level ("Shelf B"), or a whole path to move it ("Garage › Shelf B").
+        With parent ("" = top level) it also moves to that place."""
+        new = (new or "").strip()
         if not new:
             raise ValueError(tr("Give the place a name"))
-        clash = self.db.one("SELECT id FROM filament_locations WHERE name = ? COLLATE NOCASE", (new,))
-        if clash and new.lower() != old.lower():
-            raise ValueError(tr("{name} is already there", name=new))
-        if self.db.one("SELECT 1 FROM filament_locations WHERE name = ? COLLATE NOCASE", (old,)):
-            self.db.execute("UPDATE filament_locations SET name = ? WHERE name = ? COLLATE NOCASE", (new, old))
-        else:
-            self.add_location(new)
-        self.db.execute("UPDATE filament_spools SET location = ? WHERE location = ? COLLATE NOCASE", (new, old))
+        old = clean_place(old)
+        up = parent_of(old) if parent is None else clean_place(parent)
+        target = clean_place(new if _has_sep(new) and parent is None else (f"{up}{SEP}{new}" if up else new))
+        if not target:
+            raise ValueError(tr("Give the place a name"))
+        if target.lower().startswith(old.lower() + SEP.lower()):
+            raise ValueError(tr("A place can't go inside itself"))
+        below = [r["name"] for r in self.db.query("SELECT name FROM filament_locations WHERE lower(name) LIKE lower(?) ESCAPE '\\'",
+                                                   (_like(old + SEP),))]
+        if max([n.count(SEP) for n in below] + [old.count(SEP)]) - old.count(SEP) + target.count(SEP) >= MAX_DEPTH:
+            raise ValueError(tr("Places can be at most three levels deep"))
+        clash = self.db.one("SELECT id FROM filament_locations WHERE name = ? COLLATE NOCASE", (target,))
+        if clash and target.lower() != old.lower():
+            raise ValueError(tr("{name} is already there", name=leaf_of(target)))
+        if not self.db.one("SELECT 1 FROM filament_locations WHERE name = ? COLLATE NOCASE", (old,)):
+            self._ensure(old)
+        if parent_of(target):
+            self._ensure(parent_of(target))
+        n = len(old)
+        like = _like(old + SEP)
+        # the place itself and everything inside it, on the list and on the spools
+        self.db.execute("UPDATE filament_locations SET name = ? || substr(name, ?) WHERE name = ? COLLATE NOCASE "
+                        "OR lower(name) LIKE lower(?) ESCAPE '\\'", (target, n + 1, old, like))
+        self.db.execute("UPDATE filament_spools SET location = ? || substr(location, ?) WHERE location = ? COLLATE NOCASE "
+                        "OR lower(location) LIKE lower(?) ESCAPE '\\'", (target, n + 1, old, like))
         self.changed()
 
     def delete_location(self, name: str):
-        """The place goes; its spools stay, without a place."""
-        self.db.execute("DELETE FROM filament_locations WHERE name = ? COLLATE NOCASE", (name,))
-        self.db.execute("UPDATE filament_spools SET location = '' WHERE location = ? COLLATE NOCASE", (name,))
+        """The place goes, with the places inside it. Their spools move to the place it sat in (or to no place)."""
+        name = clean_place(name) or (name or "")
+        like, up = _like(name + SEP), parent_of(name)
+        self.db.execute("DELETE FROM filament_locations WHERE name = ? COLLATE NOCASE OR lower(name) LIKE lower(?) ESCAPE '\\'",
+                        (name, like))
+        self.db.execute("UPDATE filament_spools SET location = ? WHERE location = ? COLLATE NOCASE "
+                        "OR lower(location) LIKE lower(?) ESCAPE '\\'", (up, name, like))
         self.changed()
 
     def order_locations(self, names: list[str]):
         for i, n in enumerate(names):
+            n = clean_place(n)
+            if not n:
+                continue
             if not self.db.one("SELECT 1 FROM filament_locations WHERE name = ? COLLATE NOCASE", (n,)):
-                self.db.execute("INSERT INTO filament_locations (name, position) VALUES (?, ?)", (n.strip()[:60], i))
-            else:
-                self.db.execute("UPDATE filament_locations SET position = ? WHERE name = ? COLLATE NOCASE", (i, n))
+                self._ensure(n)
+            self.db.execute("UPDATE filament_locations SET position = ? WHERE name = ? COLLATE NOCASE", (i, n))
         self.changed()
 
     # ---- own fields ------------------------------------------------------

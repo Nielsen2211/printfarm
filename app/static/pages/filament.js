@@ -9,7 +9,7 @@ import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "../modal.js";
 import { currencySelect } from "../money.js";
 import { combo } from "../combo.js";
 import { STATE_LABEL, STATE_PILL, MATERIALS, COLORS, WEIGHTS, sw, spoolName, spoolLong, fmtM, extraInputs, readExtra, extraRows } from "../filament-common.js";
-import { cat, loadCatalog, drawTypes, drawPlaces, filamentFinder, bindFinder, placeOptions, settingsExtras, typeDetail } from "../filament-catalog.js";
+import { cat, loadCatalog, drawTypes, drawPlaces, filamentFinder, bindFinder, placeCombo, inPlace, settingsExtras, typeDetail } from "../filament-catalog.js";
 import "../filament-labels.js";
 
 const TABS = [["", t("Overview")], ["spools", t("Spools")], ["places", t("Places")], ["printers", t("In the printers")],
@@ -18,12 +18,14 @@ const TABS = [["", t("Overview")], ["spools", t("Spools")], ["places", t("Places
 let data = null;          // last /api/filament/overview
 let spools = [];          // all spools (not empty)
 let tab = "";
-let filter = { state: "all", q: "", group: null };
+let filter = { state: "all", q: "", group: null, place: "" };  // place: a place and the places inside it, "-" = no place
 const picked = new Set();  // spools ticked in the list (labels, move)
 let refreshTimer = null, tickTimer = null;
 
 const cur = () => data?.settings?.currency || "kr";
 const isHere = () => location.hash.startsWith("#/filament");
+// Storage places (shelves, dry boxes) are optional: by default all spools are one shared stock (Settings tab).
+const usePlaces = () => !!data?.settings?.places;
 
 // ---------------------------------------------------------------- entry
 registerPage({
@@ -64,15 +66,18 @@ async function loadUsed() { used = (await act(() => api("/api/filament/spools?on
 
 // what the catalog tabs need from this page
 const ctx = { get spools() { return spools; }, get data() { return data; }, reload: () => load(), spoolForm: (...a) => spoolForm(...a),
-  spoolDetail: (id) => spoolDetail(id), cur: () => cur() };
+  spoolDetail: (id) => spoolDetail(id), cur: () => cur(),
+  showPlace: (name) => { filter.place = name; filter.state = "all"; } };
 
 function draw() {
   const body = $("#fbody");
   if (!body) return;
+  const placesTab = $('#ftabs a[href="#/filament/places"]');
+  if (placesTab) placesTab.hidden = !usePlaces();
   if (tab === "spools") return drawSpools(body);
   if (tab === "printers") return drawPrinters(body);
   if (tab === "settings") return drawSettings(body);
-  if (tab === "places") return drawPlaces(body, ctx);
+  if (tab === "places" && usePlaces()) return drawPlaces(body, ctx);
   if (tab === "types") return drawTypes(body, ctx);
   drawOverview(body);
 }
@@ -200,13 +205,17 @@ function drawSpools(body) {
   const fieldText = (s) => Object.values(s.extra || {}).join(" ");
   const src = filter.state === "used" ? used : spools;
   const list = src.filter((s) => (filter.state === "all" || filter.state === "used" || s.state === filter.state || (filter.state === "low" && s.low) || (filter.state === "needs_drying" && s.needs_drying))
+    && (!filter.place || (filter.place === "-" ? !s.location && s.state !== "loaded" : s.state !== "loaded" && inPlace(s.location, filter.place)))
     && (!q || `${s.id} #${s.id} ${s.brand} ${s.material} ${s.color_name} ${s.location} ${s.printer_name || ""} ${s.lot_nr || ""} ${s.note || ""} ${fieldText(s)}`.toLowerCase().includes(q)));
   for (const id of [...picked]) if (!src.some((s) => s.id === id)) picked.delete(id);
   body.innerHTML = `<div class="toolbar">${chips.filter(([k]) => k === "all" || counts[k]).map(([k, l]) =>
       `<button class="chip" data-st="${k}" aria-pressed="${filter.state === k}">${l}${k === "used" && filter.state !== "used" ? "" : `<span class="n">${counts[k] || 0}</span>`}</button>`).join("")}
-      <span class="spacer"></span><div class="field" style="min-width:220px"><input id="q" type="search" placeholder="${t("Search colour, brand, place…")}" value="${esc(filter.q)}"></div></div>
+      <span class="spacer"></span>${usePlaces() && cat.places.length ? `<div class="field"><select id="fplace" aria-label="${t("Place")}">
+        <option value="">${t("All places")}</option>${cat.places.map((p) => `<option value="${esc(p.name)}" ${p.name === filter.place ? "selected" : ""}>${"\u00a0\u00a0".repeat(p.depth)}${esc(p.leaf || p.name)}</option>`).join("")}
+        <option value="-" ${filter.place === "-" ? "selected" : ""}>${t("No place")}</option></select></div>` : ""}
+      <div class="field" style="min-width:220px"><input id="q" type="search" placeholder="${t("Search colour, brand, place…")}" value="${esc(filter.q)}"></div></div>
     <div class="f-bulk" ${picked.size ? "" : "hidden"}><strong>${t("{n} chosen", { n: picked.size })}</strong><span class="spacer"></span>
-      <button class="btn sm" id="b-label">${icon("tag")}${t("Print labels")}</button><button class="btn sm" id="b-move">${icon("pin")}${t("Move")}</button>
+      <button class="btn sm" id="b-label">${icon("tag")}${t("Print labels")}</button>${usePlaces() ? `<button class="btn sm" id="b-move">${icon("pin")}${t("Move")}</button>` : ""}
       <button class="btn sm ghost" id="b-none">${t("Clear")}</button></div>
     <div class="panel table-wrap">${list.length ? `<table><thead><tr><th class="f-pick"><input type="checkbox" id="pick-all" aria-label="${t("Choose all")}" ${list.every((s) => picked.has(s.id)) ? "checked" : ""}></th><th>${t("Spool")}</th><th class="hide-sm">${t("Status")}</th><th>${t("Back")}</th><th class="hide-sm">${t("Where")}</th><th class="hide-sm">${t("Price/kg")}</th></tr></thead><tbody>
       ${list.map((s) => `<tr class="click" data-id="${s.id}"><td class="f-pick"><input type="checkbox" data-pick="${s.id}" aria-label="#${s.id}" ${picked.has(s.id) ? "checked" : ""}></td><td><div style="display:flex;gap:.6rem;align-items:center">${sw(s, "sm")}<div><strong>${esc(spoolName(s))}</strong>
@@ -232,7 +241,9 @@ function drawSpools(body) {
   if (all) all.onchange = () => { list.forEach((s) => all.checked ? picked.add(s.id) : picked.delete(s.id)); drawSpools(body); };
   $("#b-none").onclick = () => { picked.clear(); drawSpools(body); };
   $("#b-label").onclick = () => printLabels([...picked]);
-  $("#b-move").onclick = () => moveForm([...picked]);
+  if ($("#b-move")) $("#b-move").onclick = () => moveForm([...picked]);
+  const fp = $("#fplace");
+  if (fp) fp.onchange = () => { filter.place = fp.value; drawSpools(body); };
   const qi = $("#q");
   qi.oninput = () => { filter.q = qi.value; drawSpools(body); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   body.querySelectorAll("tr[data-id]").forEach((r) => r.onclick = () => spoolDetail(+r.dataset.id));
@@ -282,6 +293,9 @@ function drawSettings(body) {
       <div class="field"><label for="kwh">${t("Electricity price per kWh")}</label><input id="kwh" type="number" step="0.01" min="0" value="${s.kwh_price}"></div>
       <div class="field"><label for="w">${t("Printer power use (watts)")}</label><input id="w" type="number" min="0" value="${s.printer_watts}"><span class="hint">${t("Average while printing. Typically 100-150 W for PLA, 200-350 W for ABS/ASA with a hot bed.")}</span></div>
     </div>
+    <label class="toggle-row" style="padding:.2rem 0;cursor:pointer"><span class="ti">${icon("pin")}</span>
+      <div><strong>${t("Storage places")}</strong><p>${t("Shelves and dry boxes, so you know where each spool is. Off: all spools are one shared stock.")}</p></div>
+      <span class="switch"><input type="checkbox" id="fplaces" ${s.places ? "checked" : ""}><span></span></span></label>
     <div class="field"><label for="low">${t("Warn when a spool in a printer has less than (grams)")}</label><input id="low" type="number" min="0" value="${s.low_g}" style="max-width:160px"></div>
     <div class="btn-row"><span class="spacer"></span><button class="btn primary" type="submit">${t("Save")}</button></div></form>
     <div id="f-extras" style="max-width:640px;margin-top:1.2rem"></div>`;
@@ -290,7 +304,7 @@ function drawSettings(body) {
     e.preventDefault();
     const r = await act(() => api("/api/filament/settings", { method: "PUT", body: {
       default_price_per_kg: +$("#dp").value || 0, currency: $("#cu").value, kwh_price: +$("#kwh").value || 0,
-      printer_watts: +$("#w").value || 0, low_g: +$("#low").value || 0 } }), t("Saved"));
+      printer_watts: +$("#w").value || 0, low_g: +$("#low").value || 0, places: $("#fplaces").checked } }), t("Saved"));
     if (r) load();
   };
 }
@@ -400,9 +414,10 @@ function printLabels(ids) {
 function moveForm(ids) {
   const m = openModal(`<h2>${ids.length === 1 ? t("Move spool #{id}", { id: ids[0] }) : t("Move {n} spools", { n: ids.length })}</h2>
     <form class="form" id="mf"><div class="field"><label for="mloc">${t("Place")}</label>
-      <input id="mloc" list="mplaces" maxlength="60" placeholder="${t("e.g. Shelf A, Dry box 1")}" autocomplete="off">${placeOptions("mplaces")}</div>
+      <input id="mloc" maxlength="130" placeholder="${t("Pick or type a place")}"></div>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Move")}</button></div></form>`);
   m.querySelector("[data-close]").onclick = closeModal;
+  placeCombo(m.querySelector("#mloc"));
   m.querySelector("#mloc").focus();
   m.querySelector("#mf").onsubmit = async (e) => {
     e.preventDefault();
@@ -456,12 +471,13 @@ function loadForm(spool, printerId = null, slot = null, hint = null) {
 
 function unloadForm(s) {
   const m = openModal(`<h2>${t("Take {name} out", { name: spoolName(s) })}</h2><form class="form" id="uf">
-    <div class="field"><label for="loc">${t("Where are you putting it?")} <span class="hint">(${t("optional")})</span></label><input id="loc" value="${esc(s.location)}" placeholder="${t("e.g. Dry box 1, Shelf A")}" list="uplaces" autocomplete="off">${placeOptions("uplaces")}</div>
+    ${usePlaces() ? `<div class="field"><label for="loc">${t("Where are you putting it?")} <span class="hint">(${t("optional")})</span></label><input id="loc" value="${esc(s.location)}" maxlength="130" placeholder="${t("Pick or type a place")}"></div>` : ""}
     <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Cancel")}</button><button class="btn primary">${t("Take out")}</button></div></form>`);
+  if (m.querySelector("#loc")) placeCombo(m.querySelector("#loc"));
   m.querySelector("[data-close]").onclick = closeModal;
   m.querySelector("#uf").onsubmit = async (e) => {
     e.preventDefault();
-    const r = await act(() => api(`/api/filament/spools/${s.id}/unload`, { method: "POST", body: { location: m.querySelector("#loc").value.trim() } }), t("The spool was taken out"));
+    const r = await act(() => api(`/api/filament/spools/${s.id}/unload`, { method: "POST", body: m.querySelector("#loc") ? { location: m.querySelector("#loc").value.trim() } : {} }), t("The spool was taken out"));
     if (r) { closeModal(); load(); }
   };
 }
@@ -523,7 +539,7 @@ function spoolForm(spool = null, preset = {}) {
       ${isEdit ? `<div class="field"><label for="remaining">${t("Left (grams)")}</label><input id="remaining" type="number" min="0" value="${Math.round(v.remaining_g)}" style="max-width:180px"></div>` :
       `<div class="two"><div class="field"><label>${t("State")}</label><div class="picks" id="sts">${["sealed", "opened", "dried"].map((x) => `<button type="button" data-v="${x}" aria-pressed="${x === v.state}">${STATE_LABEL[x]}</button>`).join("")}</div></div>
         <div class="field"><label for="count">${t("Number of spools")}</label><input id="count" type="number" min="1" max="100" value="1" style="max-width:110px"></div></div>`}
-      <div class="field"><label for="location">${t("Placement")} <span class="hint">(${t("optional")})</span></label><input id="location" value="${esc(v.location)}" maxlength="60" placeholder="${t("e.g. Shelf A, Dry box 1")}" list="fplaces" autocomplete="off">${placeOptions("fplaces")}</div>
+      ${usePlaces() ? `<div class="field"><label for="location">${t("Placement")} <span class="hint">(${t("optional")})</span></label><input id="location" value="${esc(v.location)}" maxlength="130" placeholder="${t("Pick or type a place")}"></div>` : ""}
       <details class="more"><summary>${t("More settings")}</summary><div class="form" style="margin-top:.6rem">
         <div class="two"><div class="field"><label for="empty">${t("Empty spool weighs (g)")}</label><input id="empty" type="number" min="0" value="${v.empty_spool_g}"><span class="hint">${t("Used when you weigh the spool. Plastic spools usually weigh 200-260 g, cardboard 140-180 g.")}</span></div>
         <div class="field"><label for="dia">${t("Diameter (mm)")}</label><select id="dia"><option ${v.diameter == 1.75 ? "selected" : ""}>1.75</option><option ${v.diameter == 2.85 ? "selected" : ""}>2.85</option></select></div></div>
@@ -576,6 +592,7 @@ function spoolForm(spool = null, preset = {}) {
   // picking a filament from the finder fills in the form
   const finder = m.querySelector(".f-finder");
   if (finder) bindFinder(finder);
+  if (m.querySelector("#location")) placeCombo(m.querySelector("#location"));
   // brand: a list of the brands you use and every maker in the community database; picking one fills in
   // what that maker usually sells (your own last spool of it first), unless you already picked a filament above
   combo(brand, { items: brandItems, empty: t("Nothing found. Type the brand."), newText: (q) => t("New brand: {name}", { name: q }),
@@ -621,7 +638,7 @@ function spoolForm(spool = null, preset = {}) {
     const body = {
       material: mat.value.trim(), color_name: cn.value.trim(), color_hex: ch.value, brand: brand.value.trim(),
       price: +price.value || 0, net_weight_g: +net.value || 1000, empty_spool_g: +m.querySelector("#empty").value || 0,
-      diameter: +m.querySelector("#dia").value, location: m.querySelector("#location").value.trim(), note: m.querySelector("#note").value,
+      diameter: +m.querySelector("#dia").value, location: m.querySelector("#location")?.value.trim(), note: m.querySelector("#note").value,
       lot_nr: m.querySelector("#lot").value.trim(), color_hexes: hexes.length > 1 ? hexes : [], extra: readExtra(m),
     };
     if (linked) body.filament_id = linked;

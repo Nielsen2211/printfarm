@@ -149,9 +149,10 @@ def test_places(client):
     b = add_spool(client)
     client.post("/api/filament/places", json={"name": "Dry box"})
     places = client.get("/api/filament/places").json()
-    assert [(p["name"], p["spools"]) for p in places] == [("Dry box", 0), ("Shelf A", 1)]
+    # a place typed on a spool joins the list
+    assert [(p["name"], p["spools"]) for p in places] == [("Shelf A", 1), ("Dry box", 0)]
     client.post("/api/filament/spools/move", json={"ids": [a["id"], b["id"]], "location": "Dry box"})
-    assert {p["name"]: p["spools"] for p in client.get("/api/filament/places").json()} == {"Dry box": 2}
+    assert {p["name"]: p["spools"] for p in client.get("/api/filament/places").json()} == {"Shelf A": 0, "Dry box": 2}
     client.put("/api/filament/places/rename", json={"old": "Dry box", "new": "Dry box 1"})
     assert client.get(f"/api/filament/spools/{a['id']}").json()["location"] == "Dry box 1"
     # a loaded spool moved to a place comes out of the printer

@@ -280,7 +280,9 @@ function labelsPage(main, kind, only) {
   };
   draw();
   // storage places are optional: the tab only shows when there are places to label
-  if (!places && moduleOn("filament")) api("/api/filament/places").then((l) => { hasPlaces = l.some((x) => x.id != null); draw(); }).catch(() => {});
+  // and storage places are turned on (Filament settings; off = one shared stock)
+  if (!places && moduleOn("filament")) Promise.all([api("/api/filament/settings"), api("/api/filament/places")])
+    .then(([st, l]) => { hasPlaces = !!st.places && l.some((x) => x.id != null); draw(); }).catch(() => {});
   labelItems(kind).then((list) => {
     items = list;
     if (!only) picked = new Set(list.map((x) => x.id));

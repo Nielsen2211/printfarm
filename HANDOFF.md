@@ -112,6 +112,17 @@ What it does today (all merged to `main`):
   stock counts, then every maker in SpoolmanDB (`GET /api/filament/makers`); a new brand can still be typed. Picking one
   fills material, net weight, empty spool weight and diameter from your last spool of that brand, else from SpoolmanDB
   (`GET /api/filament/makers/info`).
+- Places inside places (branch `storage-places`): Filament → Places can nest up to three levels (e.g. Garage › Shelf A
+  › Top; "New place inside" on a card, "Inside" when renaming moves it). Stored as the whole path with " › "
+  (`SEP`, `clean_place` in `app/filament/catalog.py`) in `filament_locations.name` and `filament_spools.location`, so no
+  migration, the same name can sit on two shelves, and the Spoolman API just sees a longer location. Renaming or moving a
+  place renames everything inside it; deleting one deletes the places inside and moves their spools to the parent.
+  A place typed or picked on a spool joins the list (`Catalog.ensure_location`). Placement in Add spools, Move and
+  Take out is a drop-down of places (`placeCombo`); the Spools tab filters by place including the places inside, and a
+  place's name on the Places tab opens that filter.
+  Places are optional (Rasmus, 2026-12-08: "one shared stock" by default): Filament → Settings → Storage places
+  (`places` in the filament prefs, `FilamentService.settings()`; unset = on only when places or spool locations already
+  exist). Off hides the Places tab, the placement fields, Move and the place filter.
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 - QR codes on printers (branch `printer-qr`, 2026-12-08): Printers → "QR codes" (or "QR code" in the printer window)
