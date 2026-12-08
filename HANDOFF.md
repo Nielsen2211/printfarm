@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.0.
+and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.0.1.
 
 ## 1. What Spoolmill is
 
@@ -183,12 +183,12 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 6. Open and next work (in priority order)
 
-1. **Publish release v0.5.0.** `__version__` is 0.5.0 on `main` and v0.5.0 was never published, so it ships all of
-   #43-#48 (slicing, slicer settings, slicing in the queue, two-question setup, AGPL license). Rasmus presses Publish at
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.0&target=main&title=Spoolmill%200.5.0
-   Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.0.img.xz` + Imager manifest),
-   Windows `.exe`, Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. v0.4.0 is the last published release.
-   For the next release after that, bump `__version__` (0.6.0) first.
+1. **Publish release v0.5.0.1.** v0.5.0 was published by Rasmus on 2026-12-08. 0.5.0.1 (his choice of number) adds the
+   Grafit look (PR #64). Rasmus presses Publish at
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.0.1&target=main&title=Spoolmill%200.5.0.1
+   Afterwards check that the release has the Pi image (`spoolmill-pi-0.5.0.1.img.xz` + Imager manifest), Windows `.exe`,
+   Mac `.pkg`, Linux `.deb`/`.rpm` and the Docker image. Four-part numbers work everywhere checked (update check compares
+   number tuples, so 0.5.0.1 > 0.5.0 and 0.5.1 > 0.5.0.1); for the next release bump `__version__` to 0.6.0 (or 0.5.1).
 2. **Test slicing with the real OrcaSlicer** (pinned 2.5.3, `app/slicer/engine.py`). Never run against the real binary.
    Linux build needs glibc 2.38 (Pi OS **Trixie** 64-bit, Debian 13, Ubuntu 24.04; not Bookworm). Best done on
    Rasmus' CachyOS machine or a Pi with Trixie. Check presets per printer, the `--arrange 0` placement from the 3D view,
