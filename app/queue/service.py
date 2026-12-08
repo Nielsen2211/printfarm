@@ -387,9 +387,12 @@ class QueueService:
             " JOIN library_files f ON f.id = i.file_id ORDER BY r.started_at DESC LIMIT ?", (limit,))
 
     # ---------------------------------------------------------------- matching
-    def fits(self, pv: dict, it: dict) -> tuple[bool, str | None]:
-        """Can printer ``pv`` (manager.printer_view) print queue item ``it`` (item view)?"""
-        if it["held"]:
+    def fits(self, pv: dict, it: dict, now: bool = True) -> tuple[bool, str | None]:
+        """Can printer ``pv`` (manager.printer_view) print queue item ``it`` (item view)?
+
+        ``now=False`` leaves out what changes by itself or with a spool swap (hold, AMS, matchers):
+        a printer that fails then can never print the item as it is."""
+        if now and it["held"]:
             return False, tr("On hold")
         if it["printer_id"] is not None and it["printer_id"] != pv["id"]:
             return False, tr("Only for {printer}", printer=it.get('printer_name') or tr("another printer"))
@@ -415,6 +418,8 @@ class QueueService:
                 return False, tr("Sliced for {model}. Files with more filaments aren't sliced again",
                                  model=it['printer_model'])
             return False, tr("Sliced for {model}", model=it['printer_model'])
+        if not now:
+            return True, None
         ams = (pv["state"].get("extra") or {}).get("ams") or []
         if ams and it["filaments"]:
             for f in it["filaments"]:
@@ -432,6 +437,23 @@ class QueueService:
             if not ok:
                 return False, why
         return True, None
+
+    def blocked(self, it: dict, views: list[dict] | None = None) -> str | None:
+        """Why no printer can ever print the item as it is (wrong model, file type, ...), else None.
+        Such items are left out of the time the whole queue is done."""
+        if it["status"] != "queued" or not it["remaining"]:
+            return None
+        views = views if views is not None else self.manager.all_views()
+        if not views:
+            return tr("No printers added")
+        reasons = [self.fits(v, it, now=False) for v in views]
+        if any(ok for ok, _ in reasons):
+            return None
+        model = tr("Sliced for {model}", model=it.get("printer_model") or "")
+        if all((why or "").startswith(model) and " · " not in why for _, why in reasons):
+            return tr("It is sliced for {model}, and none of your printers is one. Slice it again for one of them.",
+                      model=it["printer_model"])
+        return reasons[0][1]
 
     def why_waiting(self, it: dict, views: list[dict] | None = None) -> str | None:
         """Short Danish reason why an item is not printing now, for the UI."""

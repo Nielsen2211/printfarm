@@ -262,3 +262,24 @@ def test_plan_next_visit_includes_paused_and_error_printers(client):
     assert att[paused]["status"] == "paused" and att[paused]["reason"]
     assert att[broken]["status"] == "error" and att[broken]["reason"]
     assert all("attention" in r for r in plan["rounds"])
+
+
+def test_item_no_printer_can_print_is_flagged_and_left_out_of_eta(client):
+    """A file sliced for a printer you don't have says so plainly, instead of "Over 2 days"."""
+    client.put("/api/queue/settings", json={"auto": False})
+    add_sim(client, "A", model="Ender-3")
+    add_sim(client, "B", model="MK4S")
+    f = upload(client)  # sliced for P1S
+    a = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
+    it = next(i for i in client.get("/api/queue/items").json() if i["id"] == a["id"])
+    assert it["blocked"] == "It is sliced for P1S, and none of your printers is one. Slice it again for one of them."
+    assert client.get(f"/api/queue/items/{a['id']}").json()["blocked"] == it["blocked"]
+
+    # A printer that fits, only not right now (held item), is not "can't be printed"
+    b = add_sim(client, "C", model="P1S")
+    client.patch(f"/api/queue/items/{a['id']}", json={"held": True})
+    it = client.get(f"/api/queue/items/{a['id']}").json()
+    assert it["blocked"] is None and it["waiting"]
+    # Pinned to the one printer that fits: still printable
+    client.patch(f"/api/queue/items/{a['id']}", json={"held": False, "printer_id": b})
+    assert client.get(f"/api/queue/items/{a['id']}").json()["blocked"] is None

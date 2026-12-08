@@ -236,6 +236,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         views = manager.all_views()
         for it in items:
             it["waiting"] = queue.why_waiting(it, views) if it["status"] == "queued" else None
+            it["blocked"] = queue.blocked(it, views)
         return items
 
     @r.post("/api/queue/items", status_code=201)
@@ -253,6 +254,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     def get_item(iid: int):
         it = queue.item(iid) or nf()
         it["waiting"] = queue.why_waiting(it) if it["status"] == "queued" else None
+        it["blocked"] = queue.blocked(it)
         it["fits"] = [{"printer_id": v["id"], "printer": v["name"], "ok": ok, "reason": why,
                        "slices": ok and queue._slices(v, it)}
                       for v in manager.all_views() for ok, why in [queue.fits(v, {**it, "held": False})]]
