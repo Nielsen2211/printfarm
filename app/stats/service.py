@@ -1,4 +1,5 @@
-"""Print statistics: success rate, print hours, filament use and cost, and why prints fail."""
+"""Print statistics: success rate, print hours, filament use and cost, why prints fail,
+how long finished printers wait for the plate to be cleared, and how much each printer is used."""
 from __future__ import annotations
 
 import time
@@ -33,13 +34,21 @@ class StatsService:
         self.db = db
         self.manager = manager
         self.costs = cost_prefs  # shares kwh_price, printer_watts, currency with the filament module
+        self._waiting: dict[int, int] = {}  # printer id -> job that ended and is waiting for its plate to be cleared
 
     # ---- events -----------------------------------------------------
     def on_event(self, event: str, pid: int, data: dict):
+        if event == "plate_cleared" or (event == "state_changed" and data.get("new") == "idle"
+                                        and data.get("old") in ("finished", "failed")):
+            self._cleared(pid, guess=True)
+        elif event == "job_started":
+            self._cleared(pid, guess=False)  # a new print on a full plate: the wait ended at the latest now
         if event != "job_finished" or data.get("job_id") is None:
             return
         rt = getattr(self.manager, "printers", {}).get(pid)
         st = rt.state if rt else None
+        if st is not None and st.status.value in ("finished", "failed"):
+            self._waiting[pid] = data["job_id"]  # the plate now has to be cleared
         error = st.error if st else None
         progress = st.progress if st else None
         reason = _guess_reason(error) if data.get("outcome") != "success" else None
@@ -48,6 +57,22 @@ class StatsService:
             "ON CONFLICT(job_id) DO UPDATE SET error=excluded.error, progress=excluded.progress, "
             "reason=COALESCE(stats_job_notes.reason, excluded.reason)",
             (data["job_id"], error, progress, reason))
+
+    def _cleared(self, pid: int, guess: bool):
+        """The plate of ``pid`` was cleared: remember when, on the print that was waiting for it.
+        ``guess``: after a restart we don't know which print waited, so take the printer's last finished one."""
+        job_id = self._waiting.pop(pid, None)
+        if job_id is None and guess:
+            last = self.db.one("SELECT id, ended_at, outcome FROM print_jobs WHERE printer_id = ? "
+                               "ORDER BY started_at DESC LIMIT 1", (pid,))
+            if last and last["ended_at"] and last["outcome"] in ("success", "failed"):
+                job_id = last["id"]
+        if job_id is None:
+            return
+        self.db.execute(
+            "INSERT INTO stats_job_notes (job_id, cleared_at) VALUES (?,?) "
+            "ON CONFLICT(job_id) DO UPDATE SET cleared_at=COALESCE(stats_job_notes.cleared_at, excluded.cleared_at)",
+            (job_id, time.time()))
 
     def set_note(self, job_id: int, reason: str | None, note: str | None):
         if not self.db.one("SELECT 1 FROM print_jobs WHERE id = ?", (job_id,)):
@@ -84,7 +109,7 @@ class StatsService:
             where.append("j.id = ?")
             params.append(job_id)
         rows = self.db.query(
-            f"""SELECT j.*, p.name AS printer_name, n.error, n.progress, n.reason, n.note,
+            f"""SELECT j.*, p.name AS printer_name, n.error, n.progress, n.reason, n.note, n.cleared_at,
                        m.est_time_s, m.filename,
                        (SELECT COALESCE(SUM(grams), 0) FROM filament_usage u WHERE u.job_id = j.id) AS grams,
                        (SELECT COALESCE(SUM(cost), 0) FROM filament_usage u WHERE u.job_id = j.id) AS filament_cost,
@@ -95,6 +120,8 @@ class StatsService:
                 WHERE {' AND '.join(where)} ORDER BY j.started_at DESC LIMIT ?""", (*params, limit))
         kwh_price, watts = self.costs.get("kwh_price"), self.costs.get("printer_watts")
         now = time.time()
+        waiting_now = {pid: job for pid, job in self._waiting.items()
+                       if (rt := getattr(self.manager, "printers", {}).get(pid)) and rt.row.get("plate_clear_pending")}
         for r in rows:
             hours = ((r["ended_at"] or now) - r["started_at"]) / 3600
             r["hours"] = round(hours, 3)
@@ -104,6 +131,13 @@ class StatsService:
             r["filament_cost"] = round(r["filament_cost"], 2)
             r["cost"] = round(r["filament_cost"] + r["energy_cost"], 2)
             r["usage_known"] = r.pop("usage_rows") > 0
+            # how long the finished print sat on the plate before someone (or a plate changer) cleared it
+            if r["cleared_at"] and r["ended_at"]:
+                r["wait_hours"] = round(max(0.0, r["cleared_at"] - r["ended_at"]) / 3600, 3)
+            elif r["ended_at"] and waiting_now.get(r["printer_id"]) == r["id"]:
+                r["wait_hours"] = round(max(0.0, now - r["ended_at"]) / 3600, 3)  # still waiting
+            else:
+                r["wait_hours"] = None
         return rows
 
     def job(self, job_id: int) -> dict | None:
@@ -135,7 +169,13 @@ class StatsService:
                 "cost": round(sum(j["cost"] for j in items), 2),
                 "waste_grams": round(sum(j["grams"] for j in items if j["outcome"] != "success")),
                 "waste_cost": round(sum(j["cost"] for j in items if j["outcome"] != "success"), 2),
+                **wait(items),
             }
+
+        def wait(items):
+            w = [j["wait_hours"] for j in items if j["wait_hours"] is not None]
+            return {"waits": len(w), "wait_hours": round(sum(w), 1),
+                    "avg_wait_min": round(60 * sum(w) / len(w)) if w else None}
 
         totals = agg(jobs)
         totals["avg_cost_success"] = round(sum(j["cost"] for j in done if j["outcome"] == "success") / totals["success"], 2) \
@@ -152,13 +192,18 @@ class StatsService:
                             "hours": a["hours"]})
 
         per_printer = []
-        names = {p["id"]: p["name"] for p in self.db.list_printers()}
+        printers = self.db.list_printers()
         by_printer = defaultdict(list)
         for j in jobs:
             by_printer[j["printer_id"]].append(j)
-        for pid, name in names.items():
-            a = agg(by_printer.get(pid, []))
-            a.update(printer_id=pid, name=name, utilization=round(min(100.0, 100 * a["hours"] / (days * 24)), 1))
+        now = time.time()
+        for p in printers:
+            a = agg(by_printer.get(p["id"], []))
+            # share of the period the printer printed or stood finished waiting, counted from when it was added
+            span = max(3600.0, now - max(since, p.get("created_at") or since)) / 3600
+            a.update(printer_id=p["id"], name=p["name"],
+                     utilization=round(min(100.0, 100 * a["hours"] / span), 1),
+                     waiting=round(min(100.0, 100 * a["wait_hours"] / span), 1))
             per_printer.append(a)
         per_printer.sort(key=lambda a: (-(a["failed"]), a["name"]))
 

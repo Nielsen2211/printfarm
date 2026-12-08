@@ -86,4 +86,10 @@ addTranslations("da", {
   "No prints match": "Ingen print passer",
   "Show all prints": "Vis alle print",
   "Newest {n} prints": "De nyeste {n} print",
+  "waiting for the plate": "venter på tom plade",
+  "in total": "i alt",
+  "Waited": "Ventede",
+  "Average time from finished until the plate was cleared": "Gennemsnitlig tid fra færdig til pladen blev tømt",
+  "Done, waiting for the plate": "Færdig, venter på tom plade",
+  "{p}% waiting": "{p}% venter",
 });

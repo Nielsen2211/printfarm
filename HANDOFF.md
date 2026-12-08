@@ -36,6 +36,9 @@ What it does today (all merged to `main`):
 - Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
   under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
+- Statistics also show how long finished printers waited for the plate to be cleared (avg per printer + total) and
+  utilisation per printer (printing vs. done-and-waiting, counted from when the printer was added). The clear time is
+  stored as `stats_job_notes.cleared_at` (migration 16), set on `plate_cleared`, idle-after-finish or the next print start.
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
   Discord, webhook. ntfy was removed on purpose (Rasmus dislikes it).
   Each kind can be turned on/off per recipient; besides prints/errors/filament there are "offline during a print"

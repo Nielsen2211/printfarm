@@ -63,14 +63,13 @@ function draw() {
       ${kpi(`${fmtNum(T.hours, 0)}<small> ${t("h")}</small>`, t("print time"), `${fmtNum(T.kwh, 0)} kWh`)}
       ${kpi(fmtG(T.grams), t("filament used"), T.waste_grams ? `${fmtG(T.waste_grams)} ${t("wasted on failures")}` : "")}
       ${kpi(fmtMoney(T.cost, cur()), t("cost"), T.avg_cost_success == null ? "" : `${fmtMoney(T.avg_cost_success, cur())} ${t("per finished print")}`)}
+      ${T.avg_wait_min == null ? "" : kpi(fmtDur(T.avg_wait_min * 60), t("waiting for the plate"), `${t("on average")} · ${fmtNum(T.wait_hours, T.wait_hours < 10 ? 1 : 0)} ${t("h")} ${t("in total")}`, T.avg_wait_min > 60 ? "warn" : "")}
     </section>
     <section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Prints per day")}</h2></div>
       ${dayChart(sum.per_day)}
       <div class="legend"><span><i style="background:var(--done)"></i>${t("Finished")}</span><span><i style="background:var(--failed)"></i>${t("Failed")}</span><span><i style="background:var(--offline)"></i>${t("Stopped")}</span></div></section>
-    <div class="cols wide">
-      <section class="card"><div class="card-head"><h2>${t("Why do prints fail?")}</h2></div>${reasons()}</section>
-      <section class="panel table-wrap"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Printers")}</h2></div>${printers()}</section>
-    </div>
+    <section class="panel table-wrap" style="margin-bottom:1.2rem"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("Printers")}</h2></div>${printers()}</section>
+    <section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Why do prints fail?")}</h2></div>${reasons()}</section>
     <section class="panel table-wrap" style="margin-bottom:1.2rem"><div class="card-head" style="padding:1rem 1rem 0"><h2>${t("What does printing cost?")}</h2>
       <span class="spacer"></span><span class="hint">${t("Average for finished prints")}</span></div>${items()}</section>
     ${sum.materials.length ? `<section class="card" style="margin-bottom:1.2rem"><div class="card-head"><h2>${t("Filament used per colour")}</h2></div>${materials()}</section>` : ""}
@@ -143,10 +142,22 @@ function reasons() {
 function printers() {
   const rows = sum.per_printer.filter((p) => p.jobs);
   if (!rows.length) return `<p class="hint">–</p>`;
-  return `<table><thead><tr><th>${t("Printer")}</th><th>${t("Print")}</th><th>${t("Success")}</th><th class="hide-sm">${t("Hours")}</th><th class="hide-sm">${t("Utilisation")}</th></tr></thead><tbody>
+  const anyWait = rows.some((p) => p.waits);
+  return `<table><thead><tr><th>${t("Printer")}</th><th>${t("Print")}</th><th class="hide-sm">${t("Success")}</th><th class="hide-sm">${t("Hours")}</th>${anyWait ? `<th class="hide-sm">${t("Waited")}</th>` : ""}<th>${t("Utilisation")}</th></tr></thead><tbody>
     ${rows.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td class="num">${p.jobs}${p.failed ? ` <span class="badge st-failed">${p.failed === 1 ? t("1 failure") : t("{n} failures", { n: p.failed })}</span>` : ""}</td>
-      <td class="num">${p.success_rate == null ? "–" : fmtNum(p.success_rate, 0) + "%"}</td><td class="num hide-sm">${fmtNum(p.hours, 0)}</td>
-      <td class="hide-sm" style="min-width:90px"><div class="bar"><i style="width:${p.utilization}%"></i></div><span class="hint">${fmtNum(p.utilization, 0)}%</span></td></tr>`).join("")}</tbody></table>`;
+      <td class="num hide-sm">${p.success_rate == null ? "–" : fmtNum(p.success_rate, 0) + "%"}</td><td class="num hide-sm">${fmtNum(p.hours, 0)}</td>
+      ${anyWait ? `<td class="num hide-sm" style="white-space:nowrap" title="${t("Average time from finished until the plate was cleared")}">${p.avg_wait_min == null ? "–" : fmtDur(p.avg_wait_min * 60)}</td>` : ""}
+      <td style="min-width:120px;white-space:nowrap">${useBar(p)}</td></tr>`).join("")}</tbody></table>
+    <div class="legend" style="padding:0 1rem .9rem"><span><i style="background:var(--accent)"></i>${t("Printing")}</span>${anyWait ? `<span><i style="background:var(--paused)"></i>${t("Done, waiting for the plate")}</span>` : ""}</div>`;
+}
+
+/** How much of the period a printer printed (accent) and stood finished waiting for the plate (orange). */
+function useBar(p) {
+  const wait = Math.min(p.waiting || 0, 100 - p.utilization);
+  const waitTxt = wait >= 0.5 ? t("{p}% waiting", { p: fmtNum(wait, 0) }) : "";
+  const title = `${fmtNum(p.utilization, 0)}%${waitTxt ? ` · ${waitTxt}` : ""}`;
+  return `<div class="bar" style="display:flex" title="${esc(title)}"><i style="width:${p.utilization}%;border-radius:0"></i><i style="width:${wait}%;background:var(--paused);border-radius:0"></i></div>`
+    + `<span class="hint">${fmtNum(p.utilization, 0)}%${waitTxt ? `<span class="hide-sm"> · ${waitTxt}</span>` : ""}</span>`;
 }
 
 function items() {
