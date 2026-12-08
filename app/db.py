@@ -645,6 +645,10 @@ MIGRATIONS: list[str] = [
     );
     ALTER TABLE auth_sessions ADD COLUMN user_id INTEGER REFERENCES auth_users(id) ON DELETE CASCADE;
     """,
+    # 16: statistics: when the plate was cleared after a print, to show how long finished printers waited
+    """
+    ALTER TABLE stats_job_notes ADD COLUMN cleared_at REAL;
+    """,
 ]
 
 
