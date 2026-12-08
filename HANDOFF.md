@@ -50,8 +50,11 @@ What it does today (all merged to `main`):
 - **Pages must be light and not look AI-generated**: plain, tool-like, few boxes, few lines, no generic gradients,
   no emoji, no wordy text. Reuse the patterns in `DESIGN.md` (`.set-list`, `.svc-pick`, `.kpis`, `.biz-facts`, ...).
 - **One product family**: Hobby, Small business, Print farm and In-house have the same setup, layout and patterns.
-  Bigger profiles only add features. Owners never see the word "profile"; setup asks "Who do you print for?".
-- **Quick setup**: login first, one plain question, printers, done. Optional things (notifications, filament price,
+  Bigger profiles only add features. Owners never see the word "profile" or the profile names: setup asks two
+  plain questions ("How many printers do you have?" 1 / 2 to 9 / 10 or more, and "Do you print for other people?"
+  no / I sell prints / colleagues at work), picks "1" and "no" in advance, and Spoolmill works out the profile itself
+  (`profileFor` in `app/static/setup.js`; selling with 10+ printers = farm).
+- **Quick setup**: login first, two plain questions, printers, done. Optional things (notifications, filament price,
   remote access, business details) come after setup, on their own pages or the Get started list, not in the wizard.
   Demo printers are a developer option only (`python run.py --demo`).
 - Adding a printer must be "ridiculously easy" and feel made for every brand.

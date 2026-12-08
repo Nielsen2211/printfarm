@@ -22,7 +22,7 @@ registerPage({
         <p class="muted" style="margin:.3rem 0 0">${t("English is the main language. Phone notifications use the language you pick here.")}</p></div>
         ${languagePicker()}</div></section>
       <section class="card pad-lg form">
-        <h2>${t("Who do you print for?")}</h2>
+        <h2>${t("Do you print for other people?")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Decides which features are on to begin with. Changing it never deletes anything.")}</p>
         <div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
           <button class="choice" data-p="${k}" aria-pressed="${audienceOf(s.profile) === k}"><span class="check">${icon("check")}</span>
