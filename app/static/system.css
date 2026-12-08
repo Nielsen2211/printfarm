@@ -39,3 +39,9 @@
 .sys-ok .i { color: var(--done); } .sys-warn .i { color: var(--paused); }
 .sys-more { margin: .9rem 0 0; }
 .sys-more[open] > summary { margin-bottom: .6rem; }
+
+/* ---- off-site backup (offsite.js) ---- */
+.off .off-row { padding: 0; border: 0; background: none; }
+.off .off-row p { margin: .2rem 0 0; }
+.off .off-ok { margin: .5rem 0 0; }
+.off-pick { margin: .8rem 0 1rem; }

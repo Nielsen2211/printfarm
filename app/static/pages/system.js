@@ -7,6 +7,7 @@ import { $, $$, act, api, confirmModal, esc, icon, pageHead, toast } from "../ui
 import { openModal, closeModal } from "../modal.js";
 import { LOCALE, t } from "../i18n.js";
 import { mountOsCard } from "../osupdate.js";
+import { mountOffsite, reloadOffsite } from "../offsite.js";
 
 const KIND = {
   manual: t("Taken by you"),
@@ -46,7 +47,7 @@ function contents(b) {
   return parts.join(" · ") + (b.includes_files ? "" : ` · ${t("without print files")}`);
 }
 
-let info = null, backups = [], checkError = "", checking = false, root = null, osEl = null;
+let info = null, backups = [], checkError = "", checking = false, root = null, osEl = null, offEl = null;
 
 registerPage({
   id: "system", title: "Backup & update", icon: "shield", order: 95, nav: false,
@@ -58,13 +59,16 @@ registerPage({
       + `<div id="sysbody"><div class="empty"><span class="spinner"></span></div></div>`;
     osEl = document.createElement("div");
     const offOs = mountOsCard(osEl);
+    offEl = document.createElement("div");
+    const offSite = mountOffsite(offEl, { onChange: () => load() });
     load(true);
     const off = onMessage("system.update", (m) => {
       if (m.status) showProgress(m.status);
       if (m.restarting) waitForRestart(m.reason);
       if (m.backups || m.check) load();
+      if (m.backups) reloadOffsite();
     });
-    return () => { off(); offOs(); root = null; osEl = null; };
+    return () => { off(); offOs(); offSite(); root = null; osEl = null; offEl = null; };
   },
 });
 
@@ -95,8 +99,9 @@ function draw() {
   const body = $("#sysbody", root);
   if (!body) return;
   body.innerHTML = `<div class="stack sys">${info.restored ? `<div class="alert ok">${icon("check")}<span>${t("The backup from {date} is restored. Welcome back!", { date: esc(fmtDate(info.restored.created_at || info.restored.restored_at)) })}</span></div>` : ""}
-    ${versionCard()}<div id="os-slot"></div>${backupCard()}${backupList()}${moveCard()}</div>`;
+    ${versionCard()}<div id="os-slot"></div>${backupCard()}<div id="off-slot"></div>${backupList()}${moveCard()}</div>`;
   if (osEl) $("#os-slot", body).replaceWith(osEl);
+  if (offEl) $("#off-slot", body).replaceWith(offEl);
   bind(body);
 }
 
@@ -183,9 +188,6 @@ function backupCard() {
       <label class="toggle-row"><span class="ti">${icon("layers")}</span>
         <div><strong>${t("Include print files")}</strong><p>${t("Turn off if backups get too big.")}</p></div>
         <span class="switch"><input type="checkbox" data-pref="include_files" ${s.include_files ? "checked" : ""}><span></span></span></label>
-      <div class="toggle-row" style="cursor:default"><span class="ti">${icon("download")}</span>
-        <div><strong>${t("Also save a copy somewhere else")}</strong><p>${t("E.g. a USB stick, so a broken SD card doesn't take the backups with it.")}</p>
-        <div class="sys-fields"><input class="input" style="flex:1" data-pref="copy_to" value="${esc(s.copy_to)}" placeholder="/media/usb/spoolmill"></div></div></div>
     </div></details>
     <input type="file" id="sysfile" accept=".zip,application/zip" hidden>
   </section>`;
