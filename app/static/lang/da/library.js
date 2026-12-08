@@ -2,6 +2,8 @@
 import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
+  "Find a model online": "Find en model online",
+  "No file yet?": "Har du ingen fil endnu?",
   "or click to choose. Spoolmill takes sliced .gcode, .bgcode and .3mf files from Bambu Studio, OrcaSlicer, PrusaSlicer and Cura and reads print time, filament and picture by itself.":
     "eller klik for at vælge. Spoolmill tager slicede .gcode-, .bgcode- og .3mf-filer fra Bambu Studio, OrcaSlicer, PrusaSlicer og Cura og læser selv printtid, filament og billede.",
   "3D models (.stl, .step, .obj) must be sliced first.": "3D-modeller (.stl, .step, .obj) skal slices først.",
