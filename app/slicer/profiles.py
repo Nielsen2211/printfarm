@@ -7,7 +7,8 @@ catalog is built from that instead, so the names always match the slicer that ru
 
 Catalog shape (short keys keep the file small):
     {"version": "2.5.3",
-     "machines":  [{"n": name, "v": vendor, "m": printer_model, "z": nozzle, "dp": default quality, "df": [default filaments]}],
+     "machines":  [{"n": name, "v": vendor, "m": printer_model, "z": nozzle, "dp": default quality, "df": [default filaments],
+                   "b": [x0, y0, width, depth, height] of the bed or null}],
      "processes": [{"n": name, "lh": layer height, "c": [machine index, ...]}],
      "filaments": [{"n": name, "t": type, "c": [machine index, ...] | null (any printer)}]}
 """
@@ -112,6 +113,22 @@ def _cond_ok(cond: str, m: dict) -> bool | None:
     return any(any_or)
 
 
+def _bed(c: dict) -> list | None:
+    """[x0, y0, width, depth, height] in mm from printable_area / printable_height."""
+    pts = []
+    for p in c.get("printable_area") or []:
+        try:
+            x, y = str(p).lower().split("x")
+            pts.append((float(x), float(y)))
+        except ValueError:
+            continue
+    if len(pts) < 3:
+        return None
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    h = _num(c.get("printable_height")) or 0
+    return [round(min(xs), 2), round(min(ys), 2), round(max(xs) - min(xs), 2), round(max(ys) - min(ys), 2), round(h, 2)]
+
+
 def build_catalog(root: Path, version: str) -> dict:
     """Read an OrcaSlicer ``resources/profiles`` folder (the JSON tree) into the catalog."""
     root = Path(root)
@@ -140,7 +157,7 @@ def build_catalog(root: Path, version: str) -> dict:
             df = c.get("default_filament_profile") or []
             machines.append({"n": name, "v": vendor, "m": c.get("printer_model") or "",
                              "z": _num(c.get("nozzle_diameter")), "dp": c.get("default_print_profile") or "",
-                             "df": df if isinstance(df, list) else [df]})
+                             "df": df if isinstance(df, list) else [df], "b": _bed(c)})
 
     def compat(c: dict, vendor: str | None = None):
         lst = c.get("compatible_printers") or []

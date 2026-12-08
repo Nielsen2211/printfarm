@@ -337,6 +337,17 @@ macOS universal dmg. The Linux build needs glibc 2.38+ (Raspberry Pi OS Trixie, 
 - Installers: `install.sh` installs the libraries OrcaSlicer needs (`python -m app.slicer packages apt|dnf|pacman|zypper`)
   and with `--with-slicer` OrcaSlicer itself (the Pi image does); Docker has the libraries and downloads OrcaSlicer into
   `/data`; Windows/macOS download it with one click. Backups skip `<data>/slicer`.
+- 3D views (`static/viewer3d.js`, drawn in the browser with three.js so the Pi only sends files). three.js is
+  `static/vendor/three.min.js`, a cut-down build made by `scripts/three/build.sh` from `scripts/three/entry.js`
+  (checked in, no build step at run time; loaded only when a view opens).
+  - Plate view: the slice dialog shows STL/OBJ models on the printer's plate (bed size `b` per printer in the
+    catalog). Drag to move, turn 90°, lay flat, size in %. If the person changed anything, the job gets
+    `place` = {`m`: 3x3 turn+size, row by row, `c`: middle on the plate}; `models.place_mesh()` does the same sums
+    as the browser, writes a placed STL and OrcaSlicer runs with `--arrange 0` (with copies > 1 it arranges).
+  - Layer view: `preview.py` reads a `.gcode` or sliced `.gcode.3mf` once into `<data>/slicer/preview/` (points +
+    one byte per line for its kind: wall, infill, support...). `GET /api/slicer/preview/{id}` gives the layer index,
+    `.../layers?start=&end=` the raw layers. The browser fetches only the layers shown (fewer on a phone). Shown after
+    slicing and from the "Layers" button in the library.
 - Tests use `tests/fake_orca/orca-slicer`, which checks the arguments and presets like the real one.
 
 ## Printer firmware (`app/firmware/`)

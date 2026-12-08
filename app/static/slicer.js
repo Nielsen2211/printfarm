@@ -6,6 +6,7 @@ import { $, act, api, esc, icon, toast } from "./ui.js";
 import { moduleOn, onMessage, printersList } from "./store.js";
 import { registerSettingsSection } from "./extensions.js";
 import { counter, openModal, segmented, wireCounters, wireSegmented } from "./queue-common.js";
+import { layerView, plateView } from "./viewer3d.js";
 
 export const MODEL_FILE = /\.(stl|obj|step|stp|3mf)$/i;
 export const slicerOn = () => moduleOn("slicer");
@@ -24,16 +25,38 @@ onMessage("slicer.update", (m) => {
 });
 
 const fmtMm = (s) => s ? s.map((v) => Math.round(v)).join(" × ") + " mm" : "";
+/** Files the layer view can show: plain G-code and sliced Bambu .gcode.3mf. */
+export const hasLayers = (f) => slicerOn() && f.sliced && /\.(gcode|3mf)$/i.test(f.filename || "");
+const VIEWABLE = /\.(stl|obj)$/i;
+
+/** A sliced file layer by layer, in its own window. */
+export function layersDialog(f) {
+  let v = null;
+  const { el } = openModal(`<div class="sl-dialog"><h2>${esc(f.name)}</h2><div class="sl-view sl-view-lg" id="sl-lv"></div></div>`,
+    { wide: true, onClose: () => v?.destroy() });
+  layerView($("#sl-lv", el), { fileId: f.id }).then((x) => { v = x; });
+}
+
 export const modelFacts = (f) => f.model?.size_mm ? [`<span>${icon("box")}${fmtMm(f.model.size_mm)}</span>`] : [];
 
 // ---------------------------------------------------------------- the dialog
 export async function sliceDialog(file, { onDone, openFile } = {}) {
   const st = await act(() => api("/api/slicer/status"));
   if (!st) return;
-  const { el, close } = openModal(`<div class="sl-dialog"><h2>${t("Slice {name}", { name: esc(file.name) })}</h2><div id="sl-body"></div></div>`,
-    { onClose: () => { open = null; } });
+  const viewable = st.installed && VIEWABLE.test(file.filename);
+  let view = null, viewState = null, alive = true;
+  const { el, close } = openModal(`<div class="sl-dialog"><h2>${t("Slice {name}", { name: esc(file.name) })}</h2>
+      <div class="${viewable ? "sl-cols" : ""}">${viewable ? `<div class="sl-view" id="sl-view"></div>` : ""}<div id="sl-body"></div></div></div>`,
+    { wide: viewable, onClose: () => { open = null; alive = false; view?.destroy(); } });
   const body = $("#sl-body", el);
   if (!st.installed) return drawInstall(body, st, () => { close(); sliceDialog(file, { onDone, openFile }); });
+  const viewBox = $("#sl-view", el);
+  if (viewable) {
+    plateView(viewBox, { url: `/api/library/files/${file.id}/download`, name: file.filename, bed: null,
+      onChange: (s) => { viewState = s; } })
+      .then((v) => { if (!alive) return v.destroy(); view = v; if (state.opts?.bed) v.setBed(state.opts.bed); })
+      .catch(() => { viewBox.innerHTML = `<p class="v3d-wait">${t("Can't show this model")}</p>`; });
+  }
 
   const printers = printersList().filter((p) => (p.capabilities || []).includes("print"));
   const projectSettings = /\.3mf$/i.test(file.filename) && !!file.printer_model;
@@ -43,6 +66,7 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
     const q = state.printer !== "other" ? `printer_id=${state.printer}` : `machine=${encodeURIComponent(state.machine)}`;
     state.opts = await act(() => api(`/api/slicer/options?${q}`));
     if (state.opts && state.printer !== "other") state.machine = state.opts.machine;
+    if (state.opts?.bed) view?.setBed(state.opts.bed);
     draw();
   };
 
@@ -98,6 +122,7 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
     const mach = $("#sl-mach", body);
     if (mach) mach.onchange = async () => {
       state.opts = await act(() => api(`/api/slicer/options?machine=${encodeURIComponent(mach.value)}${state.printer !== "other" ? `&printer_id=${state.printer}` : ""}`));
+      if (state.opts?.bed) view?.setBed(state.opts.bed);
       draw();
     };
     const ty = $("#sl-type", body);
@@ -114,9 +139,12 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
     $("#sl-form", body).onsubmit = async (e) => {
       e.preventDefault();
       const inf = $("#sl-infill", body)?.value;
+      const copies = +($("#sl-copies", body)?.value || 1);
+      if (viewState && !viewState.fits) return toast(t("Too big for the plate"), "err");
+      const place = viewState?.changed && copies === 1 ? { m: viewState.m, c: viewState.c } : null;
       const req = { file_id: file.id, printer_id: state.printer === "other" ? null : state.printer,
         machine: o?.machine || "", process: $("#sl-proc", body)?.value || "", filament: $("#sl-fil", body)?.value || "",
-        supports: pick() || "off", infill: inf === "" || inf == null ? null : +inf, copies: +($("#sl-copies", body)?.value || 1),
+        supports: pick() || "off", infill: inf === "" || inf == null ? null : +inf, copies, place,
         use_file_settings: !!state.fileSettings };
       const j = await act(() => api("/api/slicer/jobs", { method: "POST", body: req }));
       if (j) progress(j);
@@ -134,6 +162,12 @@ export async function sliceDialog(file, { onDone, openFile } = {}) {
         $("#sl-close", body).onclick = close;
         $("#sl-open", body).onclick = () => { close(); openFile && openFile(j.result_id); };
         onDone && onDone(j);
+        if (viewBox && j.result_id) {     // the plate view becomes the sliced result, layer by layer
+          view?.destroy();
+          view = null;
+          viewBox.innerHTML = "";
+          layerView(viewBox, { fileId: j.result_id }).then((v) => { if (!alive) return v.destroy(); view = v; });
+        }
         return;
       }
       if (j.status === "failed" || j.status === "cancelled") {

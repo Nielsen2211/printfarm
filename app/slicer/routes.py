@@ -6,13 +6,14 @@ import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from ..i18n import tr
 from ..settings import Module, register_module
 from . import da  # noqa: F401 - Danish texts
 from .engine import SlicerError, check_platform
+from .preview import Previews
 from .service import SliceService
 
 register_module(Module("slicer", "Slicing",
@@ -31,6 +32,8 @@ class SliceIn(BaseModel):
     copies: int = Field(1, ge=1, le=50)
     plate: int = Field(0, ge=0, le=200)
     use_file_settings: bool = False
+    # from the plate view: {"m": [9 numbers, turn and size], "c": [x, y] middle on the plate}
+    place: dict | None = None
 
 
 class PathIn(BaseModel):
@@ -45,6 +48,9 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
     @asynccontextmanager
     async def lifespan(_app):
         await svc.start()
+        with contextlib.suppress(Exception):
+            ids = {r["id"] for r in db.query("SELECT id FROM library_files")}
+            await asyncio.to_thread(previews.prune, ids)
         yield
         await svc.stop()
 
@@ -114,9 +120,32 @@ def create_router(app, db, manager, data_dir: Path) -> APIRouter:
     def slice_file(p: SliceIn):
         try:
             return svc.submit(p.file_id, p.machine, p.process, p.filament, p.printer_id, p.supports, p.infill,
-                              p.copies, p.plate, p.use_file_settings)
+                              p.copies, p.plate, p.use_file_settings, place=p.place)
         except SlicerError as e:
             fail(e)
+
+    previews = Previews(svc.engine.root / "preview")
+
+    def gcode_file(fid: int):
+        f = app.state.library.get(fid)
+        if not f:
+            raise HTTPException(404, tr("File not found"))
+        return f, app.state.library.path(f)
+
+    @r.get("/api/slicer/preview/{fid}")
+    async def preview(fid: int):
+        """Layer index of a G-code file (or a sliced .gcode.3mf) for the layer view."""
+        f, path = gcode_file(fid)
+        data = await asyncio.to_thread(previews.index, fid, path, f["filename"])
+        if data is None:
+            raise HTTPException(409, tr("This file has no G-code to show"))
+        return data
+
+    @r.get("/api/slicer/preview/{fid}/layers")
+    async def preview_layers(fid: int, start: int = 0, end: int = 1):
+        f, path = gcode_file(fid)
+        data = await asyncio.to_thread(previews.chunk, fid, path, start, end)
+        return Response(data, media_type="application/octet-stream", headers={"Cache-Control": "private, max-age=3600"})
 
     @r.get("/api/slicer/jobs/{jid}")
     def job(jid: int):

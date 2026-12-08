@@ -194,6 +194,51 @@ def png(rgba: bytes, w: int, h: int) -> bytes:
             + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+def check_place(place) -> dict | None:
+    """Validate {"m": 3x3 matrix (9 numbers, row by row), "c": [x, y]} from the plate view; None if unusable."""
+    if not isinstance(place, dict):
+        return None
+    try:
+        m = [float(x) for x in place.get("m") or []]
+        c = [float(x) for x in place.get("c") or []]
+    except (TypeError, ValueError):
+        return None
+    if len(m) != 9 or len(c) != 2 or not all(math.isfinite(x) for x in m + c):
+        return None
+    det = (m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
+           + m[2] * (m[3] * m[7] - m[4] * m[6]))
+    if not (1e-6 <= det <= 1e6):       # no mirroring, no flattening; scale 1 % .. 10000 %
+        return None
+    return {"m": m, "c": c}
+
+
+def place_mesh(src: Path, name: str, dest: Path, place: dict) -> tuple[list[float], list[float]]:
+    """Turn and scale a model as in the plate view, put its middle at place["c"] and its bottom on z = 0.
+
+    Writes a binary STL. Returns the (min, max) corners on the plate. The browser does the same sums
+    (static/viewer3d.js transformed()), so the slice lands where the person put it."""
+    tris, _ = read_triangles(src, None, name)
+    if not tris:
+        raise ValueError("empty model")
+    m = place["m"]
+    pts = [(m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z)
+           for t in tris for (x, y, z) in t]
+    lo = [min(p[i] for p in pts) for i in range(3)]
+    hi = [max(p[i] for p in pts) for i in range(3)]
+    dx = place["c"][0] - (lo[0] + hi[0]) / 2
+    dy = place["c"][1] - (lo[1] + hi[1]) / 2
+    dz = -lo[2]
+    out = bytearray(b"Spoolmill placed model".ljust(80, b" "))
+    out += struct.pack("<I", len(tris))
+    rec = struct.Struct("<12fH")
+    for i in range(0, len(pts), 3):
+        a, b, c = pts[i], pts[i + 1], pts[i + 2]
+        out += rec.pack(0, 0, 0, a[0] + dx, a[1] + dy, a[2] + dz, b[0] + dx, b[1] + dy, b[2] + dz,
+                        c[0] + dx, c[1] + dy, c[2] + dz, 0)
+    dest.write_bytes(bytes(out))
+    return [lo[0] + dx, lo[1] + dy, 0.0], [hi[0] + dx, hi[1] + dy, hi[2] + dz]
+
+
 def cube_stl(mm: float = 20.0) -> bytes:
     """A small binary STL cube, for the slicer self-test."""
     s = mm

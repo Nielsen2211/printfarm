@@ -8,7 +8,7 @@ import { lang, t, LOCALE } from "../i18n.js";
 import { $, act, api, confirmModal, deferWhileTouching, emptyState, esc, fmtDur, icon, pageHead, toast } from "../ui.js";
 import { facts, fmtAt, fmtGrams, live, openModal, swatches } from "../queue-common.js";
 import { addDialog, printNowDialog } from "./queue.js";
-import { modelFacts, sliceable, sliceDialog, slicerOn } from "../slicer.js";
+import { hasLayers, layersDialog, modelFacts, sliceable, sliceDialog, slicerOn } from "../slicer.js";
 
 const PAGE = 60;
 const PRINT_EXT = /\.(gcode|3mf|gco|g|bgcode)$/i;
@@ -447,7 +447,8 @@ async function fileDialog(id, reload) {
         ${f.sliced_from ? `<p class="hint" style="margin-top:.5rem">${t("Sliced from")} <a href="#" id="fd-src">${esc(f.sliced_from.name)}</a>${f.sliced_from.settings ? ` · ${esc(f.sliced_from.settings)}` : ""}</p>` : ""}
         <div class="btn-row" style="margin-top:1rem">${sliceable(f) ? `<button class="btn primary" id="fd-slice">${icon("layers")}${t("Slice")}</button>`
           : `<button class="btn primary" id="fd-queue">${icon("plus")}${t("Add to queue")}</button>
-          <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button>`}</div>
+          <button class="btn" id="fd-now">${icon("play")}${t("Print now")}</button>
+          ${hasLayers(f) ? `<button class="btn" id="fd-layers">${icon("layers")}${t("Layers")}</button>` : ""}`}</div>
         ${f.queued.length ? `<p class="hint">${t("In the queue")}: ${f.queued.map((q) => `${q.remaining} ${t("pcs")}`).join(", ")}</p>` : ""}</div></div>
     ${f.model ? `<h3 class="q-h3">${t("3D model")}</h3><dl class="kv">
       ${f.model.size_mm ? `<dt>${t("Size")}</dt><dd>${f.model.size_mm.map((v) => Math.round(v * 10) / 10).join(" × ")} mm</dd>` : ""}
@@ -476,6 +477,8 @@ async function fileDialog(id, reload) {
   if (q) q.onclick = () => { close(); addDialog(f); };
   if (now) now.onclick = () => { close(); printNowDialog(null, f); };
   if (sl) sl.onclick = () => { close(); sliceDialog(f, { onDone: () => reload && reload(), openFile: (rid) => fileDialog(rid, reload) }); };
+  const lv = el.querySelector("#fd-layers");
+  if (lv) lv.onclick = () => { close(); layersDialog(f); };
   if (src) src.onclick = (e) => { e.preventDefault(); close(); fileDialog(f.sliced_from.file_id, reload); };
   el.querySelector("#fd-form").onsubmit = async (e) => {
     e.preventDefault();

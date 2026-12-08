@@ -3,6 +3,7 @@
 plate_1.gcode (and a sliced .3mf with --export-3mf) into --outputdir. FAKE_ORCA_FAIL=<code> makes it fail."""
 import json
 import os
+import struct
 import sys
 import zipfile
 from pathlib import Path
@@ -39,6 +40,15 @@ if os.environ.get("FAKE_ORCA_FAIL"):
     fail(int(os.environ["FAKE_ORCA_FAIL"]), "Nothing to be sliced")
 if not files or not Path(files[0]).exists():
     fail(-3, "The input files to the slicer are not found.")
+box = None
+if files[0].lower().endswith(".stl"):          # where the model sits, so tests can check the plate view's placement
+    raw = Path(files[0]).read_bytes()
+    n = struct.unpack_from("<I", raw, 80)[0]
+    if 84 + n * 50 == len(raw):
+        pts = [struct.unpack_from("<3f", raw, 84 + i * 50 + 12 + k * 12) for i in range(n) for k in range(3)]
+        box = [[min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]]
+        with open(log, "a") as fh:
+            fh.write(json.dumps({"model": box}) + "\n")
 filament = "PLA"
 for f in (opts.get("load-settings", "").split(";") + opts.get("load-filaments", "").split(";")):
     if not f:
@@ -69,10 +79,46 @@ gcode = f"""; HEADER_BLOCK_START
 ; printer_model = Bambu Lab P1S
 ; layer_height = 0.2
 ; nozzle_diameter = 0.4
+; printable_area = 0x0,256x0,256x256,0x256
+; printable_height = 250
 ; CONFIG_BLOCK_END
 G28
+M83
 G1 X10 Y10
+G1 Z0.2
+;TYPE:Outer wall
+G1 X20 Y10 E1
+G1 X20 Y20 E1
+;TYPE:Sparse infill
+G1 X10 Y20 E1
+G1 Z0.4
+G1 X12 Y12
+;TYPE:Outer wall
+G1 X18 Y12 E1
 """
+if box:      # walls and infill around the model's outline, so the layer view has something to show
+    lines = []
+    (x0, y0, _), (x1, y1, z1) = box
+    if "arrange" in opts and opts["arrange"] != "0":
+        w, d = x1 - x0, y1 - y0
+        x0, y0 = 128 - w / 2, 128 - d / 2
+        x1, y1 = x0 + w, y0 + d
+    z = 0.2
+    while z <= min(z1, 60) + 1e-6:
+        lines.append(f"G1 Z{z:.2f}")
+        for k, (inset, kind) in enumerate(((0, "Outer wall"), (0.45, "Inner wall"))):
+            a, b, c, e = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+            lines += [f"G1 X{a:.2f} Y{b:.2f}", f";TYPE:{kind}", f"G1 X{c:.2f} Y{b:.2f} E1", f"G1 X{c:.2f} Y{e:.2f} E1",
+                      f"G1 X{a:.2f} Y{e:.2f} E1", f"G1 X{a:.2f} Y{b:.2f} E1"]
+        solid = z < 0.7 or z > min(z1, 60) - 0.7
+        lines.append(";TYPE:" + ("Top surface" if solid else "Sparse infill"))
+        step, t = (0.45 if solid else 4), 0.0
+        while t < (x1 - x0) + (y1 - y0):
+            lines.append(f"G1 X{x0 + 0.9 + min(t, x1 - x0 - 1.8):.2f} Y{y0 + 0.9 + max(0, t - (x1 - x0 - 1.8)):.2f}")
+            lines.append(f"G1 X{x0 + 0.9 + max(0, t - (y1 - y0 - 1.8)):.2f} Y{y0 + 0.9 + min(t, y1 - y0 - 1.8):.2f} E1")
+            t += step
+        z += 0.2
+    gcode += "\n".join(lines) + "\n"
 (out / "plate_1.gcode").write_text(gcode)
 if "export-3mf" in opts:
     with zipfile.ZipFile(opts["export-3mf"], "w") as z:

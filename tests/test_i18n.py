@@ -24,7 +24,7 @@ SAME_IN_DANISH = {
 
 
 def js_files():
-    return [p for p in STATIC.rglob("*.js") if "lang" not in p.parts]
+    return [p for p in STATIC.rglob("*.js") if "lang" not in p.parts and "vendor" not in p.parts]
 
 
 def danish():

@@ -280,6 +280,7 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .sl-pct input { max-width: 8rem; }
 .sl-check { display: flex; align-items: center; gap: .5rem; font-size: .92rem; }
 .sl-bar { margin: .6rem 0 .9rem; }
+#sl-body > .alert + .btn-row { margin-top: 1rem; }
 .sl-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .sl-set > .hint { margin: .2rem 0 .8rem; }
 .sl-set code { overflow-wrap: anywhere; }
@@ -288,3 +289,33 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .sl-adv .form { margin-top: .7rem; max-width: 520px; }
 @media (max-width: 560px) { .sl-fil { grid-template-columns: minmax(0, 1fr); } }
 .sl-dialog .field > .segmented, .sl-dialog .field > .counter { align-self: flex-start; }
+
+/* 3D plate view and layer view (viewer3d.js) */
+.sl-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.q-modal.wide:has(.sl-cols) { width: min(980px, 100%); }
+.sl-view { position: relative; height: 380px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.sl-view-lg { height: min(70vh, 560px); }
+.sl-view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.v3d-wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-3); font-size: .9rem; padding: 1rem; text-align: center; }
+.v3d-tools { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.v3d-tools .btn { background: var(--panel); }
+.v3d-turn { display: inline-flex; align-items: center; gap: .2rem; padding-left: .3rem; color: var(--ink-3); }
+.v3d-turn .btn { min-width: 2.1rem; justify-content: center; }
+.v3d-size { display: inline-flex; align-items: center; gap: .25rem; font-size: .85rem; color: var(--ink-2); }
+.v3d-size input { width: 4rem; padding: .3rem .45rem; background: var(--panel); }
+.v3d-note { position: absolute; top: .5rem; left: .5rem; margin: 0; padding: .15rem .5rem; border-radius: 6px; background: var(--panel); font-size: .82rem; color: var(--ink-2); pointer-events: none; }
+.v3d-note b { color: var(--failed); font-weight: 600; margin-left: .3rem; }
+.v3d-layer { position: absolute; left: .7rem; right: .7rem; bottom: .55rem; display: flex; align-items: center; gap: .8rem; }
+.v3d-layer input { flex: 1; accent-color: var(--accent); }
+.v3d-at { font-size: .82rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v3d.dragging canvas { cursor: grabbing; }
+@media (max-width: 760px) {
+  .sl-cols { grid-template-columns: minmax(0, 1fr); }
+  .sl-view { height: 300px; }
+  .v3d-layer { flex-direction: column; align-items: stretch; gap: .2rem; }
+  .v3d-turn > .i { display: none; }
+  .v3d-tools { flex-wrap: nowrap; gap: .25rem; left: .4rem; right: .4rem; }
+  .v3d-tools .btn.sm { padding-left: .55rem; padding-right: .55rem; }
+  .v3d-turn .btn { min-width: 1.9rem; }
+  .v3d-size input { width: 3.3rem; padding: .3rem .35rem; }
+}

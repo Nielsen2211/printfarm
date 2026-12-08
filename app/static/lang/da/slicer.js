@@ -49,4 +49,17 @@ addTranslations("da", {
   "or click to choose. .gcode, .3mf, or 3D models (.stl, .obj, .step) to slice here.": "eller klik for at vælge. .gcode, .3mf eller 3D-modeller (.stl, .obj, .step), der skal slices her.",
   "{name} is sliced": "{name} er slicet",
   "Slice 3D models (STL, 3MF, OBJ, STEP) with OrcaSlicer right in the app.": "Slice 3D-modeller (STL, 3MF, OBJ, STEP) med OrcaSlicer direkte i appen.",
+  // 3D plate view and layer view (viewer3d.js)
+  "Lay the biggest flat side on the plate": "Læg den største flade side ned på pladen",
+  "Lay flat": "Læg fladt",
+  "Turn 90° around {axis}": "Drej 90° om {axis}",
+  "Size": "Størrelse",
+  "Reset": "Nulstil",
+  "Too big for the plate": "For stor til pladen",
+  "Reading the G-code…": "Læser G-code…",
+  "Nothing to show in this file": "Intet at vise i denne fil",
+  "Layer": "Lag",
+  "Layers": "Lag",
+  "Layer {n} of {total} · {z} mm": "Lag {n} af {total} · {z} mm",
+  "Can't show this model": "Kan ikke vise denne model",
 });

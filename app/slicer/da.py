@@ -56,4 +56,6 @@ add_translations("da", {
     "Slicing": "Slicing",
     "Slice 3D models (STL, 3MF, OBJ, STEP) with OrcaSlicer right in the app.":
         "Slice 3D-modeller (STL, 3MF, OBJ, STEP) med OrcaSlicer direkte i appen.",
+    "The model doesn't fit on the plate. Make it smaller or turn it.": "Modellen kan ikke være på pladen. Gør den mindre eller drej den.",
+    "This file has no G-code to show": "Filen har ingen G-code at vise",
 })

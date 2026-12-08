@@ -14,7 +14,7 @@ from ..i18n import tr
 from . import profiles as P
 from . import engine as E
 from .engine import Engine, SlicerError, explain_exit, result_json
-from .models import cube_stl
+from .models import check_place, cube_stl, place_mesh
 
 log = logging.getLogger(__name__)
 
@@ -101,6 +101,7 @@ class SliceService:
             "supports": mem.get("supports", "off"), "infill": mem.get("infill"),
             "output": "3mf" if wants_3mf(pv, pick) else "gcode", "matched": bool(candidates),
             "printer_model": (pv or {}).get("model") or "",
+            "bed": cat["machines"][mi].get("b") if mi is not None else None,
         }
         if mi is None:
             return out
@@ -155,7 +156,7 @@ class SliceService:
 
     def submit(self, file_id: int, machine: str, process: str, filament: str, printer_id: int | None = None,
                supports: str = "off", infill: int | None = None, copies: int = 1, plate: int = 0,
-               use_file_settings: bool = False, folder: str | None = None) -> dict:
+               use_file_settings: bool = False, folder: str | None = None, place: dict | None = None) -> dict:
         f = self.library.get(file_id)
         if not f:
             raise SlicerError(tr("File not found"))
@@ -174,6 +175,7 @@ class SliceService:
              "printer_name": (pv or {}).get("name"), "machine": machine, "process": process, "filament": filament,
              "supports": supports, "infill": infill, "copies": max(1, min(int(copies or 1), 50)),
              "plate": max(0, int(plate or 0)), "use_file_settings": bool(use_file_settings),
+             "place": check_place(place) if f["ext"] in (".stl", ".obj") else None,
              "output": "3mf" if wants_3mf(pv, machine or (f.get("printer_model") or "")) else "gcode",
              "folder": f["folder"] if folder is None else folder,
              "status": "waiting", "percent": 0, "message": "", "error": "", "result_id": None, "result_ids": [],
@@ -252,8 +254,14 @@ class SliceService:
         made: list[str] = []
         try:
             stem = re.sub(r"(\.gcode)?\.(3mf|stl|obj|step|stp)$", "", f["filename"], flags=re.I) or "print"
-            model = tmp / f"model{Path(f['filename']).suffix.lower()}"
-            shutil.copyfile(src, model)
+            placed = j.get("place") and j["copies"] == 1
+            if placed:
+                model = tmp / "model.stl"
+                lo, hi = await asyncio.to_thread(place_mesh, src, f["filename"], model, j["place"])
+                self._check_fits(j["machine"], lo, hi)
+            else:
+                model = tmp / f"model{Path(f['filename']).suffix.lower()}"
+                shutil.copyfile(src, model)
             out = tmp / "out"
             out.mkdir()
             args = [str(model)]
@@ -266,7 +274,8 @@ class SliceService:
                          "--load-filaments", ";".join(fils)]
             args += ["--slice", str(j["plate"]), "--outputdir", str(out), "--allow-newer-file", "--mstpp", "3600"]
             if f["ext"] != ".3mf":
-                args += ["--arrange", "1", "--ensure-on-bed"]
+                # placed in the plate view: keep it where it is; else let OrcaSlicer place it
+                args += ["--arrange", "0" if placed else "1", "--ensure-on-bed"]
                 if j["copies"] > 1:
                     args += ["--repetitions", str(j["copies"])]
             if j["output"] == "3mf":
@@ -298,6 +307,16 @@ class SliceService:
         finally:
             self.engine.cleanup_presets(made)
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def _check_fits(self, machine: str, lo: list, hi: list):
+        bed = next((m.get("b") for m in self.catalog()["machines"] if m["n"] == machine), None)
+        if not bed:
+            return
+        x0, y0, w, d, h = bed
+        tol = 0.5
+        if lo[0] < x0 - tol or lo[1] < y0 - tol or hi[0] > x0 + w + tol or hi[1] > y0 + d + tol \
+                or (h and hi[2] > h + tol):
+            raise SlicerError(tr("The model doesn't fit on the plate. Make it smaller or turn it."))
 
     @staticmethod
     def _pick_output(out: Path, stem: str, kind: str) -> list[Path]:

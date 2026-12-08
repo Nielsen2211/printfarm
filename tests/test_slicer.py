@@ -298,3 +298,124 @@ def test_self_test_with_fake(client):
     use_fake(client)
     r = client.post("/api/slicer/test").json()
     assert r["ok"] and r["gcode_lines"] > 3, r
+
+
+# ---------------------------------------------------------------- plate view and layer view
+def test_catalog_knows_the_plate_size():
+    cat = P.load_catalog()
+    p1s = next(m for m in cat["machines"] if m["n"] == "Bambu Lab P1S 0.4 nozzle")
+    assert p1s["b"] == [0, 0, 256, 256, 250]
+
+
+def test_place_mesh_turns_scales_and_moves(tmp_path):
+    from app.slicer.models import check_place, place_mesh
+    src = tmp_path / "c.stl"
+    src.write_bytes(cube_stl(20))
+    assert check_place({"m": [1, 0, 0, 0, 1, 0, 0, 0, -1], "c": [0, 0]}) is None      # a mirror
+    assert check_place({"m": [1, 0], "c": [0, 0]}) is None
+    assert check_place({"m": ["x"] * 9, "c": [0, 0]}) is None
+    # turn 90 degrees around X and double the size, middle at (100, 50)
+    pl = check_place({"m": [2, 0, 0, 0, 0, -2, 0, 2, 0], "c": [100, 50]})
+    lo, hi = place_mesh(src, "c.stl", tmp_path / "out.stl", pl)
+    assert [round(v, 3) for v in lo] == [80, 30, 0] and [round(v, 3) for v in hi] == [120, 70, 40]
+
+
+def test_slice_with_the_plate_view_placement(client):
+    use_fake(client)
+    pid = add_sim(client, "Bambu", model="P1S")
+    f = upload(client, "Krog.stl", cube_stl())
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["bed"] == [0, 0, 256, 256, 250]
+    base = {"file_id": f["id"], "printer_id": pid, "machine": o["machine"], "process": o["process"],
+            "filament": o["filament"]}
+    r = client.post("/api/slicer/jobs", json={**base, "place": {"m": [1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5], "c": [60, 200]}})
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "done", j
+    log = [json.loads(x) for x in (client.tmp / "orca.log").read_text().splitlines()]
+    args = log[0]["args"]
+    assert args[args.index("--arrange") + 1] == "0" and args[0].endswith("model.stl")
+    lo, hi = next(x["model"] for x in log if "model" in x)
+    assert [round(v, 2) for v in lo] == [45, 185, 0] and [round(v, 2) for v in hi] == [75, 215, 30]
+    # too big for the plate: a clear message, OrcaSlicer isn't asked
+    r = client.post("/api/slicer/jobs", json={**base, "place": {"m": [20, 0, 0, 0, 20, 0, 0, 0, 20], "c": [128, 128]}})
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "failed" and "fit" in j["error"]
+    # without a placement OrcaSlicer arranges it as before
+    (client.tmp / "orca.log").unlink()
+    j = wait_job(client, client.post("/api/slicer/jobs", json=base).json()["id"])
+    args = json.loads((client.tmp / "orca.log").read_text().splitlines()[0])["args"]
+    assert args[args.index("--arrange") + 1] == "1"
+
+
+GCODE = """; printable_area = 0x0,200x0,200x180,0x180
+; max_print_height = 190
+G90
+M82
+G92 E0
+G1 Z0.3 F600
+G1 X10 Y10
+;TYPE:External perimeter
+G1 X20 Y10 E1
+G1 X20 Y20 E2
+G1 Z0.5
+G1 X30 Y30
+G1 Z0.3
+;TYPE:Internal infill
+G1 X40 Y30 E3
+G1 Z0.5
+G1 E2.5 ; retract
+G1 X10 Y10
+G1 E3
+;TYPE:Support material
+G1 X20 Y10 E4
+G2 X30 Y20 I0 J10 E5
+G1 Z0.7
+G1 X10 Y10
+"""
+
+
+def test_gcode_preview_parse(tmp_path):
+    from app.slicer import preview as PV
+    import io
+    layers, info = PV.parse(io.StringIO(GCODE))
+    assert [round(z, 2) for z, _, _ in layers] == [0.3, 0.5]
+    z, xy, kinds = layers[0]
+    # first layer: two walls, then a jump (move) and infill at the same height after a z-hop
+    assert list(kinds) == [0, 1, 1, 0, 3]
+    assert xy[:6] == [10, 10, 20, 10, 20, 20]
+    z, xy, kinds = layers[1]
+    assert kinds[0] == 0 and set(kinds[1:]) == {5} and len(kinds) > 4          # the arc became several lines
+    assert abs(xy[-2] - 30) < 1e-6 and abs(xy[-1] - 20) < 1e-6
+    assert info["bed"] == [0, 0, 200, 180, 190]
+    assert PV.kind_of("Top surface") == 4 and PV.kind_of("Outer wall") == 1 and PV.kind_of("Sparse infill") == 3
+    assert PV.kind_of("WALL-INNER") == 2 and PV.kind_of("Bridge infill") == 7 and PV.kind_of("Custom") == 8
+
+
+def test_layer_view_api(client):
+    f = upload(client, "Krog.gcode", GCODE.encode())
+    idx = client.get(f"/api/slicer/preview/{f['id']}").json()
+    assert [ly[0] for ly in idx["layers"]] == [0.3, 0.5] and idx["bed"] == [0, 0, 200, 180, 190]
+    raw = client.get(f"/api/slicer/preview/{f['id']}/layers", params={"start": 0, "end": 1}).content
+    n = idx["layers"][0][2]
+    assert len(raw) == n * 9 + (-n) % 4
+    assert struct.unpack_from("<2f", raw, 0) == (10, 10) and raw[n * 8:n * 9] == bytes([0, 1, 1, 0, 3])
+    both = client.get(f"/api/slicer/preview/{f['id']}/layers", params={"start": 0, "end": 5}).content
+    assert len(both) == sum(ly[2] * 9 + (-ly[2]) % 4 for ly in idx["layers"])
+    # a sliced Bambu .3mf: the G-code inside it
+    buf = __import__("io").BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("Metadata/plate_1.gcode", GCODE)
+        z.writestr("3D/3dmodel.model", "<model/>")
+    g = upload(client, "Krog.gcode.3mf", buf.getvalue())
+    assert len(client.get(f"/api/slicer/preview/{g['id']}").json()["layers"]) == 2
+    # a model has no layers
+    m = upload(client, "Krog.stl", cube_stl())
+    assert client.get(f"/api/slicer/preview/{m['id']}").status_code == 409
+    assert client.get("/api/slicer/preview/9999").status_code == 404
+    # deleted files lose their preview when the app starts again
+    client.delete(f"/api/library/files/{f['id']}")
+    from app.slicer.preview import Previews
+    pv = Previews(client.tmp / "slicer" / "preview")
+    pv.prune({g["id"]})
+    assert not list((client.tmp / "slicer" / "preview").glob(f"{f['id']}-*"))
+    assert list((client.tmp / "slicer" / "preview").glob(f"{g['id']}-*"))
