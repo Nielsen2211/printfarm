@@ -91,3 +91,14 @@ td { padding: .55rem 1rem; }
 /* ---- queue ---- */
 .q-item { padding: .55rem .8rem; gap: .7rem; grid-template-columns: auto 52px minmax(0, 1fr) auto; }
 .q-thumb { width: 52px; height: 52px; border-radius: var(--r-sm); background: var(--bar-bg); }
+
+/* ---- brand logos on "Choose the printer type myself" (files + licences: static/brand-logos/README.md) ----
+   Logos keep their own colours, so they sit on a light tile in both modes, like uploaded logos do in dark. */
+.choice .brand-logo { background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.choice .brand-logo img { width: 28px; height: 28px; object-fit: contain; }
+.choice .brand-logo.wide { width: auto; justify-self: start; padding: 0 .7rem; }
+.choice .brand-logo.wide img { width: 96px; height: auto; }
+.choice .brand-mono { color: #2b2d31; font-weight: 800; font-size: 1.3rem; letter-spacing: -.02em; }
+.brand-tm { font-size: .78rem; margin: .8rem 0 0; }
+.brand-tm a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (prefers-color-scheme: dark) { .choice .brand-logo { background: #eceef0; border-color: transparent; } }
