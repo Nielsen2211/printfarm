@@ -301,3 +301,70 @@ def pick_filament(cat: dict, mi: int, ftype: str = "", brand_hint: str = "") -> 
                 0 if n.startswith("generic") else 1 if "basic" in n else 2,
                 len(n))
     return sorted(same, key=rank)[0]["n"]
+
+
+def layer_height(p: dict) -> float | None:
+    """A quality's layer height, from the catalog or its name ("0.20mm Standard @...")."""
+    if p.get("lh"):
+        return p["lh"]
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*mm", p["n"])
+    return float(m.group(1)) if m else None
+
+
+def quality_levels(procs: list[dict], default: str) -> dict[str, str]:
+    """Three plain choices, Fast / Normal / Fine, picked from the printer's own qualities.
+    Normal is the printer's default quality; Fast the nearest thicker layers, Fine the nearest thinner.
+    A level is left out when the printer has nothing thicker or thinner."""
+    known = [(layer_height(p), p["n"]) for p in procs]
+    known = [(lh, n) for lh, n in known if lh]
+    if not known:
+        return {}
+    normal = next(((lh, n) for lh, n in known if n == default), None)
+    if normal is None:
+        mid = sorted(known)[len(known) // 2]
+        normal = min(known, key=lambda x: (abs(x[0] - 0.2), x != mid))
+    out = {"normal": normal[1]}
+
+    def plain(n: str) -> int:         # prefer the vendor's "Standard"/"Optimal"/"Draft" over "Strength" & co
+        low = n.lower()
+        return 0 if any(w in low for w in ("standard", "optimal", "draft", "fine", "quality", "speed")) else 1
+    thicker = [(lh, n) for lh, n in known if lh > normal[0] + 1e-6 and lh <= normal[0] * 1.8]
+    thinner = [(lh, n) for lh, n in known if lh < normal[0] - 1e-6 and lh >= normal[0] * 0.4]
+    if thicker:
+        out["fast"] = min(thicker, key=lambda x: (abs(x[0] - normal[0] * 1.4), plain(x[1]), x[1]))[1]
+    if thinner:
+        out["fine"] = min(thinner, key=lambda x: (abs(x[0] - normal[0] * 0.6), plain(x[1]), x[1]))[1]
+    return out
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.split(r"[^a-z0-9+]+", (s or "").lower()) if w}
+
+
+def match_filament(cat: dict, mi: int, brand: str, product: str, material: str) -> tuple[str, bool]:
+    """The preset for a real spool: the maker's own OrcaSlicer preset when there is one (Polymaker PolyTerra,
+    eSUN PLA+, Bambu PLA Matte, ...), else the generic one for the material.
+    Returns (preset name, True when it is the maker's own)."""
+    fils = filaments_for(cat, mi)
+    t = (material or "PLA").upper().strip()
+    same = [f for f in fils if f["t"].upper() == t] or \
+        [f for f in fils if f["t"].upper().startswith(t.split("-")[0].split(" ")[0])]
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
+    keys = {k for k in (norm(brand or ""), norm((brand or "").split(" ")[0])) if len(k) >= 3}
+    line = norm((product or "").split(" ")[0]) if product else ""
+    line = line if len(line) >= 4 and line not in norm(material or "") else ""
+    mine = _words(product) - _words(material) - _words(brand)
+
+    def ours(f) -> bool:
+        head = f["n"].split(" @")[0]
+        return any(norm(head).startswith(k) for k in keys) or (line and norm(head.split(" ")[0]) == line)
+    own = [f for f in same if ours(f)]
+    if not mine:      # the spool only says maker + material: only the maker's plain preset ("eSUN PLA"), not a special one
+        plain = _words(material) | _words(brand)
+        own = [f for f in own if not (_words(f["n"].split(" @")[0]) - plain)]
+    if own:
+        def score(f):
+            have = _words(f["n"].split(" @")[0]) - _words(brand)
+            return (-len(mine & have), len(have - mine - _words(material)), 0 if f["c"] is not None else 1, len(f["n"]))
+        return sorted(own, key=score)[0]["n"], True
+    return pick_filament(cat, mi, material or ""), False

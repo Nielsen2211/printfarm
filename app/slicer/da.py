@@ -59,3 +59,45 @@ add_translations("da", {
     "The model doesn't fit on the plate. Make it smaller or turn it.": "Modellen kan ikke være på pladen. Gør den mindre eller drej den.",
     "This file has no G-code to show": "Filen har ingen G-code at vise",
 })
+
+add_translations("da", {
+    "{label}: write a number": "{label}: skriv et tal",
+    "{label}: write a whole number": "{label}: skriv et helt tal",
+    "{label}: between {min} and {max}": "{label}: mellem {min} og {max}",
+    "{label}: on or off": "{label}: til eller fra",
+    "{label}: choose one of the options": "{label}: vælg en af mulighederne",
+    "“{key}” isn't an OrcaSlicer setting name": "“{key}” er ikke navnet på en OrcaSlicer-indstilling",
+    "The value of {key} is too long": "Værdien af {key} er for lang",
+    "Too many settings": "For mange indstillinger",
+    "Give the settings a name": "Giv indstillingerne et navn",
+    "Unknown choice": "Ukendt valg",
+    "Infill must be 0 to 100 %": "Fyld skal være 0 til 100 %",
+    "Walls must be 1 to 20": "Vægge skal være 1 til 20",
+    "You already have settings called {name}": "Du har allerede indstillinger, der hedder {name}",
+    "Too many saved settings. Delete some first.": "For mange gemte indstillinger. Slet nogle først.",
+    "supports": "support",
+    "infill": "fyld",
+    "{n} walls": "{n} vægge",
+    "brim": "brim",
+    "{n} more": "{n} mere",
+})
+
+
+def _setting_labels():
+    """The labels of the "More settings" list (tuning.py) are translated once, in static/lang/da/slicer.js;
+    server error texts that name a setting use the same Danish."""
+    import json
+    import re
+    from pathlib import Path
+
+    from .tuning import SETTINGS
+    js = Path(__file__).resolve().parent.parent / "static" / "lang" / "da" / "slicer.js"
+    try:
+        entries = dict(re.findall(r'^\s*("(?:[^"\\\n]|\\.)*"):\s*("(?:[^"\\\n]|\\.)*"),\s*$', js.read_text("utf-8"), re.M))
+    except OSError:
+        return
+    labels = {s["label"] for s in SETTINGS}
+    add_translations("da", {json.loads(k): json.loads(v) for k, v in entries.items() if json.loads(k) in labels})
+
+
+_setting_labels()

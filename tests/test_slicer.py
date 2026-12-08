@@ -419,3 +419,166 @@ def test_layer_view_api(client):
     pv.prune({g["id"]})
     assert not list((client.tmp / "slicer" / "preview").glob(f"{f['id']}-*"))
     assert list((client.tmp / "slicer" / "preview").glob(f"{g['id']}-*"))
+
+
+# ---------------------------------------------------------------- own settings, quality levels, the spool
+from app.slicer import tuning as T  # noqa: E402
+
+
+def presets_of(client):
+    out = {}
+    for x in (json.loads(x) for x in (client.tmp / "orca.log").read_text().splitlines()):
+        for k in ("process", "filament", "machine"):
+            if k in x:
+                out[k] = x[k]
+    return out
+
+
+def test_quality_levels_fast_normal_fine():
+    cat = P.load_catalog()
+    for name in ("Bambu Lab P1S 0.4 nozzle", "Prusa MK4 0.4 nozzle"):
+        mi = next(i for i, m in enumerate(cat["machines"]) if m["n"] == name)
+        lv = P.quality_levels(P.processes_for(cat, mi), cat["machines"][mi]["dp"])
+        assert lv["normal"] == cat["machines"][mi]["dp"]
+        lh = {k: P.layer_height({"n": v}) for k, v in lv.items()}
+        assert lh["fine"] < lh["normal"] < lh["fast"], lv
+    assert P.quality_levels([{"n": "0.20mm Standard @X", "lh": None}], "0.20mm Standard @X") == {"normal": "0.20mm Standard @X"}
+    assert P.quality_levels([], "") == {}
+
+
+def test_spool_finds_the_makers_preset():
+    cat = P.load_catalog()
+    mi = next(i for i, m in enumerate(cat["machines"]) if m["n"] == "Bambu Lab P1S 0.4 nozzle")
+    m = lambda *a: P.match_filament(cat, mi, *a)  # noqa: E731
+    assert m("Polymaker", "PolyTerra PLA Charcoal Black", "PLA") == ("PolyTerra PLA @BBL X1C", True)
+    assert m("eSUN", "PLA+", "PLA") == ("eSUN PLA+ @BBL X1C", True)
+    assert m("Bambu Lab", "PLA Matte", "PLA")[0].startswith("Bambu PLA Matte @")
+    assert m("Sunlu", "PLA Matte", "PLA")[0].startswith("SUNLU PLA Matte")
+    # only maker + material: the maker's plain preset, never a special one (HT-PLA); none -> generic
+    assert m("Polymaker", "", "PLA") == ("Generic PLA", False)
+    assert m("Nobody", "", "PETG") == ("Generic PETG", False)
+
+
+def test_tuning_checks_and_overrides():
+    assert T.clean_extra({"layer_height": "0,16", "spiral_mode": "true", "wall_generator": "arachne", "x": ""}) == \
+        {"layer_height": "0.16", "spiral_mode": "1", "wall_generator": "arachne"}
+    for bad in ({"layer_height": "thin"}, {"top_shell_layers": "2.5"}, {"nozzle_temperature": "900"},
+                {"seam_position": "left"}, {"Bad Key": "1"}, {"wall_generator": "a\nb"}):
+        with pytest.raises(ValueError):
+            T.clean_extra(bad)
+    ov = T.overrides("everywhere", 20, 4, "on", {"nozzle_temperature": "215", "retraction_length": "0.8",
+                                                 "bed_temperature": "60", "support_type": "normal(auto)"})
+    assert ov["process"] == {"support_type": "normal(auto)", "enable_support": "1", "support_on_build_plate_only": "0",
+                             "sparse_infill_density": "20%", "wall_loops": "4", "brim_type": "outer_only",
+                             "brim_width": "5"}
+    assert ov["filament"]["nozzle_temperature"] == ["215"] and ov["filament"]["hot_plate_temp"] == ["60"]
+    assert ov["filament"]["textured_plate_temp_initial_layer"] == ["60"] and ov["machine"] == {"retraction_length": ["0.8"]}
+    assert T.overrides(brim="off")["process"]["brim_type"] == "no_brim"
+    assert T.section_of("filament_retraction_length") == "filament" and T.section_of("wipe_distance") == "machine"
+
+
+def test_every_setting_label_has_danish():
+    from tests.test_i18n import danish
+    da = danish()
+    texts = {s["group"] for s in T.SETTINGS} | {s["label"] for s in T.SETTINGS} | \
+        {lab for s in T.SETTINGS for v, lab in s.get("choices", []) if v != lab}
+    assert not sorted(texts - set(da) - {"Normal"})
+
+
+def test_slice_with_own_settings(client):
+    use_fake(client)
+    pid = add_sim(client, "Bambu", model="P1S")
+    f = upload(client, "Krog.stl", cube_stl())
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert set(o["levels"]) == {"fast", "normal", "fine"} and o["levels"]["normal"] == o["process"]
+    assert o["brim"] == "auto" and o["extra"] == {} and o["walls"] is None
+    bad = client.post("/api/slicer/jobs", json={"file_id": f["id"], "printer_id": pid, "machine": o["machine"],
+                                                "process": o["process"], "filament": o["filament"],
+                                                "extra": {"nozzle_temperature": 999}})
+    assert bad.status_code == 400 and "Nozzle temperature" in bad.json()["detail"]
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "printer_id": pid, "machine": o["machine"],
+                                              "process": o["levels"]["fine"], "filament": o["filament"], "walls": 3,
+                                              "brim": "off", "extra": {"nozzle_temperature": 225, "z_hop": "0.4",
+                                                                       "ironing_type": "top", "spiral_mode": False}})
+    assert r.status_code == 201, r.text
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "done", j
+    pr = presets_of(client)
+    assert pr["process"]["inherits"] == o["levels"]["fine"] and pr["process"]["wall_loops"] == "3"
+    assert pr["process"]["brim_type"] == "no_brim" and pr["process"]["ironing_type"] == "top"
+    assert pr["process"]["spiral_mode"] == "0"
+    assert pr["filament"]["nozzle_temperature"] == ["225"] and pr["machine"]["z_hop"] == ["0.4"]
+    g = client.get(f"/api/library/files/{j['result_id']}").json()
+    assert g["sliced_from"]["walls"] == 3 and g["sliced_from"]["changes"] == "3 walls, 4 more"
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()       # remembered for the printer
+    assert o["walls"] == 3 and o["brim"] == "off" and o["extra"]["nozzle_temperature"] == "225"
+
+
+def test_saved_settings(client):
+    body = {"name": "Stærke dele", "supports": "auto", "infill": 40, "walls": 4, "brim": "on",
+            "extra": {"top_shell_layers": 6}}
+    p = client.post("/api/slicer/profiles", json=body)
+    assert p.status_code == 201, p.text
+    p = p.json()
+    assert p["extra"] == {"top_shell_layers": "6"} and p["walls"] == 4
+    assert client.post("/api/slicer/profiles", json={**body, "name": "stærke DELE"}).status_code == 400
+    assert client.post("/api/slicer/profiles", json={**body, "name": " "}).status_code == 400
+    assert client.post("/api/slicer/profiles", json={**body, "name": "X", "extra": {"layer_height": "x"}}).status_code == 400
+    client.post("/api/slicer/profiles", json={"name": "Alpha"})
+    tu = client.get("/api/slicer/tuning").json()
+    assert [x["name"] for x in tu["profiles"]] == ["Alpha", "Stærke dele"]
+    assert "Speed" in tu["groups"] and any(s["key"] == "layer_height" for s in tu["settings"])
+    r = client.put(f"/api/slicer/profiles/{p['id']}", json={**body, "infill": 50})
+    assert r.status_code == 200 and r.json()["infill"] == 50
+    assert client.put("/api/slicer/profiles/nope", json=body).status_code == 404
+    assert client.delete(f"/api/slicer/profiles/{p['id']}").status_code == 204
+    assert client.delete(f"/api/slicer/profiles/{p['id']}").status_code == 404
+    assert [x["name"] for x in client.get("/api/slicer/tuning").json()["profiles"]] == ["Alpha"]
+
+
+def test_spool_in_the_printer_picks_the_filament(client):
+    use_fake(client)
+    pid = add_sim(client, "Bambu", model="P1S")
+    t = client.post("/api/filament/types", json={"vendor": "Polymaker", "name": "PolyTerra PLA", "material": "PLA",
+                                                  "extruder_temp": 210, "bed_temp": 55}).json()
+    s = client.post("/api/filament/spools", json={"filament_id": t["id"]}).json()[0]
+    assert client.post(f"/api/filament/spools/{s['id']}/load", json={"printer_id": pid, "slot": 0}).status_code == 200
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["filament"] == "PolyTerra PLA @BBL X1C" and o["spool"]["maker_preset"]
+    assert o["spool"]["label"] == "Polymaker PolyTerra PLA"
+    # a maker without OrcaSlicer presets: generic, with the spool's own temperatures
+    t2 = client.post("/api/filament/types", json={"vendor": "Nordisk Filament", "name": "PETG", "material": "PETG",
+                                                   "extruder_temp": 238, "bed_temp": 75}).json()
+    s2 = client.post("/api/filament/spools", json={"filament_id": t2["id"]}).json()[0]
+    client.post(f"/api/filament/spools/{s2['id']}/load", json={"printer_id": pid, "slot": 0})
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["filament"] == "Generic PETG" and not o["spool"]["maker_preset"] and o["spool"]["extruder_temp"] == 238
+    f = upload(client, "Krog.stl", cube_stl())
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "printer_id": pid, "machine": o["machine"],
+                                              "process": o["process"], "filament": o["filament"],
+                                              "spool_id": o["spool"]["id"]})
+    assert wait_job(client, r.json()["id"])["status"] == "done"
+    fil = presets_of(client)["filament"]
+    assert fil["nozzle_temperature"] == ["238"] and fil["hot_plate_temp"] == ["75"]
+    # the owner picks another preset for this filament: it is remembered for the next spool of it
+    other = next(x["name"] for x in o["filaments"] if x["type"] == "PETG" and x["name"] != "Generic PETG")
+    r = client.post("/api/slicer/jobs", json={"file_id": f["id"], "printer_id": pid, "machine": o["machine"],
+                                              "process": o["process"], "filament": other, "spool_id": o["spool"]["id"],
+                                              "extra": {"nozzle_temperature": 245}})
+    assert wait_job(client, r.json()["id"])["status"] == "done"
+    assert presets_of(client)["filament"]["nozzle_temperature"] == ["245"]
+    assert client.get("/api/slicer/options", params={"printer_id": pid}).json()["filament"] == other
+
+
+def test_bambu_spool_read_by_the_ams(client, monkeypatch):
+    pid = add_sim(client, "Bambu", model="P1S")
+    svc = client.app.state.slicer
+    real = svc.manager.printer_view
+
+    def view(p):
+        v = dict(real(p))
+        v["state"] = {**(v.get("state") or {}), "extra": {"ams": [{"type": "PETG", "name": "PETG HF"}]}}
+        return v
+    monkeypatch.setattr(svc.manager, "printer_view", view)
+    o = client.get("/api/slicer/options", params={"printer_id": pid}).json()
+    assert o["filament"].startswith("Bambu PETG HF @") and o["filament_reason"] == "printer_spool"
