@@ -253,3 +253,43 @@ def test_makeronline_pictures_go_through_spoolmill_with_its_referrer(env):
     got = c.get(thumb)
     assert got.status_code == 200 and got.headers["content-type"] == "image/png"
     assert c.get("/api/models/thumb", params={"src": "printables", "u": "https://x/a.png"}).status_code == 404
+
+
+def test_model_window_gets_pictures_and_text(env):
+    app, c, sites = env
+    real = sites.__call__
+
+    def answer(req):
+        if req.url.host == "api.printables.com" and "summary" in json.loads(req.content)["query"]:
+            return httpx.Response(200, json={"data": {"print": {"summary": "A <b>small</b> boat.<br>Prints fast.",
+                                                                "images": [{"filePath": "a.png"}, {"filePath": "b.png"}]}}})
+        if req.url.host == "api.bambulab.com" and req.url.path.endswith("/design/555"):
+            return httpx.Response(200, json={"modelId": "US55abc", "coverUrl": "https://mw.test/cover.jpg",
+                                             "summary": "<p>Planter &amp; pot</p>",
+                                             "designExtension": {"design_pictures": [{"url": "https://mw.test/1.jpg"}]}})
+        return real(req)
+
+    app.state.models.transport = httpx.MockTransport(answer)
+    d = c.get("/api/models/printables/101/detail").json()
+    assert d["images"] == ["https://media.printables.com/a.png", "https://media.printables.com/b.png"]
+    assert d["text"] == "A small boat.\nPrints fast."
+    d = c.get("/api/models/makerworld/555/detail").json()
+    assert d["images"] == ["https://mw.test/cover.jpg", "https://mw.test/1.jpg"] and d["text"] == "Planter & pot"
+    sites.broken.add("www.nexprint.com")
+    assert c.get("/api/models/nexprint/n1/detail").json() == {"images": [], "text": ""}   # a failing site: just no extras
+
+
+def test_makeronline_picture_tries_the_forms_its_pages_use(env):
+    app, c, sites = env
+
+    def answer(req):
+        if req.url.host == "img.makeronline.test":
+            if "thumbnail" in req.url.path or req.headers.get("referer"):
+                return httpx.Response(404)
+            return httpx.Response(200, content=b"\x89PNG", headers={"content-type": "image/png"})
+        return sites(req)
+
+    app.state.models.transport = httpx.MockTransport(answer)
+    got = c.get("/api/models/thumb", params={"src": "makeronline", "u": "https://img.makeronline.test/m/thumbnail/a.jpg"})
+    assert got.status_code == 200
+    assert c.get("/api/models/thumb", params={"src": "makeronline", "u": "https://gone.makeronline.test/a.jpg"}).status_code == 404

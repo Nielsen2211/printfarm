@@ -169,19 +169,50 @@ class ModelFinder:
         if key in self._thumbs:
             self._thumbs.move_to_end(key)
             return self._thumbs[key]
-        self.check_url(url)
+        got = None
         async with self.client(follow=True) as c:
-            r = await c.get(url, headers={"User-Agent": BROWSER_UA, "Referer": s.thumb_referer})
-        kind = r.headers.get("content-type", "").split(";")[0].strip()
-        if r.status_code >= 400 or not kind.startswith("image/") or len(r.content) > 5 * 1024 * 1024:
+            # the address as the site gave it, the forms its own pages use, with and without the site as referrer
+            for cand in s.thumb_candidates(url):
+                for ref in (s.thumb_referer, None):
+                    try:
+                        self.check_url(cand)
+                        h = {"User-Agent": BROWSER_UA, **({"Referer": ref} if ref else {})}
+                        r = await c.get(cand, headers=h)
+                        kind = r.headers.get("content-type", "").split(";")[0].strip()
+                        if r.status_code < 400 and kind.startswith("image/") and 0 < len(r.content) <= 5 * 1024 * 1024:
+                            self.check_url(str(r.url))
+                            got = (r.content, kind)
+                            break
+                    except (SourceError, httpx.HTTPError, OSError):
+                        continue
+                if got:
+                    break
+        if not got:
+            log.info("no picture from %s for %s", sid, url)
             raise SourceError("{site} gave no picture.", site=s.name)
-        self.check_url(str(r.url))
-        self._thumbs[key] = (r.content, kind)
+        self._thumbs[key] = got
         while len(self._thumbs) > 300:
             self._thumbs.popitem(last=False)
-        return r.content, kind
+        return got
 
     # ------------------------------------------------------------ files and fetching
+    async def detail(self, sid: str, model_id: str) -> dict:
+        """More pictures and a short description. Never fails: a site without them gives an empty answer."""
+        s = self._source(sid)
+        try:
+            async with self.client() as c:
+                d = await asyncio.wait_for(s.detail(c, model_id), SEARCH_TIMEOUT)
+        except Exception as e:
+            log.info("model detail on %s failed: %r", sid, e)
+            d = {}
+        imgs = []
+        for u in (d.get("images") or [])[:12]:
+            if isinstance(u, str) and u.startswith("https://") and u not in imgs:
+                imgs.append(u)
+        if s.thumb_referer:
+            imgs = ["/api/models/thumb?" + urlencode({"src": s.id, "u": u}) for u in imgs]
+        return {"images": imgs, "text": d.get("text") or ""}
+
     async def files(self, sid: str, model_id: str) -> list[dict]:
         s = self._source(sid)
         if not s.can_download:

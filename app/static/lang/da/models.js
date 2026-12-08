@@ -22,6 +22,7 @@ addTranslations("da", {
   "None of the files can be printed here.": "Ingen af filerne kan printes her.",
   "Open on {site}": "Åbn på {site}",
   "Pick at least one file.": "Vælg mindst én fil.",
+  "Picture {n}": "Billede {n}",
   "Print profiles": "Printprofiler",
   "Prints may be sold. Credit the maker.": "Print må sælges. Husk at nævne skaberen.",
   "Read the licence on the site before you sell prints.": "Læs licensen på siden, før du sælger print.",

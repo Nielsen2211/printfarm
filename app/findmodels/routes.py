@@ -94,6 +94,13 @@ def create_router(app: FastAPI) -> APIRouter:
             raise HTTPException(404, "no picture")
         return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
+    @r.get("/{sid}/{mid}/detail")
+    async def detail(sid: str, mid: str):
+        try:
+            return await finder.detail(sid, model_id(mid))
+        except SourceError as e:
+            fail(e)
+
     @r.get("/{sid}/{mid}/files")
     async def files(sid: str, mid: str):
         try:

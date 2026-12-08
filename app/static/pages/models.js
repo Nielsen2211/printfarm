@@ -13,12 +13,10 @@ const state = { q: "", only: [], res: null, sources: [] };
 try { Object.assign(state, JSON.parse(sessionStorage.getItem(KEY) || "{}")); } catch { /* fresh start */ }
 const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ q: state.q, only: state.only, res: state.res }));
 const site = (id) => state.sources.find((s) => s.id === id) || { name: id };
-const img = (url, cls = "") => url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-pic>` : icon("box", "lg");
-// a picture the site won't hand out shows the box icon instead of a broken image
-const fixPics = (root) => $$("img[data-pic]", root).forEach((i) => i.addEventListener("error", () => {
-  i.replaceWith(Object.assign(document.createElement("span"), { innerHTML: icon("box", "lg") }));
-}, { once: true }));
-const note = (cls, text) => `<div class="alert ${cls}">${icon(cls === "ok" ? "check" : "alert")}<span>${esc(text)}</span></div>`;
+// The box icon sits under every picture; a picture the site won't hand out removes itself (inline, so an error that
+// comes before any script could listen is caught too) and the icon shows instead of a broken image.
+const img = (url, cls = "") => icon("box", "lg") + (url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
+const note = (cls, text) => `<div class="alert ${cls}">${icon(cls === "ok" ? "check" : cls === "info" ? "info" : "alert")}<span>${esc(text)}</span></div>`;
 
 registerPage({
   id: "models", title: "Find models", icon: "search", order: 23, module: "queue",
@@ -107,7 +105,6 @@ function draw() {
       (more.length ? `<details class="more fm-more"><summary>${t("{n} less close", { n: more.length })}</summary>${grid(more, res.results.length)}</details>` : "");
   }
   if ($("#fm-sug")) $("#fm-sug").onclick = () => { $("#fm-q").value = res.suggest; search(res.suggest); };
-  fixPics(root);
   $$("[data-i]", root).forEach((c) => {
     const open = () => openModel(all[+c.dataset.i]);
     c.onclick = open;
@@ -127,24 +124,47 @@ function licLine(h) {
   return `<p class="fm-lic">${t("Licence")}: <strong>${name}</strong>. ${what}</p>`;
 }
 
+// More pictures and the description arrive after the window opens; the search picture shows meanwhile.
+async function gallery(m, h) {
+  let d;
+  try { d = await api(`/api/models/${h.source}/${encodeURIComponent(h.id)}/detail`); } catch { return; }
+  if (!m.isConnected) return;
+  if (d.text) { const p = $("#fm-text", m); p.textContent = d.text; p.classList.add("on"); }
+  const pics = d.images.length ? d.images : h.thumbnail ? [h.thumbnail] : [];
+  if (!pics.length) return;
+  const show = (i) => {
+    $("#fm-stage", m).innerHTML = img(pics[i]);
+    $$("#fm-strip button", m).forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.p === i)));
+  };
+  if (pics.length > 1) {
+    $("#fm-strip", m).innerHTML = pics.map((u, i) => `<button type="button" data-p="${i}" aria-label="${t("Picture {n}", { n: i + 1 })}">${img(u)}</button>`).join("");
+    $$("#fm-strip button", m).forEach((b) => b.onclick = () => show(+b.dataset.p));
+  }
+  show(0);
+}
+
 // ---------------------------------------------------------------- one model
 async function openModel(h) {
   const s = site(h.source);
   const m = openModal(`<div class="fm-model">
-      <div class="fm-pic">${img(h.thumbnail)}</div>
-      <div class="fm-info"><h2>${esc(h.name)}</h2>
-        <p class="hint">${h.author ? t("By {who} on {site}", { who: esc(h.author), site: esc(s.name) }) : esc(s.name)}</p>
+      <div class="fm-gallery"><div class="fm-stage" id="fm-stage">${img(h.thumbnail)}</div><div class="fm-strip" id="fm-strip"></div></div>
+      <div class="fm-info">
+        <h2>${esc(h.name)}</h2>
+        <p class="fm-by2">${h.author ? t("By {who} on {site}", { who: esc(h.author), site: esc(s.name) }) : esc(s.name)}</p>
         ${licLine(h)}
-        <a class="btn ghost sm" href="${esc(h.url)}" target="_blank" rel="noopener">${t("Open on {site}", { site: esc(s.name) })}</a></div></div>
+        <p class="fm-text" id="fm-text"></p>
+        <a class="fm-site-link" href="${esc(h.url)}" target="_blank" rel="noopener">${t("Open on {site}", { site: esc(s.name) })} ↗</a>
+      </div></div>
     <div id="fm-files"></div>
-    <div class="btn-row" id="fm-acts"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`, { wide: true });
+    <div class="btn-row fm-acts" id="fm-acts"><button class="btn ghost" data-close>${t("Close")}</button><span class="spacer"></span></div>`, { wide: true });
+  m.classList.add("fm-modal");
   $("[data-close]", m).onclick = closeModal;
-  fixPics(m);
+  gallery(m, h);
   const box = $("#fm-files", m);
-  if (!s.can_download) { box.innerHTML = `<p class="hint">${t("{site} only lets you download on its own site.", { site: esc(s.name) })}</p>`; return; }
+  if (!s.can_download) { box.innerHTML = note("info", t("{site} only lets you download on its own site.", { site: s.name })); return; }
   if (!canRun()) return;
   if (s.login && !s.signed_in) {
-    box.innerHTML = `<p class="hint">${t("{site} only gives files to an account.", { site: esc(s.name) })}</p>`;
+    box.innerHTML = note("info", t("{site} only gives files to an account.", { site: s.name }));
     if (isOwner()) addBtn(m, t("Sign in to {site}", { site: s.name }), "primary", () => signIn(s.id, () => openModel(h)));
     return;
   }
@@ -152,7 +172,7 @@ async function openModel(h) {
   let files;
   try { files = await api(`/api/models/${h.source}/${encodeURIComponent(h.id)}/files`); }
   catch (e) { box.innerHTML = note("warn", e.message); return; }
-  if (!files.length) { box.innerHTML = `<p class="hint">${t("No printable files here. Open it on the site.")}</p>`; return; }
+  if (!files.length) { box.innerHTML = note("info", t("No printable files here. Open it on the site.")); return; }
   const many = files.length > 1;
   box.innerHTML = `<h3 class="fm-h">${s.id === "makerworld" ? t("Print profiles") : t("Files")}</h3>
     <div class="fm-files">${files.map((f, i) => `<label class="fm-file"><input type="${s.id === "makerworld" ? "radio" : "checkbox"}" name="fm-f" value="${i}" ${i === 0 || (!many) || s.id !== "makerworld" ? "checked" : ""}>

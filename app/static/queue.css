@@ -351,23 +351,40 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 .fm-notes > span { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .fm-notes .i { width: 15px; height: 15px; color: var(--paused); flex: none; }
 .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-.fm-grid .pic img { object-fit: cover; padding: 0; }
+.fm-grid .pic, .fm-stage, .fm-strip button { position: relative; }
+.fm-grid .pic img, .fm-stage img, .fm-strip img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; }
+.fm-grid .pic img, .fm-strip img { object-fit: cover; }
+.fm-grid .pic img, .fm-stage img, .fm-strip img { background: var(--bg-2); }
 .fm-by { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fm-nc { background: var(--paused-bg); color: var(--paused); }
-.fm-model { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
-.fm-pic { aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-2); display: grid; place-items: center; color: var(--ink-3); }
-.fm-pic img { width: 100%; height: 100%; object-fit: cover; }
-.fm-info h2 { margin: 0 0 .2rem; }
-.fm-info .hint { margin: 0 0 .6rem; }
-.fm-lic { margin: 0 0 .8rem; color: var(--ink-2); }
-.fm-h { margin: 1.2rem 0 .5rem; font-size: .95rem; }
+.modal.fm-modal { width: min(940px, 100%); padding: 1.6rem; }
+.fm-model { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+.fm-gallery { display: grid; gap: .6rem; min-width: 0; }
+.fm-stage { aspect-ratio: 4 / 3; border-radius: var(--r); overflow: hidden; background: var(--bg-2); display: grid; place-items: center; color: var(--ink-3); }
+.fm-stage img { width: 100%; height: 100%; object-fit: contain; }
+.fm-strip { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .2rem; }
+.fm-strip:empty { display: none; }
+.fm-strip button { flex: none; width: 64px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--bg-2); cursor: pointer; display: grid; place-items: center; color: var(--ink-3); }
+.fm-strip button[aria-pressed="true"] { border-color: var(--accent); }
+.fm-strip img { width: 100%; height: 100%; object-fit: cover; }
+.fm-strip .i { width: 16px; height: 16px; }
+.fm-info { min-width: 0; display: grid; gap: .55rem; align-content: start; }
+.fm-info h2 { margin: 0; font-size: 1.3rem; line-height: 1.25; overflow-wrap: anywhere; }
+.modal .fm-by2 { margin: 0; color: var(--ink-3); }
+.modal .fm-lic { margin: 0; padding: .65rem .8rem; border-radius: var(--r-sm); background: var(--bg-2); color: var(--ink-2); font-size: .92rem; }
+.modal .fm-text { display: none; margin: 0; color: var(--ink-2); font-size: .92rem; white-space: pre-line; max-height: 9.5em; overflow-y: auto; }
+.modal .fm-text.on { display: block; }
+.fm-site-link { color: var(--accent); font-weight: 600; text-decoration: none; justify-self: start; }
+.fm-site-link:hover { text-decoration: underline; }
+#fm-files:not(:empty) { margin-top: 1.2rem; }
+.fm-h { margin: 0 0 .5rem; font-size: .95rem; }
 .fm-files { display: grid; gap: 1px; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .fm-file { display: flex; align-items: center; gap: .6rem; padding: .55rem .75rem; cursor: pointer; background: var(--panel); }
 .fm-file:hover { background: var(--bg-2); }
 .fm-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-file small { color: var(--ink-3); }
 .fm-file input { accent-color: var(--accent); }
-#fm-acts { margin-top: 1.2rem; }
+#fm-acts { margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 #fm-msg:not(:empty) { margin-top: .8rem; }
 .fm-site { cursor: default; }
 .fm-site-t { flex: 1; min-width: 0; display: grid; }
@@ -376,8 +393,8 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
   .fm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
   .fm-grid .body { padding: .6rem .7rem .7rem; }
   .fm-grid .q-meta { font-size: .8rem; gap: .2rem .6rem; }
-  .fm-model { grid-template-columns: minmax(0, 1fr); }
-  .fm-pic { aspect-ratio: auto; height: 180px; }
+  .modal.fm-modal { padding: 1.1rem; }
+  .fm-model { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   #fm-acts .spacer { display: none; }
   #fm-acts .btn { flex: 1 1 40%; justify-content: center; }
 }
