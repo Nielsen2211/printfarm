@@ -661,7 +661,7 @@ export default {
   "Easiest: when Spoolmill finds OctoPrint, press <b>Approve in OctoPrint</b> and then <b>Allow</b> in the window that opens.": "Nemmest: når Spoolmill finder OctoPrint, tryk på <b>Godkend i OctoPrint</b> og derefter <b>Allow</b> i vinduet, der åbner.",
   "Or by hand: OctoPrint → Settings (the wrench) → <b>Application Keys</b>. Make a key called Spoolmill and copy it.": "Eller selv: OctoPrint → Settings (skruenøglen) → <b>Application Keys</b>. Lav en nøgle kaldet Spoolmill, og kopiér den.",
   "Used for every price in Spoolmill.": "Bruges til alle priser i Spoolmill.",
-  "Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.": "Alle priser i Spoolmill: spoler, pris pr. print, statistik, ordrer og fakturaer.",
+  "Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.": "Alle priser i Spoolmill: ruller, pris pr. print, statistik, ordrer og fakturaer.",
   "Which currency do you use?": "Hvilken valuta bruger du?",
-  "For every price in Spoolmill: spools, cost per print, statistics and invoices.": "Til alle priser i Spoolmill: spoler, pris pr. print, statistik og fakturaer.",
+  "For every price in Spoolmill: spools, cost per print, statistics and invoices.": "Til alle priser i Spoolmill: ruller, pris pr. print, statistik og fakturaer.",
 };
