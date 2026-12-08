@@ -78,3 +78,23 @@ def test_symbol_side():
     assert currency.fmt("12.50", "$") == "$12.50"
     assert currency.fmt("-3.00", "£") == "-£3.00"
     assert currency.from_text("kr") == "DKK" and currency.from_text("usd") == "USD" and currency.from_text("XYZ") == "XYZ"
+
+
+def test_known_brands_without_doubles(client):
+    add_spool(client, brand="BambuLab")
+    names = [m["name"] for m in client.get("/api/filament/makers").json()["makers"]]
+    assert "3DXTech" in names and "Hatchbox" in names
+    assert "Bambu Lab" not in names                # same brand as your "BambuLab"
+    assert len({n.lower().replace(" ", "") for n in names}) == len(names)
+
+
+@pytest.mark.parametrize("q", ["Bambulab", "bambu-lab", "BAMBU LAB", "bambo lab"])
+def test_find_your_filament_forgives(client, q):
+    hits = client.get("/api/filament/search", params={"q": q}).json()["db"]
+    assert hits and all(h["maker"] == "Bambu Lab" for h in hits)
+
+
+def test_own_types_found_the_same_way(client):
+    add_spool(client, brand="Bambu Lab", material="PLA", color_name="Jade White")
+    own = client.get("/api/filament/search", params={"q": "bambulab jade"}).json()["own"]
+    assert own and own[0]["color_name"] == "Jade White"

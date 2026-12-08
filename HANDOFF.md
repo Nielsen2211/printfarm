@@ -112,6 +112,11 @@ What it does today (all merged to `main`):
   stock counts, then every maker in SpoolmanDB (`GET /api/filament/makers`); a new brand can still be typed. Picking one
   fills material, net weight, empty spool weight and diameter from your last spool of that brand, else from SpoolmanDB
   (`GET /api/filament/makers/info`).
+  Searching is forgiving (2026-12-08, Rasmus typed "Bambulab" and got nothing): "Find your filament" scores with the
+  library's `Matcher` (`app/queue/search.py`) over `search_key()` in `externaldb.py`, which also holds the maker and
+  material written together; the brand drop-down uses `matchScore` in `combo.js` (no spaces/dashes/case, small typos).
+  The brand list adds well-known brands SpoolmanDB lacks (`app/filament/brands.py`, e.g. 3DXTech), once each.
+  Not done: SimplyPrint's Open Filament Database as a second filament source (more brands with data).
 - Places inside places (branch `storage-places`): Filament → Places can nest up to three levels (e.g. Garage › Shelf A
   › Top; "New place inside" on a card, "Inside" when renaming moves it). Stored as the whole path with " › "
   (`SEP`, `clean_place` in `app/filament/catalog.py`) in `filament_locations.name` and `filament_spools.location`, so no
