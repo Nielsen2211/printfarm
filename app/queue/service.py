@@ -5,6 +5,10 @@ Public Python API (used by other modules, e.g. app/business): ``app.state.queue`
     add_item(file_id, copies=1, priority=0, tag=None, printer_id=None, group=None, note="", plate=1) -> item_id
     cancel_by_tag(tag) -> int          items(tag=..., status=...) -> list[dict]       item(id) -> dict
     add_matcher(fn)                    fn(printer_view, item) -> (ok, reason): veto a printer for an item
+    set_slicer(obj)                    slices 3D models when a printer gets them (app/slicer/autoslice.py):
+                                       obj.can_slice(pv, item) -> (ok, reason)
+                                       obj.prepare(pv, item) -> ("ready", file_id) | ("slicing", job_id) | ("failed", why)
+                                       obj.job_failed(job_id) -> reason or None
 
 Events on ``manager.events`` (printer_id = the printer that prints):
     queue_item_started  {item_id, run_id, tag, file_id}
@@ -26,7 +30,7 @@ from ..manager import PrinterManager
 from ..models import AdapterError
 from ..settings import is_enabled
 from . import planner
-from .library import Library
+from .library import SLICEABLE, Library
 from .metadata import clean_model
 from .schedule import Schedule
 from ..i18n import tr
@@ -63,6 +67,12 @@ def same_type(a: str, b: str) -> bool:
     return bool(a and b) and (a == b or a.startswith(b) or b.startswith(a))
 
 
+def needs_slicing(it: dict) -> bool:
+    """A 3D model, or a .3mf project without G-code: it is sliced for the printer that gets it."""
+    ext = (it.get("ext") or "").lower()
+    return ext in SLICEABLE or (ext == ".3mf" and not it.get("sliced"))
+
+
 def ams_mapping(ams: list[dict], filaments: list[dict]) -> list[int] | None:
     """Map each project filament (by slot) to an AMS tray: same type, closest colour.
     Returns Bambu's ams_mapping list (global tray id per project filament, -1 = unused) or None."""
@@ -87,6 +97,8 @@ class QueueService:
         self.manager = manager
         self.library = library
         self.matchers: list[Matcher] = []
+        self.slicer = None                    # see set_slicer()
+        self._slicing: dict[int, dict] = {}   # printer_id -> {item_id, job_id, since}: sliced for it, starts when ready
         self.log: deque[dict] = deque(maxlen=80)
         self._pending: dict[int, int] = {}    # printer_id -> run_id sent but not yet printing
         self._cooldown: dict[int, float] = {}
@@ -193,6 +205,9 @@ class QueueService:
     # ---------------------------------------------------------------- items
     def add_matcher(self, fn: Matcher):
         self.matchers.append(fn)
+
+    def set_slicer(self, obj):
+        self.slicer = obj
 
     def add_item(self, file_id: int, copies: int = 1, priority: int = 0, tag: str | None = None,
                  printer_id: int | None = None, group: str | None = None, note: str = "", plate: int = 1,
@@ -341,7 +356,9 @@ class QueueService:
         thumb = None
         if f and f["has_thumb"]:
             thumb = f["thumbnail_url"] + (f"?plate={r['plate']}" if multi else "")
-        remaining = max(0, r["copies"] - r["done"] - len(runs)) if r["status"] == "queued" else 0
+        preparing = [{"printer_id": pid, "printer_name": (self.manager.printer_view(pid) or {}).get("name") or "?",
+                      "job_id": s["job_id"]} for pid, s in self._slicing.items() if s["item_id"] == r["id"]]
+        remaining = max(0, r["copies"] - r["done"] - len(runs) - len(preparing)) if r["status"] == "queued" else 0
         return {
             "id": r["id"], "file_id": r["file_id"], "plate": r["plate"],
             "name": (f["name"] if f else "?") + (f" · plade {r['plate']}" if multi else ""),
@@ -357,7 +374,8 @@ class QueueService:
             "printer_id": r["printer_id"], "printer_name": r.get("printer_name"), "group": r["group_name"],
             "tag": r["tag"], "note": r["note"], "options": json.loads(r["options"] or "{}"),
             "status": r["status"], "created_at": r["created_at"], "finished_at": r["finished_at"],
-            "runs": printing, "eta": None,
+            "runs": printing, "eta": None, "preparing": preparing,
+            "needs_slicing": bool(f) and needs_slicing({"ext": f["ext"], "sliced": f["sliced"]}),
         }
 
     def runs(self, limit: int = 100) -> list[dict]:
@@ -377,13 +395,20 @@ class QueueService:
             return False, tr("Only for the group {group}", group=it['group'])
         if "print" not in pv["capabilities"]:
             return False, tr("The printer can't start prints")
-        if it["ext"] not in pv["accepts"]:
+        if self._slices(pv, it):
+            if self.slicer is None:
+                return False, tr("Slice the file first")
+            ok, why = self.slicer.can_slice(pv, it)
+            if not ok:
+                return False, why
+        elif it["ext"] not in pv["accepts"]:
             return False, tr("The printer doesn't take {ext} files", ext=it['ext'])
-        if it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
+        elif it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
             return False, tr("The file isn't sliced")
         opts = it.get("options") or {}
         want, have = clean_model(it.get("printer_model") or "").lower(), clean_model(pv.get("model") or "").lower()
-        if want and have and not opts.get("any_model") and want not in have and have not in want:
+        if want and have and not opts.get("any_model") and not self._slices(pv, it) \
+                and want not in have and have not in want:
             return False, tr("Sliced for {model}", model=it['printer_model'])
         ams = (pv["state"].get("extra") or {}).get("ams") or []
         if ams and it["filaments"]:
@@ -407,6 +432,8 @@ class QueueService:
         """Short Danish reason why an item is not printing now, for the UI."""
         if it["held"]:
             return it["hold_reason"] or tr("On hold")
+        if it.get("preparing") and it["remaining"] == 0:
+            return tr("Slicing for {printer}", printer=it["preparing"][0]["printer_name"])
         if it["remaining"] == 0:
             return None
         views = views if views is not None else self.manager.all_views()
@@ -435,29 +462,107 @@ class QueueService:
 
     async def dispatch(self) -> list[dict]:
         """Start queued items on every free printer that allows it. Returns the starts made."""
-        if not self.auto or not is_enabled(self.db, "queue"):
+        if not is_enabled(self.db, "queue") or (not self.auto and not self._slicing):
             return []
         async with self._lock:
             started = []
             now = time.time()
             sched = self.schedule
+            changed = await self._sliced_ready(started)     # also with auto start off: "Print now" of a model
+            if not self.auto:
+                if started or changed:
+                    self.changed()
+                return started
             free = [pv for pv in self.manager.all_views()
-                    if pv["can_start"] and pv["id"] not in self._pending and self._cooldown.get(pv["id"], 0) <= now
-                    and self.printer_auto(pv["id"])]
+                    if pv["can_start"] and pv["id"] not in self._pending and pv["id"] not in self._slicing
+                    and self._cooldown.get(pv["id"], 0) <= now and self.printer_auto(pv["id"])]
             items = self._queued() if free else []
             for pv in free:
                 it = planner.pick(pv, items, now, sched, self.fits)
                 if it is None:
                     continue
-                if await self._start_on(pv, it):
+                if self._slices(pv, it):
+                    if await self._prepare(pv, it):
+                        started.append({"printer_id": pv["id"], "item_id": it["id"]})
+                    changed = True
+                elif await self._start_on(pv, it):
                     started.append({"printer_id": pv["id"], "item_id": it["id"]})
                 items = self._queued()  # remaining counts changed
-            if started:
+            if started or changed:
                 self.changed()
             return started
 
-    async def start_now(self, iid: int, pid: int) -> None:
-        """Start one copy of an item on a given printer right away (manual 'Print nu')."""
+    # ---------------------------------------------------------------- slicing for a printer
+    @staticmethod
+    def _slices(pv: dict, it: dict) -> bool:
+        """Is ``it`` sliced for ``pv`` before it prints? (The simulator prints an unsliced .3mf as it is.)"""
+        return bool(it.get("needs_slicing")) and not (it["ext"] == ".3mf" and pv["kind"] == "simulator")
+
+    async def _prepare(self, pv: dict, it: dict, raise_errors: bool = False) -> bool:
+        """A 3D model picked for ``pv``: print the sliced file kept from before, or slice it now and keep the printer
+        for it (``_slicing``) until the slice is done. Returns True when the print started."""
+        pid = pv["id"]
+        try:
+            status, val = self.slicer.prepare(pv, it)
+        except Exception as e:  # noqa: BLE001
+            log.exception("slicing for the queue failed")
+            status, val = "failed", str(e) or type(e).__name__
+        if status == "ready":
+            return await self._start_on(pv, it, raise_errors=raise_errors, file_id=val)
+        if status == "slicing":
+            # manual: "Print now" on a held item that only exists for this print; it starts even though held
+            self._slicing[pid] = {"item_id": it["id"], "job_id": val, "since": time.time(), "manual": raise_errors}
+            self.note("info", tr("Slicing {name} for {printer}", name=it["name"], printer=pv["name"]), pid, it["id"])
+            return False
+        self._hold(it["id"], tr("Slicing failed: {e}", e=val))
+        self.note("error", tr("{name} couldn't be sliced for {printer}: {e}", name=it["name"], printer=pv["name"], e=val),
+                  pid, it["id"])
+        if raise_errors:
+            raise AdapterError(str(val))
+        return False
+
+    def _hold(self, iid: int, reason: str):
+        self.db.execute("UPDATE queue_items SET held = 1, hold_reason = ? WHERE id = ?", (reason, iid))
+
+    async def _sliced_ready(self, started: list) -> bool:
+        """Printers waiting on a slice: start the print when it is done, let the printer go when it failed
+        or the printer can't start any more. Returns True when anything changed."""
+        changed = False
+        for pid, wait in list(self._slicing.items()):
+            it = self.item(wait["item_id"])
+            pv = self.manager.printer_view(pid)
+            if not it or it["status"] != "queued" or (it["held"] and not wait.get("manual")) or not pv:
+                self._slicing.pop(pid, None)
+                changed = True
+                continue
+            why = self.slicer.job_failed(wait["job_id"]) if self.slicer else tr("Slice the file first")
+            if why:
+                self._slicing.pop(pid, None)
+                self._hold(it["id"], tr("Slicing failed: {e}", e=why))
+                self.note("error", tr("{name} couldn't be sliced for {printer}: {e}", name=it["name"], printer=pv["name"],
+                                      e=why), pid, it["id"])
+                changed = True
+                continue
+            if not pv["can_start"] or pid in self._pending:
+                self._slicing.pop(pid, None)          # the printer is busy after all; the slice is kept for later
+                changed = True
+                continue
+            status, val = self.slicer.prepare(pv, it)
+            if status == "slicing":
+                wait["job_id"] = val
+                continue
+            self._slicing.pop(pid, None)
+            changed = True
+            it = self.item(wait["item_id"])
+            if status == "ready" and await self._start_on(pv, it, file_id=val):
+                started.append({"printer_id": pid, "item_id": it["id"]})
+            elif status == "failed":
+                self._hold(it["id"], tr("Slicing failed: {e}", e=val))
+        return changed
+
+    async def start_now(self, iid: int, pid: int) -> str:
+        """Start one copy of an item on a given printer right away (manual 'Print nu').
+        Returns "started", or "slicing" for a 3D model that is sliced first (it starts by itself when ready)."""
         it = self.item(iid)
         pv = self.manager.printer_view(pid)
         if not it or not pv:
@@ -471,26 +576,39 @@ class QueueService:
         if not ok:
             raise AdapterError(why)
         async with self._lock:
-            if pid in self._pending:
+            if pid in self._pending or pid in self._slicing:
                 raise AdapterError(tr("The printer is starting another print"))
+            if self._slices(pv, it):
+                started = await self._prepare(pv, it, raise_errors=True)
+                self.changed()
+                return "started" if started else "slicing"
             if not await self._start_on(pv, it, raise_errors=True):
                 raise AdapterError(tr("The print couldn't be started"))
         self.changed()
+        return "started"
 
-    async def _start_on(self, pv: dict, it: dict, raise_errors: bool = False) -> bool:
+    async def _start_on(self, pv: dict, it: dict, raise_errors: bool = False, file_id: int | None = None) -> bool:
+        """Send one copy of ``it`` to ``pv``. ``file_id``: print this file instead (the model sliced for the printer)."""
         pid = pv["id"]
-        f = self.library.get(it["file_id"])
+        f = self.library.get(file_id or it["file_id"])
         path = self.library.path(f) if f else None
         if not path or not path.exists():
             self.db.execute("UPDATE queue_items SET held = 1, hold_reason = ? WHERE id = ?",
                             (tr("The file is missing on disk"), it["id"]))
             self.note("error", tr("{name}: the file is missing on disk", name=it['name']), pid, it["id"])
             return False
+        filaments = it["filaments"]
         opts = {"plate": it["plate"], **(it.get("options") or {})}
+        if file_id:                       # the sliced file has its own plate (1) and its own times and filaments
+            plate = self.library.plate_info(f, 1)
+            opts["plate"] = 1
+            filaments = plate.get("filaments") or []
+            if plate.get("est_time_s"):
+                opts.setdefault("duration_s", plate["est_time_s"])
         if it.get("est_time_s"):
             opts.setdefault("duration_s", it["est_time_s"])  # used by the simulator
         ams = (pv["state"].get("extra") or {}).get("ams") or []
-        mapping = ams_mapping(ams, it["filaments"])
+        mapping = ams_mapping(ams, filaments)
         if mapping and "ams_mapping" not in opts:
             opts["ams_mapping"] = mapping
         run_id = self.db.execute("INSERT INTO queue_runs (item_id, printer_id, started_at) VALUES (?,?,?)",
@@ -547,7 +665,7 @@ class QueueService:
                 self._pending.pop(pid, None)
                 self._finish_run(run, data.get("outcome") or "failed")
                 self.changed()
-        elif event in ("plate_cleared", "printer_added"):
+        elif event in ("plate_cleared", "printer_added", "file_sliced"):
             self.kick()
         elif event == "state_changed" and data.get("new") in ("idle", "finished", "failed"):
             self.kick(1.0)

@@ -355,7 +355,14 @@ macOS universal dmg. The Linux build needs glibc 2.38+ (Raspberry Pi OS Trixie, 
   (setting `slicer.spools`). Without a spool: a Bambu spool read by the AMS (`tray_sub_brands`), else the AMS type.
   `options` returns `filament_reason` and the dialog says in one line which preset is used and why.
 - Library: `.stl`, `.obj`, `.step` are kept as 3D models (`model_meta()`: size, triangles and a small shaded picture
-  drawn in pure Python by `models.py`); the queue never takes them. `.3mf` projects without G-code can be sliced with the
+  drawn in pure Python by `models.py`).
+- Queue (`autoslice.py`, registered with `queue.set_slicer()`): a 3D model or a .3mf without G-code in the queue is
+  sliced when a printer gets it, with `AutoSlice.choice()` = what the slice dialog would offer that printer (remembered
+  choices, levels, the spool). The key of (file, plate, presets, settings, spool temperatures, output) is stored in the
+  result's meta `auto_keys`; `Library.by_key()` finds it again, so the next copy prints at once. While it slices the
+  queue keeps the printer for the item (`QueueService._slicing`, shown as `preparing` on the item) and starts it on a
+  later tick or on `file_sliced`. A failed slice puts the item on hold with the reason. The simulator prints an unsliced
+  .3mf as it is. `.3mf` projects without G-code can be sliced with the
   settings saved in them.
 - Installers: `install.sh` installs the libraries OrcaSlicer needs (`python -m app.slicer packages apt|dnf|pacman|zypper`)
   and with `--with-slicer` OrcaSlicer itself (the Pi image does); Docker has the libraries and downloads OrcaSlicer into

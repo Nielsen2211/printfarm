@@ -174,7 +174,8 @@ def test_unsliced_3mf_is_not_sent_to_real_printers(client):
     assert f["sliced"] is False
     item = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
     pv = client.app.state.manager.printer_view(pid)
-    assert client.app.state.queue.fits(pv, item) == (False, "The file isn't sliced")
+    # it is never sent as it is; with OrcaSlicer installed the queue slices it for the printer (test_queue_slicing.py)
+    assert client.app.state.queue.fits(pv, item) == (False, "Install OrcaSlicer to slice in the queue (Settings → Slicer)")
 
 
 def test_file_in_queue_cannot_be_deleted(client):

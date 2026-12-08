@@ -276,12 +276,12 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     @r.post("/api/queue/items/{iid}/start")
     async def start_item(iid: int, s: StartIn):
         try:
-            await queue.start_now(iid, s.printer_id)
+            how = await queue.start_now(iid, s.printer_id)
         except ValueError as e:
             raise HTTPException(404, str(e))
         except AdapterError as e:
             raise HTTPException(409, str(e))
-        return queue.item(iid)
+        return {**queue.item(iid), "start": how}
 
     @r.post("/api/queue/order")
     def order(o: OrderIn):

@@ -221,7 +221,7 @@ class SliceService:
                supports: str = "off", infill: int | None = None, copies: int = 1, plate: int = 0,
                use_file_settings: bool = False, folder: str | None = None, place: dict | None = None,
                walls: int | None = None, brim: str = "auto", extra: dict | None = None, profile: str = "",
-               spool_id: int | None = None) -> dict:
+               spool_id: int | None = None, auto_key: str | None = None, remember: bool = True) -> dict:
         f = self.library.get(file_id)
         if not f:
             raise SlicerError(tr("File not found"))
@@ -247,7 +247,8 @@ class SliceService:
             spool = None
         spool_temps = {}
         if spool and not use_file_settings:
-            self.remember_spool(spool, filament)
+            if remember:
+                self.remember_spool(spool, filament)
             if filament.lower().startswith("generic"):
                 # no maker preset: the generic one with the spool's own temperatures (the owner's own values win)
                 if spool.get("extruder_temp"):
@@ -258,7 +259,7 @@ class SliceService:
         j = {"id": self._next, "file_id": file_id, "file_name": f["name"], "printer_id": printer_id,
              "printer_name": (pv or {}).get("name"), "machine": machine, "process": process, "filament": filament,
              "supports": supports, "infill": infill, "walls": walls, "brim": brim, "extra": extra,
-             "profile": profile or "", "spool_temps": spool_temps, "copies": max(1, min(int(copies or 1), 50)),
+             "profile": profile or "", "spool_temps": spool_temps, "auto_key": auto_key, "copies": max(1, min(int(copies or 1), 50)),
              "plate": max(0, int(plate or 0)), "use_file_settings": bool(use_file_settings),
              "place": check_place(place) if f["ext"] in (".stl", ".obj") else None,
              "output": "3mf" if wants_3mf(pv, machine or (f.get("printer_model") or "")) else "gcode",
@@ -268,7 +269,7 @@ class SliceService:
         self._next += 1
         self.jobs.append(j)
         del self.jobs[:-KEEP_JOBS]
-        if printer_id and not use_file_settings:
+        if printer_id and not use_file_settings and remember:
             self.remember(printer_id, {"machine": machine, "process": process, "filament": filament,
                                        "supports": supports, "infill": infill, "walls": walls, "brim": brim,
                                        "extra": extra, "profile": profile or ""})
@@ -389,6 +390,9 @@ class SliceService:
                     "walls": j["walls"], "brim": j["brim"], "extra": j["extra"], "orca": inst.version,
                     "settings": " · ".join(x for x in (P.short_name(j["process"]), P.short_name(j["filament"])) if x),
                     "changes": T.summary(j["supports"], j["infill"], j["walls"], j["brim"], j["extra"])})
+            if j.get("auto_key"):          # the queue finds this result again for the same printer preset + settings
+                for rid in ids:
+                    self.library.add_key(rid, j["auto_key"])
             j["result_ids"] = ids
             return ids[0]
         finally:
