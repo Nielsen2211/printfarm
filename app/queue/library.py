@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from ..db import Database
-from .metadata import clean_model, model_meta, parse_file, thumbnail_of
+from .metadata import clean_model, has_mesh, model_meta, parse_file, thumbnail_of
 from .search import Matcher, index_text, words
 from ..i18n import tr
 
@@ -131,7 +131,7 @@ class Library:
         r.update(
             sliced=bool(r["sliced"]), has_thumb=bool(r["has_thumb"]),
             slicer=meta.get("slicer", ""), nozzle=meta.get("nozzle"), layer_height=meta.get("layer_height"),
-            model=meta.get("model"), sliced_from=meta.get("sliced_from"),
+            model=meta.get("model"), sliced_from=meta.get("sliced_from"), has_model=meta.get("has_model"),
             plates=plates, filament_types=types, colors=colors,
             filament_type="/".join(types), tags=tags,
             thumbnail_url=f"/api/library/files/{r['id']}/thumbnail" if r["has_thumb"] else None,
@@ -256,6 +256,16 @@ class Library:
         page = rows[offset:] if limit is None else rows[offset:offset + max(1, int(limit))]
         return {"items": self._views([r["id"] for r in page]), "total": total, "offset": offset,
                 "limit": limit, "sort": sort}
+
+    def has_model(self, f: dict) -> bool:
+        """Is the 3D model in this .3mf, so it can be sliced again? Files uploaded before this was read are
+        checked once and remembered."""
+        if f.get("ext") != ".3mf":
+            return False
+        if f.get("has_model") is None:
+            f["has_model"] = has_mesh(self.path(f))
+            self.annotate(f["id"], has_model=f["has_model"])
+        return bool(f["has_model"])
 
     def get(self, fid: int) -> dict | None:
         r = self.db.one("SELECT * FROM library_files WHERE id = ?", (fid,))

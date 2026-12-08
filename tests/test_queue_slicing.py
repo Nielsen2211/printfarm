@@ -114,3 +114,60 @@ def test_print_now_slices_first(client):
     assert r.json()["start"] == "slicing" and r.json()["preparing"][0]["printer_id"] == pid
     # auto start is off, but a "Print now" starts by itself when its slice is done
     until(lambda: item(client, it["id"])["printing"] == 1)
+
+
+# ---- a sliced .3mf for one model: similar models print it as it is, other models slice it again
+def project(client, mesh=True, colors=1, name="Hylde.3mf"):
+    from tests.queue_samples import bambu_3mf
+    data = bambu_3mf(plates=((1, 3600, 10.0),), mesh=mesh, colors=colors)
+    r = client.post("/api/library/files", files=[("files", (name, data))])
+    assert r.status_code == 201, r.text
+    return r.json()[0]
+
+
+def fit(v, pid):
+    return next(x for x in v["fits"] if x["printer_id"] == pid)
+
+
+def test_sliced_project_is_sliced_again_for_another_model(client):
+    use_fake(client)
+    client.put("/api/queue/settings", json={"auto": False})
+    p1p, a1 = add_sim(client, "P1P", model="P1P"), add_sim(client, "A1", model="A1")
+    f = project(client)
+    assert f["sliced"] and f["has_model"] and f["printer_model"] == "P1S"
+    it = client.post("/api/queue/items", json={"file_id": f["id"]}).json()[0]
+    v = item(client, it["id"])
+    assert v["has_model"] and not v["needs_slicing"]
+    assert fit(v, p1p) == {"printer_id": p1p, "printer": "P1P", "ok": True, "reason": None, "slices": False}
+    assert fit(v, a1)["ok"] and fit(v, a1)["slices"]
+    # Print now on the A1: it is sliced for the A1 first, then printed
+    assert client.post(f"/api/queue/items/{it['id']}/start", json={"printer_id": a1}).status_code == 200
+    until(lambda: item(client, it["id"])["printing"] == 1 or item(client, it["id"])["status"] == "done")
+    assert len(slices(client)) == 1 and slices(client)[0]["args"][0].endswith(".3mf")
+
+
+def test_gcode_only_or_multi_colour_is_not_sliced_again(client):
+    use_fake(client)
+    client.put("/api/queue/settings", json={"auto": False})
+    a1 = add_sim(client, "A1", model="A1")
+    plain = project(client, mesh=False, name="Plade.gcode.3mf")
+    assert plain["has_model"] is False
+    it = client.post("/api/queue/items", json={"file_id": plain["id"]}).json()[0]
+    assert fit(item(client, it["id"]), a1)["reason"] == \
+        "Sliced for P1S. Only G-code in the file, so it can't be sliced again"
+    multi = project(client, colors=2, name="Farver.3mf")
+    it = client.post("/api/queue/items", json={"file_id": multi["id"]}).json()[0]
+    assert fit(item(client, it["id"]), a1)["reason"] == "Sliced for P1S. Files with more filaments aren't sliced again"
+    # "May print on any printer model" still sends the file as it is
+    it = client.post("/api/queue/items", json={"file_id": plain["id"], "options": {"any_model": True}}).json()[0]
+    assert fit(item(client, it["id"]), a1) == {"printer_id": a1, "printer": "A1", "ok": True, "reason": None, "slices": False}
+
+
+def test_old_files_are_checked_for_a_model_once(client):
+    f = project(client)
+    lib = client.app.state.queue.library
+    meta = json.loads(client.app.state.db.one("SELECT meta FROM library_files WHERE id = ?", (f["id"],))["meta"])
+    meta.pop("has_model")
+    client.app.state.db.execute("UPDATE library_files SET meta = ? WHERE id = ?", (json.dumps(meta), f["id"]))
+    v = lib.get(f["id"])
+    assert v["has_model"] is None and lib.has_model(v) is True and lib.get(f["id"])["has_model"] is True

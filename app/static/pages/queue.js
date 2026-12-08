@@ -101,6 +101,7 @@ function itemCard(i) {
   if (i.held) tags.push(`<span class="badge st-paused">${icon("pause")}${t("On hold")}</span>`);
   if (i.printer_name) tags.push(`<span class="tag">${icon("printer")}${esc(i.printer_name)}</span>`);
   if (i.group) tags.push(`<span class="tag">${icon("pin")}${esc(i.group)}</span>`);
+  if (i.has_model && (i.filaments || []).filter((f) => f.type).length <= 1) tags.push(`<span class="tag" title="${t("Printers of another model slice it for themselves first.")}">${icon("layers")}${t("Other models slice it")}</span>`);
   if (i.needs_slicing) tags.push(`<span class="tag" title="${t("It is sliced for the printer that gets it.")}">${icon("layers")}${t("Sliced at start")}</span>`);
   if (i.status === "cancelled") tags.push(`<span class="tag">${t("Removed, printer done")}</span>`);
   const meta = facts(i);
@@ -321,7 +322,7 @@ export async function printNowDialog(it, file = null) {
   const { el, close } = openModal(`<h2>${t("Print {name} now", { name: it ? it.name : file.name })}</h2>
     <p>${t("Choose a free printer. The print starts right away.")}</p>
     <div class="q-printer-pick">${printers.map((p) => { const why = reason(p); return `<button data-id="${p.id}" ${why ? "disabled" : ""}>
-      <strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Ready")}${p.model ? ` · ${esc(p.model)}` : ""}`}</small></button>`; }).join("")
+      <strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Ready")}${p.model ? ` · ${esc(p.model)}` : ""}${fits?.get(p.id)?.slices ? ` · ${t("Sliced first")}` : ""}`}</small></button>`; }).join("")
       || `<p class="hint">${t("You don't have any printers yet.")}</p>`}</div>`, { wide: true });
   el.querySelectorAll(".q-printer-pick button:not(:disabled)").forEach((b) => b.onclick = async () => {
     const pid = +b.dataset.id;

@@ -30,7 +30,11 @@ What it does today (all merged to `main`):
 - File library (search, tags, folders), print queue that starts jobs by itself, day planner, automatic plate changers.
   The queue sends a sliced Bambu file to similar models too (`app/queue/compat.py`): P1P <-> P1S, P1 -> X1 series,
   X1/X1C/X1E among themselves. Not X1 -> P1 (lidar in start G-code), and A1, A1 mini, H2D/H2S, P2S only to the same model.
-  Open: printers' nozzle size is not checked against the file's nozzle yet.
+  Other models slice it again (`QueueService._slices`): a sliced .3mf that still holds the 3D model and uses one
+  filament is sliced for the printer that gets it, like a 3D model (PR #47). Plain G-code, a .gcode.3mf without
+  the model, or a multi-colour file are not; the queue says why. `has_model` is read on upload (old files once, lazily).
+  Open: printers' nozzle size is not checked against the file's nozzle yet; reslicing a project on the real
+  OrcaSlicer for another printer is untested (it may refuse some moves with exit -15/-16).
 - Slicing in the app with the OrcaSlicer CLI, 3D plate view and layer view (PR #43). Slice dialog with Fast / Normal /
   Fine, "More settings" (supports, infill, walls, brim, ~35 OrcaSlicer settings and any other key), saved "My settings",
   and the filament preset picked from the spool in the printer with a plain line saying which and why (PR #45).

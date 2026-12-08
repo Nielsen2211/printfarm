@@ -377,6 +377,7 @@ class QueueService:
             "status": r["status"], "created_at": r["created_at"], "finished_at": r["finished_at"],
             "runs": printing, "eta": None, "preparing": preparing,
             "needs_slicing": bool(f) and needs_slicing({"ext": f["ext"], "sliced": f["sliced"]}),
+            "has_model": bool(f) and bool(f["sliced"]) and self.library.has_model(f),
         }
 
     def runs(self, limit: int = 100) -> list[dict]:
@@ -397,18 +398,22 @@ class QueueService:
         if "print" not in pv["capabilities"]:
             return False, tr("The printer can't start prints")
         if self._slices(pv, it):
-            if self.slicer is None:
-                return False, tr("Slice the file first")
-            ok, why = self.slicer.can_slice(pv, it)
+            ok, why = (False, tr("Slice the file first")) if self.slicer is None else self.slicer.can_slice(pv, it)
+            if not ok and not it.get("needs_slicing"):    # a file for another model that could be sliced again
+                return False, tr("Sliced for {model}", model=it['printer_model']) + " · " + why
             if not ok:
                 return False, why
         elif it["ext"] not in pv["accepts"]:
             return False, tr("The printer doesn't take {ext} files", ext=it['ext'])
         elif it["ext"] == ".3mf" and not it["sliced"] and pv["kind"] != "simulator":
             return False, tr("The file isn't sliced")
-        opts = it.get("options") or {}
-        if not opts.get("any_model") and not self._slices(pv, it) \
-                and not runs_on(clean_model(it.get("printer_model") or ""), clean_model(pv.get("model") or "")):
+        if self._other_model(pv, it) and not self._slices(pv, it):
+            if not it.get("has_model"):
+                return False, tr("Sliced for {model}. Only G-code in the file, so it can't be sliced again",
+                                 model=it['printer_model'])
+            if len([f for f in it["filaments"] if f.get("type")]) > 1:
+                return False, tr("Sliced for {model}. Files with more filaments aren't sliced again",
+                                 model=it['printer_model'])
             return False, tr("Sliced for {model}", model=it['printer_model'])
         ams = (pv["state"].get("extra") or {}).get("ams") or []
         if ams and it["filaments"]:
@@ -494,9 +499,20 @@ class QueueService:
 
     # ---------------------------------------------------------------- slicing for a printer
     @staticmethod
-    def _slices(pv: dict, it: dict) -> bool:
-        """Is ``it`` sliced for ``pv`` before it prints? (The simulator prints an unsliced .3mf as it is.)"""
-        return bool(it.get("needs_slicing")) and not (it["ext"] == ".3mf" and pv["kind"] == "simulator")
+    def _other_model(pv: dict, it: dict) -> bool:
+        """Is ``it`` sliced for a model whose G-code doesn't run on ``pv`` (app/queue/compat.py)?"""
+        return bool(it.get("sliced")) and not (it.get("options") or {}).get("any_model") \
+            and not runs_on(clean_model(it.get("printer_model") or ""), clean_model(pv.get("model") or ""))
+
+    @classmethod
+    def _slices(cls, pv: dict, it: dict) -> bool:
+        """Is ``it`` sliced for ``pv`` before it prints? A 3D model or unsliced project always (the simulator prints
+        an unsliced .3mf as it is). A sliced .3mf for another model too, when its 3D model is in it and it uses one
+        filament (the printer slices with the spool in it)."""
+        if it.get("needs_slicing"):
+            return not (it["ext"] == ".3mf" and pv["kind"] == "simulator")
+        return bool(it.get("has_model")) and cls._other_model(pv, it) \
+            and len([f for f in it.get("filaments") or [] if f.get("type")]) <= 1
 
     async def _prepare(self, pv: dict, it: dict, raise_errors: bool = False) -> bool:
         """A 3D model picked for ``pv``: print the sliced file kept from before, or slice it now and keep the printer
