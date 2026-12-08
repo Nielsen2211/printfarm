@@ -84,3 +84,20 @@ def test_spoolman_api_sees_the_whole_path(client):
     key = client.post("/api/filament/connect").json()
     locs = client.get(key["path"] + "/api/v1/location").json()
     assert f"Garage{S}Shelf" in locs
+
+
+def test_places_are_optional(client):
+    """One shared stock by default; turned on in Filament settings, or on its own when places are already in use."""
+    assert client.get("/api/filament/settings").json()["places"] is False
+    add_spool(client)
+    assert client.get("/api/filament/overview").json()["settings"]["places"] is False
+    client.put("/api/filament/settings", json={"places": True})
+    assert client.get("/api/filament/settings").json()["places"] is True
+    client.put("/api/filament/settings", json={"places": False})
+    client.post("/api/filament/places", json={"name": "Shelf"})
+    assert client.get("/api/filament/settings").json()["places"] is False  # the owner's choice wins
+
+
+def test_an_install_with_places_keeps_them(client):
+    add_spool(client, location="Shelf A")
+    assert client.get("/api/filament/settings").json()["places"] is True

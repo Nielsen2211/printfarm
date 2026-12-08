@@ -178,6 +178,7 @@ class SettingsIn(BaseModel):
     currency: str | None = Field(None, max_length=8)
     kwh_price: float | None = Field(None, ge=0)
     printer_watts: float | None = Field(None, ge=0, le=5000)
+    places: bool | None = None
 
 
 def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
@@ -223,7 +224,7 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
     def overview():
         spools = svc.list_spools()
         return {"summary": svc.summary(), "to_fetch": svc.to_fetch(), "stock": svc.stock(),
-                "printers": svc.printers_overview(), "settings": svc.prefs.all(),
+                "printers": svc.printers_overview(), "settings": svc.settings(),
                 "drying": [s for s in spools if s["state"] == "drying"],
                 "needs_drying": [s for s in spools if s["needs_drying"]]}
 
@@ -512,12 +513,12 @@ def create_router(app, db, manager, data_dir: Path | None = None) -> APIRouter:
 
     @r.get("/settings")
     def get_settings():
-        return svc.prefs.all()
+        return svc.settings()
 
     @r.put("/settings")
     def put_settings(b: SettingsIn):
         svc.prefs.update(b.model_dump(exclude_none=True))
         svc._changed()
-        return svc.prefs.all()
+        return svc.settings()
 
     return r

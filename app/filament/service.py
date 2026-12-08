@@ -32,6 +32,7 @@ DEFAULTS = {
     "printer_watts": 120,          # average power of a printer while printing
     "imported_spoolman": [],       # Spoolman spool ids already brought over (transfer.import_spoolman)
     "fields": [],                  # the owner's own fields on spools and filament types (catalog.save_fields)
+    "places": None,                # storage places (shelves, dry boxes) on; None = off unless places are already in use
 }
 
 SPOOL_FIELDS = ("brand", "material", "color_name", "color_hex", "diameter", "net_weight_g", "empty_spool_g",
@@ -145,6 +146,13 @@ class FilamentService:
     @staticmethod
     def m_to_grams(meters: float, density: float, diameter: float) -> float:
         return meters * math.pi * ((diameter or 1.75) / 2) ** 2 * (density or 1.24)
+
+    def settings(self) -> dict:
+        s = self.prefs.all()
+        if s["places"] is None:  # one shared stock by default; an install that already has places keeps them
+            s["places"] = bool(self.db.one("SELECT 1 FROM filament_locations") or self.db.one(
+                "SELECT 1 FROM filament_spools WHERE location != '' AND state != 'empty'"))
+        return s
 
     def list_spools(self, include_empty: bool = False, only_empty: bool = False) -> list[dict]:
         where = "WHERE state = 'empty'" if only_empty else "" if include_empty else "WHERE state != 'empty'"

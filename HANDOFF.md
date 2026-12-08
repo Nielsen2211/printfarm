@@ -115,6 +115,9 @@ What it does today (all merged to `main`):
   A place typed or picked on a spool joins the list (`Catalog.ensure_location`). Placement in Add spools, Move and
   Take out is a drop-down of places (`placeCombo`); the Spools tab filters by place including the places inside, and a
   place's name on the Places tab opens that filter.
+  Places are optional (Rasmus, 2026-12-08: "one shared stock" by default): Filament → Settings → Storage places
+  (`places` in the filament prefs, `FilamentService.settings()`; unset = on only when places or spool locations already
+  exist). Off hides the Places tab, the placement fields, Move and the place filter.
 - Off-site backup (optional, off by default, PR #51): each backup also goes to a network folder (SMB), S3-compatible
   cloud storage, WebDAV (Nextcloud) or a USB/mounted folder; card on Backup & update, fetch back and restore from there.
 - QR codes on printers (branch `printer-qr`, 2026-12-08): Printers → "QR codes" (or "QR code" in the printer window)
