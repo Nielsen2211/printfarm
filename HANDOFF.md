@@ -48,10 +48,11 @@ What it does today (all merged to `main`):
 - Filament at Spoolman level: spools, types, makers, places, QR labels, SpoolmanDB, Spoolman-compatible API.
   SpoolmanDB (community list, ~50,000 filaments) fills in maker, material, colour, density, weights and temperatures
   when you add a spool or filament type (`app/filament/externaldb.py`, downloaded on first search, refreshed weekly).
-  Removing a spool (PR #68): each spool in the colour window and the spool detail has "Remove" with two choices,
-  "Used up or thrown out" (state empty, stays in statistics) or "Added by mistake" (deleted after a confirm).
-  `POST /api/filament/spools/{id}/remove {"how": "used"|"mistake"}`. A spool in a printer is taken out (Klipper's
-  active spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
+  Removing a spool: each spool in the colour window and the spool detail has "Remove" with one "Are you sure?"
+  (Rasmus found a choice between "used up" and "by mistake" needless). `POST /api/filament/spools/{id}/remove`:
+  a spool used in prints is kept as empty (statistics and usage stay, "Put back in stock" still works), one never
+  used is deleted (`how` "used"/"mistake" still force either). A spool in a printer is taken out (Klipper's active
+  spool cleared); while that printer prints with it, it is refused (`in_print` on each spool).
   Spool icon: `sw()` in `static/filament-common.js` draws an SVG spool seen at an angle (Rasmus picked it from three
   proposals on 2026-12-08; the others are in project files `spole-ikoner/`). The filament cylinder gets thinner as
   the spool empties (`percent`); several colours show as stripes or a gradient. Styles `.sw` in `filament.css`.
