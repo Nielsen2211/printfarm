@@ -230,4 +230,4 @@ export function readEmailExtra(m) {
 }
 
 // Events that count as a problem (the "Only problems" quick pick).
-export const PROBLEM_EVENTS = ["print_failed", "printer_error", "printer_paused", "printer_offline", "plate_swap_failed", "inhouse_urgent"];
+export const PROBLEM_EVENTS = ["print_failed", "printer_error", "printer_paused", "printer_offline", "print_offline", "queue_item_held", "plate_swap_failed", "inhouse_urgent"];

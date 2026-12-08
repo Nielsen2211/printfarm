@@ -678,6 +678,7 @@ class QueueService:
             return
         pid = run["printer_id"]
         name = (self.library.get(it["file_id"]) or {}).get("name", "?")
+        held_now = False
         if outcome == "success":
             done = it["done"] + 1
             finished = done >= it["copies"]
@@ -693,6 +694,7 @@ class QueueService:
                             (streak, int(hold or it["held"]),
                              tr("Failed {n} times in a row. Check the file and the printer, and release it from hold again.", n=streak) if hold else it["hold_reason"],
                              it["id"]))
+            held_now = hold and not it["held"]
             what = tr("failed") if outcome == "failed" else tr("was stopped")
             self.note("failed", tr("{name} {what}. The copy was put back in the queue.", name=name, what=what) + (" " + tr("Put on hold after repeated failures.") if hold else ""),
                       pid, it["id"])
@@ -700,6 +702,11 @@ class QueueService:
                                                               "file_id": it["file_id"], "outcome": outcome})
         if outcome == "success" and it["done"] + 1 >= it["copies"]:
             self.manager.events.emit("queue_item_done", pid, {"item_id": it["id"], "tag": it["tag"], "file_id": it["file_id"]})
+        if held_now:
+            self.manager.events.emit("queue_item_held", pid, {"item_id": it["id"], "tag": it["tag"], "name": name, "failures": streak})
+        if outcome == "success" and not any(q["remaining"] > 0 and not q["held"] or q["printing"] or q["preparing"]
+                                            for q in self._queued()):
+            self.manager.events.emit("queue_empty", 0, {"item_id": it["id"], "tag": it["tag"], "name": name})
 
     # ---------------------------------------------------------------- plan
     def upcoming(self, hours: int = 24, limit: int = 5) -> dict:

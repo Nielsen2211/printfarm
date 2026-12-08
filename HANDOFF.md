@@ -38,6 +38,9 @@ What it does today (all merged to `main`):
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
 - Notifications: Web Push to the installed Spoolmill phone app (PWA), e-mail (incl. Microsoft 365), Telegram, Pushover,
   Discord, webhook. ntfy was removed on purpose (Rasmus dislikes it).
+  Each kind can be turned on/off per recipient; besides prints/errors/filament there are "offline during a print"
+  (urgent, `print_offline`), "queue file put on hold" after repeated failures (`queue_item_held`) and "queue is empty"
+  (`queue_empty`), all on by default (2026-12-08).
 - Login, sessions, open API `/api/v1` with keys, HTTPS, encrypted printer codes, data retention.
 - More people with a role (optional, PR #50): Settings → Access → People adds a login as Owner, Operator (prints,
   plates, queue, files, spools) or View only. Rules in `app/auth/roles.py`; new features are owner-only for writes

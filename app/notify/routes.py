@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from . import channels, webpush
+from ..i18n import tr
 from .service import EVENTS, NotifyService
 
 
@@ -27,6 +28,15 @@ def create_router(app, db, manager) -> APIRouter:
     svc = NotifyService(db, manager)
     app.state.notify = svc
     manager.events.subscribe(svc.on_event)
+    # built-in kinds added later: register_event switches default-on kinds on for recipients that already exist
+    svc.register_event("print_offline", urgent=True, default=True)
+    svc.register_event("queue_item_held", urgent=False, default=True, tags=["pause_button"], render=lambda pid, d: (
+        tr("Queue: file put on hold"),
+        tr("{name} failed {n} times in a row and is on hold. Check the file and the printer, and release it in the queue.",
+           name=d.get("name") or "?", n=d.get("failures") or "?")))
+    svc.register_event("queue_empty", urgent=False, default=True, tags=["inbox_tray"], render=lambda pid, d: (
+        tr("Queue is empty"),
+        tr("{name} was the last job. Add more to the queue to keep the printers busy.", name=d.get("name") or "?")))
     r = APIRouter(prefix="/api/notify")
 
     def guard(fn, *a):
