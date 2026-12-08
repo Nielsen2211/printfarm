@@ -150,7 +150,7 @@ function stage(T, box) {
   return { T, renderer, scene, camera, controls, render, setBed, home, destroy, bed: () => bed };
 }
 
-const accent = () => css("--accent", "#5146e5");
+const accent = () => css("--accent", "#1597c4");
 
 // ---------------------------------------------------------------- plate view (before slicing)
 /**

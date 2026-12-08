@@ -1,6 +1,6 @@
 // Spoolmill service worker. It makes the phone app installable, shows Spoolmill's messages (Web Push) and a friendly page when
 // Spoolmill cannot be reached. Everything else always comes fresh from the server (no stale app, no cached data).
-const CACHE = "spoolmill-offline-v1";
+const CACHE = "spoolmill-offline-v2";
 const OFFLINE = "/static/pwa/offline.html";
 
 self.addEventListener("install", (e) => {

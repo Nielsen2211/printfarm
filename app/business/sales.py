@@ -41,7 +41,7 @@ SALES_DEFAULTS = {
     "swift": "",
     "mobilepay": "",
     "website": "",
-    "color": "#5146e5",
+    "color": "#1597c4",
     "logo": "",             # file name in <data>/business/, empty = none
     "quote_terms": "",      # default text under a quote
     "invoice_note": "",     # default text under an invoice
