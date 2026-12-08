@@ -38,6 +38,7 @@ def parse_status(s: dict) -> PrinterState:
         status=status,
         progress=round(progress * 100, 1) if progress is not None else None,
         remaining_s=remaining,
+        elapsed_s=int(ps.get("total_duration") or duration) if status in (Status.PRINTING, Status.PAUSED) and (ps.get("total_duration") or duration) else None,
         job_name=Path(ps["filename"]).stem if ps.get("filename") else None,
         layer=info.get("current_layer"),
         total_layers=info.get("total_layer"),

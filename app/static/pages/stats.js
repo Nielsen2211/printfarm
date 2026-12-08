@@ -4,13 +4,11 @@ import { registerPage } from "../router.js";
 import { t, LOCALE } from "../i18n.js";
 import { $, esc, api, act, fmtDur, icon, pageHead, emptyState } from "../ui.js";
 import { onMessage } from "../store.js";
-import { openModal, closeModal, fmtG, fmtMoney, fmtNum } from "../modal.js";
+import { fmtG, fmtMoney, fmtNum } from "../modal.js";
 
-export const REASON_LABEL = {
-  adhesion: t("Came loose from the plate"), spaghetti: t("Spaghetti / broke"), clog: t("Clogged nozzle"),
-  filament: t("Filament ran out / got stuck"), layer_shift: t("Layer shift"), warping: t("Warping / lifted"),
-  stopped: t("Stopped by me"), power: t("Power or network"), other: t("Other"), unknown: t("Not given"),
-};
+import { REASON_LABEL, openJob } from "../job-ui.js";
+
+export { REASON_LABEL };
 const PERIODS = [[7, t("7 days")], [30, t("30 days")], [90, t("90 days")], [365, t("1 year")]];
 const OUTCOME = { success: ["success", t("Finished")], failed: ["failed", t("Failed")], cancelled: ["offline", t("Stopped")] };
 
@@ -196,39 +194,5 @@ function wireJobs(body) {
       }
     };
   });
-  body.querySelectorAll("tr[data-job]").forEach((r) => r.onclick = () => jobModal(jobs.find((x) => x.id === +r.dataset.job)));
-}
-
-async function jobModal(j) {
-  const [u, spools] = await Promise.all([act(() => api(`/api/filament/jobs/${j.id}/usage`)), act(() => api("/api/filament/spools?include_empty=true"))]);
-  if (!u) return;
-  const items = u.usage.length ? u.usage : [{ spool_id: null, grams: u.meta?.est_grams?.reduce((a, b) => a + b, 0) || 0 }];
-  const o = OUTCOME[j.outcome] || ["", ""];
-  const spoolOpts = (sel) => `<option value="">${t("No specific spool (default price)")}</option>` + (spools || []).map((s) =>
-    `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>#${s.id} ${esc([s.color_name, s.material].filter(Boolean).join(" "))}${s.brand ? ` (${esc(s.brand)})` : ""}</option>`).join("");
-  const m = openModal(`<h2>${esc(j.name || t("Print"))}</h2>
-    <p><span class="badge st-${o[0]}">${o[1]}</span> ${esc(j.printer_name)} · ${new Date(j.started_at * 1000).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })} · ${fmtDur(j.hours * 3600)}</p>
-    ${j.error ? `<div class="alert">${esc(t(j.error))}</div>` : ""}
-    <dl class="kv"><dt>${t("Filament")}</dt><dd>${fmtMoney(j.filament_cost, cur())}</dd><dt>${t("Power")} (${fmtNum(j.kwh, 2)} kWh)</dt><dd>${fmtMoney(j.energy_cost, cur())}</dd>
-      <dt><strong>${t("Total")}</strong></dt><dd><strong>${fmtMoney(j.cost, cur())}</strong></dd>
-      ${u.meta?.est_time_s ? `<dt>${t("Slicer's time estimate")}</dt><dd>${fmtDur(u.meta.est_time_s)}</dd>` : ""}</dl>
-    <form class="form" id="uf" style="margin-top:1rem"><h3 style="margin:0;font-size:.95rem">${t("Filament use")}</h3>
-      <p class="hint" style="margin:0">${u.usage.length ? (u.usage[0].source === "manual" ? t("Corrected by you.") : u.usage[0].source === "ams" ? t("Measured by the printer's AMS.") : t("Read from the sliced file.")) : t("Unknown: the file had no details. Enter the usage if you know it (the slicer shows it).")} ${t("If you correct the number, the spool is corrected too.")}</p>
-      <div id="rows">${items.map((it, i) => `<div class="two" data-row="${i}"><div class="field"><select data-s>${spoolOpts(it.spool_id)}</select></div>
-        <div class="field"><div class="row"><input data-g type="number" min="0" step="0.1" value="${Math.round((it.grams || 0) * 10) / 10}"> <span class="hint">g</span></div></div></div>`).join("")}</div>
-      ${j.outcome === "failed" ? `<div class="field"><label for="reason">${t("Why did it fail?")}</label><select id="reason"><option value="">${t("Don't know")}</option>
-        ${Object.entries(REASON_LABEL).filter(([k]) => k !== "unknown").map(([k, l]) => `<option value="${k}" ${j.reason === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
-      <div class="field"><label for="note">${t("Note")}</label><input id="note" value="${esc(j.note || "")}" maxlength="1000"></div>
-      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn" data-close>${t("Close")}</button><button class="btn primary">${t("Save")}</button></div></form>`, { wide: true });
-  m.querySelector("[data-close]").onclick = closeModal;
-  m.querySelector("#uf").onsubmit = async (e) => {
-    e.preventDefault();
-    const rows = [...m.querySelectorAll("[data-row]")].map((r) => ({ spool_id: +r.querySelector("[data-s]").value || null, grams: +r.querySelector("[data-g]").value || 0 }));
-    const changed = JSON.stringify(rows) !== JSON.stringify(items.map((it) => ({ spool_id: it.spool_id ?? null, grams: Math.round((it.grams || 0) * 10) / 10 })));
-    if (changed && !(await act(() => api(`/api/filament/jobs/${j.id}/usage`, { method: "PUT", body: { items: rows } })))) return;
-    const reason = m.querySelector("#reason")?.value ?? j.reason;
-    if (!(await act(() => api(`/api/stats/jobs/${j.id}/note`, { method: "PUT", body: { reason: reason || null, note: m.querySelector("#note").value } }), t("Saved")))) return;
-    closeModal();
-    load();
-  };
+  body.querySelectorAll("tr[data-job]").forEach((r) => r.onclick = () => openJob(+r.dataset.job, { onSaved: load }));
 }
