@@ -117,14 +117,14 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 5. Branches, PRs, history
 
-- `main` is complete: every PR up to #45 is merged, nothing is open (checked 2026-12-08).
+- `main` is complete: every PR up to #46 is merged, nothing is open (checked 2026-12-08).
 - One feature per branch, PR to `main`, squash merge. PR history: #1 business, #3 queue/library/planner, #4 redesign,
   #7 cameras, #8 easy add, #9 login/PWA, #10 backup/update, #11 maintenance/plate changers, #12 brands, #13 language +
   Bambu errors, #15 printer photos, #16 API/HTTPS/retention, #17 library search, #18 tour, #19 quotes/invoices,
   #20 in-house, #21 public link, #22 installers/Pi image, #23 printer network, #24 SSH menu, #25 firmware,
   #26 update icon/OS updates, #27 request page branding, #30 colleague sign-up, #31 UI polish, #32 router mode,
   #33 e-mail, #34 Web Push, #35 whole-app audit, #37-#40 walk-through fixes, #38 quick setup, #41 rename,
-  #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings. Read a PR's description for the details of a feature.
+  #42 Spoolman-level filament, #43 slicing, #44 handoff, #45 slicer settings, #46 setup asks two plain questions instead of a type. Read a PR's description for the details of a feature.
 - Old name: the sweep script for the rename kept "PrintFarm" in internal state on purpose (database file name,
   localStorage keys, vault labels, root helper names `printfarm-*`, `/usr/lib/printfarm`, launchd/Windows IDs,
   GitHub URLs). Lines marked `legacy-name` are deliberate. `printfarm.local` and `PRINTFARM_*` env still work.
