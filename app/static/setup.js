@@ -35,12 +35,12 @@ let index = 0;
 // No profiles and no jargon: two plain questions about facts people know (how many printers, and who the prints
 // are for). Spoolmill works out the profile itself, with a likely answer picked in advance.
 export const AUDIENCES = {
-  me: { profile: "hobby", icon: "home", label: () => t("No, only for myself"),
-    text: () => t("Selling a print to a friend now and then still counts as no.") },
-  customers: { profile: "business", icon: "box", label: () => t("Yes, I sell prints"),
-    text: () => t("Adds orders, stock, quotes and invoices.") },
-  colleagues: { profile: "inhouse", icon: "building", label: () => t("Yes, for colleagues at work"),
-    text: () => t("Colleagues send you requests for parts and tools.") },
+  me: { profile: "hobby", icon: "home", label: () => t("Hobby"),
+    text: () => t("At home or in a workshop. Selling a print to a friend now and then is fine too.") },
+  customers: { profile: "business", icon: "box", label: () => t("Self-employed"),
+    text: () => t("You sell prints. Adds orders, stock, quotes and invoices.") },
+  colleagues: { profile: "inhouse", icon: "building", label: () => t("Workplace"),
+    text: () => t("You print parts and tools at work. Colleagues send you requests.") },
 };
 export const audienceOf = (profile) => profile === "inhouse" ? "colleagues" : ["business", "farm"].includes(profile) ? "customers" : "me";
 const FARM_FROM = 10;  // printers
@@ -173,7 +173,7 @@ registerSetupStep({
       el.innerHTML = `<div class="field"><label>${t("How many printers do you have?")}</label>
           <div class="segmented wz-count" style="justify-self:start" role="group" aria-label="${t("How many printers do you have?")}">${COUNTS.map((c) =>
             `<button type="button" data-n="${c.n}" aria-pressed="${cnt === c.n}">${c.label()}</button>`).join("")}</div></div>
-        <div class="field" style="margin:1.6rem 0 .6rem"><label>${t("Do you print for other people?")}</label></div>
+        <div class="field" style="margin:1.6rem 0 .6rem"><label>${t("Which fits you best?")}</label></div>
         <div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
         <button class="choice" data-a="${k}" aria-pressed="${cur === k}"><span class="check">${icon("check")}</span>
           <span class="choice-icon">${icon(a.icon)}</span><strong>${a.label()}</strong><p>${a.text()}</p></button>`).join("")}</div>
@@ -262,7 +262,7 @@ registerSetupStep({
         ${row("password", auth.enabled ? "shield" : "lock", t("Login"), auth.enabled
           ? (auth.username ? t("You log in as {name}.", { name: `<b>${esc(auth.username)}</b>` }) : t("Login with password is on."))
           : t("Not set up. Anyone on your Wi-Fi can use Spoolmill."))}
-        ${row("profile", aud.icon, t("Do you print for other people?"), `${aud.label()}. ${aud.text()}`)}
+        ${row("profile", aud.icon, t("Which fits you best?"), `${aud.label()}. ${aud.text()}`)}
         ${row("printers", "printer", ps.length === 1 ? t("1 printer") : t("{n} printers", { n: ps.length }),
           ps.length ? esc(ps.slice(0, 5).map((p) => p.name).join(", ")) + (ps.length > 5 ? " …" : "") : t("Add them under Printers when you're ready."))}
         ${row("currency", "tag", t("Currency"), esc(curLabel(d.currency)))}

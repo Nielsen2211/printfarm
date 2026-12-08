@@ -26,7 +26,7 @@ registerPage({
         <p class="muted" style="margin:.3rem 0 0">${t("Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.")}</p></div>
         <div class="field" style="min-width:240px">${currencySelect("currency", s.currency)}</div></div></section>
       <section class="card pad-lg form">
-        <h2>${t("Do you print for other people?")}</h2>
+        <h2>${t("Which fits you best?")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Decides which features are on to begin with. Changing it never deletes anything.")}</p>
         <div class="choices">${Object.entries(AUDIENCES).map(([k, a]) => `
           <button class="choice" data-p="${k}" aria-pressed="${audienceOf(s.profile) === k}"><span class="check">${icon("check")}</span>
