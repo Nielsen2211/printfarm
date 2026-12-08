@@ -3,6 +3,7 @@ import "./dashboard.js";
 import "../getting-started.js";
 import "./discovered.js";
 import "./printers.js";
+import "../printer-qr.js";
 import "./history.js";
 import "./settings.js";
 import "./access.js";
