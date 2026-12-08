@@ -57,6 +57,7 @@ from .manager import MASK, PrinterManager
 from .models import AdapterError
 from .queue import create_router as create_queue_router
 from .system import routes as system_routes
+from .offsite import routes as offsite_routes
 from .system.backup import apply_pending_restore
 
 STATIC = Path(__file__).parent / "static"
@@ -405,6 +406,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     app.include_router(stats_routes.create_router(app, db, manager))
     app.include_router(notify_routes.create_router(app, db, manager))
     app.include_router(system_routes.create_router(app, data_dir))
+    app.include_router(offsite_routes.create_router(app))
     app.include_router(retention_routes.create_router(app, db, manager, data_dir))  # before modules that add keepers
     app.include_router(maintenance_routes.create_router(app, db, manager))
     app.include_router(plateswap_routes.create_router(app, db, manager))

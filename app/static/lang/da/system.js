@@ -57,7 +57,6 @@ addTranslations("da", {
   "Keep": "Behold",
   "Include print files": "Medtag printfiler",
   "The files in your library. Turn off if the backups get too big; printers, queue, filament and history are always included.": "Filerne i dit bibliotek. Slå fra, hvis backupperne bliver for store. Printere, kø, filament og historik kommer altid med.",
-  "Also save a copy somewhere else": "Gem også en kopi et andet sted",
   "A folder on a USB stick or a network drive, so a broken SD card does not take the backups with it. Leave empty to skip.": "En mappe på en USB-nøgle eller et netværksdrev, så et ødelagt SD-kort ikke tager backupperne med sig. Lad feltet stå tomt for at springe over.",
   "Your backups": "Dine backups",
   "When": "Hvornår",
@@ -127,5 +126,4 @@ addTranslations("da", {
   "{size} free": "{size} ledig",
   "More backup settings": "Flere indstillinger for backup",
   "Turn off if backups get too big.": "Slå fra, hvis backups bliver for store.",
-  "E.g. a USB stick, so a broken SD card doesn't take the backups with it.": "Fx en USB-nøgle, så et ødelagt SD-kort ikke tager backups med sig.",
 });

@@ -72,6 +72,8 @@ class SystemService:
         self.restart = restart_process   # tests replace this
         self.restarting = False
         self.restored = self._read_restored()
+        self.after_backup = []           # fn(entry) after each backup, e.g. the off-site copy (app/offsite)
+        self.notices = []                # fn() -> problem text or None, shown like a failed backup
 
     def _read_restored(self) -> dict | None:
         f = self.data_dir / RESTORED_MARK
@@ -113,6 +115,8 @@ class SystemService:
         err = await asyncio.to_thread(self.copy_out, entry)
         if err:
             entry["copy_error"] = err
+        for fn in self.after_backup:
+            fn(entry)
         self.push(backups=True)
         return entry
 
@@ -225,7 +229,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
             "install": svc.updater.kind,
             "releases_url": RELEASES_URL,
             "update": up if up and up.get("available") else None,
-            "backup_error": svc.prefs.get("last_error") or None,
+            "backup_error": svc.prefs.get("last_error") or next((m for m in (fn() for fn in svc.notices) if m), None),
             "restored": svc.restored,
         }
 
