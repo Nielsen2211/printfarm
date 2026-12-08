@@ -260,6 +260,7 @@ addTranslations("da", {
   "The address works like a password. It is only shown now; you can remove it under Settings → API.": "Adressen virker som en adgangskode. Den vises kun nu; du kan fjerne den under Indstillinger → API.",
   "The empty spool weight is used when you weigh a spool of this maker.": "Vægten af den tomme rulle bruges, når du vejer en rulle fra denne producent.",
   "The filament database needs internet the first time.": "Filamentdatabasen skal bruge internet første gang.",
+  "The filament database needs internet the first time. Fill in below for now.": "Filamentdatabasen skal bruge internet første gang. Udfyld nedenfor indtil da.",
   "The spool is back in stock": "Rullen er tilbage på lager",
   "The spools there stay, without a place.": "Rullerne der bliver, uden placering.",
   "They are made when you add spools. You can also add them here, e.g. from the filament database.": "De laves, når du tilføjer ruller. Du kan også tilføje dem her, fx fra filamentdatabasen.",
