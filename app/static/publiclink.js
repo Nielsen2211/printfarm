@@ -194,7 +194,7 @@ registerSetupStep({
 
 // ---------------------------------------------------------------- dashboard to-do
 registerDashboardSection({
-  id: "publiclink", order: 2,
+  id: "publiclink", owner: true, order: 2,
   render(el) {
     let alive = true;
     const draw = async () => {

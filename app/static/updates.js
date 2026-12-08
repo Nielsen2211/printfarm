@@ -25,6 +25,7 @@ import { $, $$, api, esc, icon, toast } from "./ui.js";
 import { openModal, closeModal } from "./modal.js";
 import { moduleOn, onMessage } from "./store.js";
 import { t } from "./i18n.js";
+import { isOwner } from "./role.js";
 
 const sources = [];
 const results = new Map();   // id -> {count, running, items}
@@ -38,7 +39,8 @@ export function registerUpdateSource(src) {
   if (started) listen(src) || refresh(src);
 }
 
-const active = (s) => !s.module || moduleOn(s.module);
+// Updates are the owner's job: people with another role (role.js) never see the update icon.
+const active = (s) => (!s.module || moduleOn(s.module)) && isOwner();
 
 async function refresh(src) {
   if (!active(src)) { results.delete(src.id); draw(); return; }
@@ -62,7 +64,7 @@ function listen(src) {
 
 /** Called once after login: puts the button in the menu and starts looking. */
 export function initUpdates() {
-  if (started) return;
+  if (started || !isOwner()) return;
   started = true;
   const btn = document.createElement("button");
   btn.id = "upd-btn";

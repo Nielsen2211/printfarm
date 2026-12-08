@@ -18,7 +18,7 @@ const money = (v) => {
 const fmtH = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} ${t("h")}${m % 60 ? ` ${m % 60} min` : ""}`; };
 
 registerPage({
-  id: "price", title: "What should it cost?", icon: "sparkles", order: 70,
+  id: "price", owner: true, title: "What should it cost?", icon: "sparkles", order: 70,
   when: () => !moduleOn("business") && profile() !== "inhouse",  // in-house: no selling, see Requests → Statistics
   match: /^price$/,
   async render(main) {

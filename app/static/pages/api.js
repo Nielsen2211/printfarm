@@ -90,7 +90,7 @@ const ENDPOINTS = [
 ];
 
 registerPage({
-  id: "api", title: "API", icon: "grid", nav: false, order: 92,
+  id: "api", owner: true, title: "API", icon: "grid", nav: false, order: 92,
   match: /^api$/,
   render(main) {
     let alive = true, tab = "curl", fresh = null;

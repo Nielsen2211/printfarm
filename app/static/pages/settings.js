@@ -12,7 +12,7 @@ import { mountLogoField } from "../brand-settings.js";
 import "../lang/da/settings.js";
 
 registerPage({
-  id: "settings", title: "Settings", icon: "settings", order: 90,
+  id: "settings", owner: true, title: "Settings", icon: "settings", order: 90,
   match: /^settings$/,
   render(main) {
     const s = store.settings;

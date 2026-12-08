@@ -633,6 +633,18 @@ MIGRATIONS: list[str] = [
     CREATE INDEX IF NOT EXISTS filament_spools_filament ON filament_spools(filament_id);
     CREATE INDEX IF NOT EXISTS filament_usage_spool ON filament_usage(spool_id);
     """,
+    # 15: more people with their own login next to the owner (app/auth/users.py); a session knows whose it is
+    """
+    CREATE TABLE IF NOT EXISTS auth_users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        password TEXT NOT NULL,                  -- scrypt hash, as the owner's
+        role TEXT NOT NULL DEFAULT 'viewer',     -- owner | operator | viewer
+        created_at REAL NOT NULL,
+        last_login REAL
+    );
+    ALTER TABLE auth_sessions ADD COLUMN user_id INTEGER REFERENCES auth_users(id) ON DELETE CASCADE;
+    """,
 ]
 
 

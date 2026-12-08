@@ -11,6 +11,7 @@ import { closeModal, openModal } from "../modal.js";
 import { qrSvg } from "../qr.js";
 import { mountPublicLink } from "../publiclink.js";
 import { mountLocalName } from "../localname.js";
+import { bindPeople, peopleSection } from "../people.js";
 
 const ago = (ts) => {
   const s = Math.max(0, Date.now() / 1000 - ts);
@@ -29,14 +30,15 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 const isAndroid = /Android/.test(navigator.userAgent);
 
 registerPage({
-  id: "access", title: "Access", icon: "shield", nav: false, order: 91,
+  id: "access", owner: true, title: "Access", icon: "shield", nav: false, order: 91,
   match: /^access$/,
   render(main) {
     let alive = true, unmountLink = null, unmountName = null;
     const draw = async () => {
       await refreshAuth().catch(() => {});
-      const [sessions, remote, https, secrets] = await Promise.all([
+      const [sessions, people, remote, https, secrets] = await Promise.all([
         auth.enabled ? api("/api/auth/sessions").catch(() => []) : [],
+        auth.enabled ? api("/api/auth/users").catch(() => null) : null,
         api("/api/auth/remote").catch(() => null),
         api("/api/https").catch(() => null),
         api("/api/auth/secrets").catch(() => null),
@@ -46,7 +48,8 @@ registerPage({
         `<a class="btn ghost" href="#/settings">${icon("back")}${t("Settings")}</a>`) +
         `<div class="stack access" style="max-width:860px">
           ${passwordSection()}
-          ${auth.enabled ? sessionsSection(sessions) : ""}
+          ${auth.enabled ? peopleSection(auth, people) : ""}
+          ${auth.enabled ? sessionsSection(sessions, !!people?.users.length) : ""}
           <section class="card pad-lg" id="publiclink"></section>
           ${installSection(remote)}
           <details class="more access-more"><summary>${t("More: HTTPS, easy address, Tailscale")}</summary><div class="stack">
@@ -61,6 +64,7 @@ registerPage({
       unmountName?.();
       unmountName = mountLocalName($("#localname", main));
       bind(remote, https);
+      bindPeople(main, auth, people, draw, (why) => { toast(why); $("#chuser", main)?.click(); });
     };
 
     // ------------------------------------------------------------ password
@@ -84,13 +88,13 @@ registerPage({
           <div class="btn-row end"><button class="btn primary" id="setpw">${icon("lock")}${t("Turn on login")}</button></div></section>`;
 
     // ------------------------------------------------------------ devices
-    const sessionsSection = (list) => `<section class="panel">
+    const sessionsSection = (list, others) => `<section class="panel">
         <div class="section-head devices-head"><h2>${t("Logged-in devices")}</h2><span class="spacer"></span>
           ${list.length > 1 ? `<button class="btn sm danger-ghost" id="others">${t("Log out all other devices")}</button>` : ""}</div>
         <div class="devices">${list.map((s) => `<div class="device-row">
           <span class="ti">${icon(/iPhone|Android|iPad/.test(s.device) ? "phone" : "monitor")}</span>
           <div class="txt"><strong>${esc(s.device)}</strong>${s.current ? ` <span class="tag accent">${t("This device")}</span>` : ""}
-            <span>${s.current ? t("Active now") : ago(s.last_seen)}${s.ip ? ` · ${esc(s.ip)}` : ""}</span></div>
+            <span>${others && s.who ? `${esc(s.who)} · ` : ""}${s.current ? t("Active now") : ago(s.last_seen)}${s.ip ? ` · ${esc(s.ip)}` : ""}</span></div>
           ${s.current ? "" : `<button class="btn sm ghost" data-rev="${s.id}">${t("Log out")}</button>`}</div>`).join("")}</div></section>`;
 
     // ------------------------------------------------------------ https
