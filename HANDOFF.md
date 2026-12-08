@@ -14,7 +14,8 @@ from one hobby printer at home up to a print farm with many printers. One Python
 talks to every printer on the LAN and serves a plain-JavaScript web app (no build step, no cloud, no account).
 It is meant to run on a Raspberry Pi, but also installs on Windows, Mac, Linux and Docker.
 
-Owner: Rasmus (GitHub `Nielsen2211`). Repo: `Nielsen2211/printfarm` (public). He started from a YouTube video of a
+Owner: Rasmus (GitHub `Nielsen2211`). Repo: `Nielsen2211/printfarm` (public). License: AGPL-3.0-only (`LICENSE`,
+chosen 2026-12-08; three.js in `static/vendor` keeps its MIT license). He started from a YouTube video of a
 30-printer Bambu farm run with a home-made web app, and wants something nicer and easier than that, for every brand.
 
 What it does today (all merged to `main`):
@@ -153,7 +154,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    Anycubic adapters, firmware updates, Tailscale/public link on the Pi behind the company network.
    Existing Pis need `sudo install.sh` once to get the newer root helpers; the in-app update does not update them.
 6. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
-   name), add a LICENSE (MIT or AGPL-3.0 was suggested, not decided), code signing for Windows/Mac installers.
+   name), code signing for Windows/Mac installers.
 7. Ideas not started: local AI failure detection on the camera (Obico-style, optional, heavy for a Pi); carrier
    shipping APIs for business (only when he starts selling).
 

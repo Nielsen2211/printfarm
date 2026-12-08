@@ -77,7 +77,7 @@ Name:           spoolmill
 Version:        $VERSION
 Release:        1
 Summary:        Manage your 3D printers, from one hobby printer to a print farm
-License:        Proprietary
+License:        AGPL-3.0-only
 URL:            https://github.com/Nielsen2211/printfarm
 BuildArch:      noarch
 Provides:       printfarm
