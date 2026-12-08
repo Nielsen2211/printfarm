@@ -287,7 +287,7 @@ export function addPrinterFlow(el, { onAdded, onDone, onCancel, compact = false 
   // The brand's own logo (sources and licences in static/brand-logos/README.md), a plain
   // letter when there is no logo we may use, else the type's icon.
   function brandMark(i) {
-    if (i.logo) return `<span class="choice-icon brand-logo${i.wideLogo ? " wide" : ""}"><img src="/static/brand-logos/${i.logo}" alt="" loading="lazy"></span>`;
+    if (i.logo) return `<span class="choice-icon brand-logo${i.wideLogo ? " wide" : ""}"><img src="/static/brand-logos/${i.logo}" alt=""></span>`;
     if (i.mono) return `<span class="choice-icon brand-logo brand-mono" aria-hidden="true">${esc(i.mono)}</span>`;
     return `<span class="choice-icon">${icon(i.icon)}</span>`;
   }

@@ -12,12 +12,12 @@ trademark rules ask.
 | `creality.svg` | Creality | Simple Icons 16.40.0, `icons/creality.svg` | CC0-1.0 | Brand colour #000000. View box cropped to the wordmark (Simple Icons only has the wordmark); shown on a wider tile (`wideLogo`). No public logo guidelines. |
 | `anycubic.svg` | Anycubic | Simple Icons 16.40.0, `icons/anycubic.svg` | CC0-1.0 | Brand colour #476695. No public logo guidelines. |
 | `elegoo.svg` | Elegoo | Simple Icons 16.40.0, `icons/elegoo.svg` | CC0-1.0 | Brand colour #2C3A83. No public logo guidelines. |
-| `klipper.svg` | Klipper | [Klipper3d/klipper](https://github.com/Klipper3d/klipper) `docs/img/klipper.svg` | GPL-3.0 (the Klipper repository) | Editor metadata removed and the view box cropped to the mark (the "Klipper" word is outside it). Colours unchanged. |
+| `klipper.svg` | Klipper | [Klipper3d/klipper](https://github.com/Klipper3d/klipper) `docs/img/klipper.svg` | GPL-3.0 (the Klipper repository) | Editor metadata and the "Klipper" word removed, view box set around the mark. Colours unchanged. |
 | `octoprint.png` | OctoPrint | [OctoPrint/OctoPrint](https://github.com/OctoPrint/OctoPrint) `docs/images/octoprint-logo.png` | AGPL-3.0 (the OctoPrint repository) | Unaltered. [OctoPrint trademark rules](https://octoprint.org/trademark/): use the official logo unaltered (colour, proportions), only to say "works with", with the notice "OctoPrint is a registered trademark" linked to octoprint.org, not more prominent than the product's own name, and only free of charge in free products (Spoolmill is free, AGPL-3.0). |
 
 Prusa has no logo here: it is not in Simple Icons, and Prusa Research publishes no terms that allow
 third-party use of its logo (its media kit only states that the marks are registered trademarks). The
-card shows a plain letter "P" instead (`mono` in `KIND_INFO`). Ask Prusa Research for permission
+card shows a plain letter "P" on an orange tile instead (`mono` in `KIND_INFO`); that is our own monogram, not their logo. Ask Prusa Research for permission
 before adding their logo.
 
 Simple Icons' own disclaimer: the icons are CC0, but the brands can still be trademarks; use them only
