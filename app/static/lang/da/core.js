@@ -633,7 +633,7 @@ export default {
   "At home or in a workshop. Selling a print to a friend now and then is fine too.": "Derhjemme eller i et værksted. Det er også fint, hvis du en gang imellem sælger et print til en ven.",
   "You sell prints. Adds orders, stock, quotes and invoices.": "Du sælger print. Giver ordrer, lager, tilbud og fakturaer.",
   "You print parts and tools at work. Colleagues send you requests.": "Du printer dele og værktøj på arbejdet. Kolleger sender dig bestillinger.",
-  "Control all your 3D printers in one place. Three short steps and you are ready. Everything else can wait.": "Styr alle dine 3D-printere ét sted. Tre korte trin, så er du klar. Resten kan vente.",
+  "Control all your 3D printers in one place. A few short steps and you are ready. Everything else can wait.": "Styr alle dine 3D-printere ét sted. Et par korte trin, så er du klar. Resten kan vente.",
   "Go through every setting again. Change what you like, skip the rest.": "Gå alle indstillinger igennem igen. Ret det, du vil, og spring resten over.",
   "Decides which features are on to begin with. Changing it never deletes anything.": "Bestemmer hvilke funktioner der er slået til fra start. Når du ændrer det, slettes intet.",
   "Add your first printer, and you are ready to print. Spoolmill finds most printers on your network by itself.": "Tilføj din første printer, så er du klar til at printe. Spoolmill finder selv de fleste printere på dit netværk.",
