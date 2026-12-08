@@ -796,6 +796,18 @@ class QueueService:
             p = names[c["printer_id"]]
             r["plates"].append({"printer_id": p["id"], "printer": p["name"], "group": p["group"], "job": c["name"],
                                 "finished_at": c["finished_at"], "waits_s": max(0, c["at"] - c["finished_at"])})
+        # Paused printers (e.g. out of filament) and printers with an error need a person too:
+        # put them in the next visit, so "Next time you come by" doesn't forget them.
+        visit = sched.next_available(now)
+        if sched.mode != "rounds":
+            visit = max(now, visit)
+        for p in printers:
+            st = p["state"]["status"]
+            if p["plan_state"] == "off" and st in ("paused", "error"):
+                r = rounds.setdefault(visit, {"at": visit, "plates": [], "starts": [], "filament": {}})
+                r.setdefault("attention", []).append({"printer_id": p["id"], "printer": p["name"], "group": p["group"],
+                                                      "status": st, "job": p["job_name"] or "",
+                                                      "reason": p["state"].get("error") or ""})
         for a in plan.assignments:
             key = a["start"]
             if key not in rounds:
@@ -812,13 +824,14 @@ class QueueService:
         out_rounds = []
         for r in sorted(rounds.values(), key=lambda r: r["at"]):
             r["filament"] = sorted(r["filament"].values(), key=lambda e: -e["grams"])
+            r.setdefault("attention", [])
             out_rounds.append(r)
         if sched.mode == "rounds":
             upcoming = sched.round_times(now, now + hours * 3600)
             have = {r["at"] for r in out_rounds}
             for t in upcoming:
                 if t not in have:
-                    out_rounds.append({"at": t, "plates": [], "starts": [], "filament": []})
+                    out_rounds.append({"at": t, "plates": [], "starts": [], "filament": [], "attention": []})
             out_rounds.sort(key=lambda r: r["at"])
 
         waits = [c["at"] - c["finished_at"] for c in plan.clears if not c.get("current") and not c.get("auto")]

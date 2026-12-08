@@ -47,7 +47,7 @@ function draw(items, status, done, plan) {
   const printing = items.reduce((n, i) => n + i.printing, 0);
   const etas = items.filter((i) => (i.status === "queued" && !i.held) || i.printing).map((i) => i.eta);
   const eta = !etas.length ? "–" : etas.some((e) => e == null) ? t("Over 2 days") : fmtAt(Math.max(...etas));
-  const next = plan.rounds.find((r) => r.plates.length || r.starts.length);
+  const next = plan.rounds.find((r) => r.plates.length || r.starts.length || r.attention?.length);
   $("#q-stats").hidden = !items.length && !done.length;
   $("#q-stats").innerHTML =
     stat("ready", "layers", left, left === 1 ? t("prints waiting") : t("prints waiting in the queue")) +
@@ -79,7 +79,8 @@ function draw(items, status, done, plan) {
 
   $("#q-next").innerHTML = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Next round") : t("Next time you come by")}</h3>` + (next
     ? `<div class="q-when">${isNow(next.at) ? t("Now") : esc(fmtAt(next.at))}</div>
-       <p class="hint">${[next.plates.length ? `${next.plates.length} ${next.plates.length === 1 ? t("plate to clear") : t("plates to clear")}` : "",
+       <p class="hint">${[next.attention?.length ? `${next.attention.length} ${next.attention.length === 1 ? t("printer to check") : t("printers to check")}` : "",
+         next.plates.length ? `${next.plates.length} ${next.plates.length === 1 ? t("plate to clear") : t("plates to clear")}` : "",
          next.starts.length ? `${next.starts.length} ${t("new prints start")}` : ""].filter(Boolean).join(" · ")}</p>
        <a class="btn sm" href="#/plan">${icon("clock")}${t("See the plan")}</a>`
     : `<p class="hint">${t("Nothing planned yet.")}</p><a class="btn sm" href="#/plan">${icon("clock")}${t("Working hours")}</a>`);

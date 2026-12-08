@@ -62,7 +62,7 @@ registerPage({
 });
 
 function drawNext(plan) {
-  const r = plan.rounds.find((x) => x.plates.length || x.starts.length);
+  const r = plan.rounds.find((x) => x.plates.length || x.starts.length || x.attention?.length);
   const el = $("#pl-next");
   const head = `<h3 class="q-h3">${plan.mode === "rounds" ? t("Next round") : t("Next time you come by")}</h3>`;
   if (!r) {
@@ -72,10 +72,12 @@ function drawNext(plan) {
   const now = isNow(r.at);
   const li = (ic, a, b, c) => `<li>${icon(ic)}<strong>${esc(a)}</strong><span>${esc(b || "")}</span><small>${esc(c)}</small></li>`;
   const plates = r.plates.map((p) => li("check", p.printer, p.job, p.finished_at > plan.now ? t("done at {time}", { time: fmtClock(new Date(p.finished_at * 1000)) }) : t("waiting"))).join("");
+  const checks = (r.attention || []).map((p) => li("alert", p.printer, p.job, p.reason || t(p.status === "paused" ? "Paused" : "Printer error"))).join("");
   const starts = r.starts.map((s) => li("play", s.printer, s.name, `${t("until")} ${fmtAt(s.end)}`)).join("");
   const fil = r.filament.filter((f) => f.grams > 0).map((f) => `<li>${swatches([f.color].filter(Boolean))}<strong>${esc(f.type || t("Unknown"))}</strong><span></span><small>${fmtGrams(f.grams)}</small></li>`).join("");
   el.innerHTML = `${head}<div class="q-when">${now ? t("Now") : esc(fmtAt(r.at))}${now ? "" : ` <span class="hint">${t("in")} ${fmtDur(r.at - plan.now)}</span>`}</div>
     <div class="q-round-cols">
+      ${checks ? `<div><h4>${t("Check printers")} (${r.attention.length})</h4><ul>${checks}</ul></div>` : ""}
       ${plates ? `<div><h4>${t("Clear plates")} (${r.plates.length})</h4><ul>${plates}</ul></div>` : ""}
       ${starts ? `<div><h4>${t("Then starts")} (${r.starts.length})</h4><ul>${starts}</ul></div>` : ""}
       ${fil ? `<div><h4>${t("Filament used")}</h4><ul>${fil}</ul></div>` : ""}</div>`;
@@ -127,8 +129,8 @@ function groupByHour(plan) {
     let key, at, end = null;
     if (isNow(r.at)) { key = "now"; at = plan.now; }
     else { const d = new Date(r.at * 1000); d.setMinutes(0, 0, 0); key = d.getTime() / 1000; at = Math.max(key, plan.now); end = key + 3600; }
-    const g = out.get(key) || { at, end, plates: [], starts: [], filament: [] };
-    g.plates.push(...r.plates); g.starts.push(...r.starts); g.filament.push(...r.filament);
+    const g = out.get(key) || { at, end, plates: [], starts: [], filament: [], attention: [] };
+    g.attention.push(...(r.attention || [])); g.plates.push(...r.plates); g.starts.push(...r.starts); g.filament.push(...r.filament);
     out.set(key, g);
   }
   return [...out.values()].sort((a, b) => a.at - b.at);
@@ -136,12 +138,14 @@ function groupByHour(plan) {
 
 function drawRounds(plan) {
   const all = plan.mode === "rounds" ? plan.rounds : groupByHour(plan);
-  const list = all.filter((r) => r.plates.length || r.starts.length || plan.mode === "rounds").slice(0, 30);
+  const list = all.filter((r) => r.plates.length || r.starts.length || r.attention?.length || plan.mode === "rounds").slice(0, 30);
   $("#pl-rounds").innerHTML = (list.length ? list.map((r) => {
     const g = r.filament.reduce((n, f) => n + f.grams, 0);
-    const what = [r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("plate") : t("plates")}` : "",
+    const att = r.attention || [];
+    const what = [att.length ? `${att.length} ${att.length === 1 ? t("printer to check") : t("printers to check")}` : "",
+      r.plates.length ? `${r.plates.length} ${r.plates.length === 1 ? t("plate") : t("plates")}` : "",
       r.starts.length ? `${r.starts.length} ${t("new prints")}` : ""].filter(Boolean).join(" · ");
-    const names = [...new Set(r.plates.map((p) => p.printer))];
+    const names = [...new Set([...att, ...r.plates].map((p) => p.printer))];
     const when = isNow(r.at) && !r.end ? t("Now") : r.end ? `${fmtAt(r.at)}–${fmtClock(new Date(r.end * 1000))}` : fmtAt(r.at);
     return `<div class="q-round-line"><time>${esc(when)}</time>
       <span>${what || `<span class="hint">${t("Nothing to do")}</span>`}${names.length ? `<br><span class="hint">${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? " …" : ""}</span>` : ""}</span>
