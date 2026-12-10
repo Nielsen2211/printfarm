@@ -21,24 +21,25 @@ rem so they follow it.
 Don't bring back gradients, glows or big rounded cards. Pick a colour only from the tokens. Earlier proposals (not chosen) and
 the preview scripts are in the project files folder `designtemaer/`.
 
-### Polish (premium details, 2026-12-10)
+### Polish (2026-12-10) and what not to do
 
-Rasmus kept Grafit and asked for "more of the nice things, still minimal". `polish.css` adds only depth, light and motion,
-never new colours or layout:
+Rasmus kept Grafit and asked for "nice details, still minimal". A first version with glows, coloured stripes and loops
+was "too AI", so `polish.css` now keeps only details that carry information:
 
-- Depth: `--lift-1` / `--lift-2` shadows and a light top edge (`--sheen`) on cards, panels, KPI tiles and printer cards;
-  title bars get a faint top sheen (`--bar-sheen`). Hover lifts a card 2 px.
-- Status: every printer card that needs you has a 2 px line in its status colour on top; a printing card glows softly in
-  its colour, a light runs along that line and over progress bars, and the progress ring glows. "Waiting for you" rows
-  have a status edge on the left. Glows are only for live status, never for decoration.
-- Buttons: a light top edge and a faint fall of light on filled buttons, press scale .97, a soft focus ring.
-- Loading: a `.empty` that holds only a `.spinner` is drawn as shimmering skeleton lines (CSS only, `:has()`), so keep
-  using `<div class="empty"><span class="spinner"></span></div>` as the placeholder. `.skel` is a single skeleton line.
-- Empty states: the icon sits in soft rings and floats slowly. Toasts: bottom right, a panel with a coloured icon and a
-  line that shows how long the toast stays. Dialogs and the printer window blur what is behind them.
-- Page change: `motion.js` (`pageEnter`, called by the router) slides the new page in and counts whole KPI numbers up.
-  Live redraws don't call it.
-- Every animation is inside `prefers-reduced-motion: no-preference`. Keep new effects as quiet as these.
+- Surfaces stay flat. Only things that float (toasts, dialogs, the printer window) get a shadow (`--float`).
+- A printing printer card has a plain accent border; nothing else marks status beyond the badge and icon.
+- Numbers use tabular figures; progress rings and bars ease to a new value.
+- A `.empty` that holds only a `.spinner` is drawn as quiet skeleton lines (CSS `:has()`), so keep using
+  `<div class="empty"><span class="spinner"></span></div>` as the placeholder. `.skel` is one skeleton line.
+- Toasts are a plain panel bottom right; the icon carries the colour. Buttons press down 1 px; focus is a 2 px outline.
+- `motion.js` (`pageEnter`, called by the router) fades a new page in for 0.16 s. Live redraws don't call it.
+- All motion is inside `prefers-reduced-motion: no-preference`.
+
+Avoid the common AI-design tells (sources: The Fountain Institute "7 tells", Impeccable "anti-patterns", Noqta "AI design slop"):
+glows and neon accents on dark, gradients (text, buttons, borders), a coloured stripe on one side or the top of cards and rows,
+the same soft shadow on every card, cards inside cards, big icons in rounded boxes as decoration, status dots everywhere,
+glass blur, count-up "hero" numbers, looping shimmer or breathing animations, bouncy easing, many scattered animations,
+"Live"/"New" badges, and every button primary.
 
 ## Tone
 

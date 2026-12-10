@@ -1,158 +1,60 @@
 /* =====================================================================
-   Polish (2026-12-10): premium details on top of Grafit. Rasmus kept the
-   Grafit look and asked for "more of the nice things, still minimal".
-   Same colours, radii and layout; only depth, light and motion.
-   Loaded after grafit.css. Every animation is inside
-   prefers-reduced-motion: no-preference (and style.css turns all motion
-   off for reduce). Page-change motion is started by motion.js.
+   Polish (2026-12-10), revised the same day: Rasmus found the first
+   version "nice but a bit too AI". This version keeps only details that
+   carry information and drops the usual AI-design tells: no glows, no
+   coloured stripes on cards or rows, no shadow on every card, no
+   decorative loops, no count-up numbers, no gradients, no glass blur.
+   Premium comes from restraint: crisp 1 px lines, steady numbers,
+   one accent, and motion only where something changes.
+   Loaded after grafit.css. Motion is inside prefers-reduced-motion:
+   no-preference (style.css also turns all motion off for reduce).
    ===================================================================== */
-:root {
-  --lift-1: 0 1px 2px rgba(18, 20, 28, .07), 0 2px 6px -2px rgba(18, 20, 28, .06);
-  --lift-2: 0 2px 4px rgba(18, 20, 28, .06), 0 12px 28px -12px rgba(18, 20, 28, .28);
-  --sheen: inset 0 1px 0 rgba(255, 255, 255, .8);
-  --bar-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0));
-  --glow-a: 22%;   /* how strong status glows are */
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --lift-1: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 8px -2px rgba(0, 0, 0, .3);
-    --lift-2: 0 2px 4px rgba(0, 0, 0, .35), 0 14px 30px -12px rgba(0, 0, 0, .7);
-    --sheen: inset 0 1px 0 rgba(255, 255, 255, .055);
-    --bar-sheen: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0));
-    --glow-a: 30%;
-  }
-}
+:root { --float: 0 1px 2px rgba(18, 20, 28, .08), 0 10px 28px -12px rgba(18, 20, 28, .3); }
+@media (prefers-color-scheme: dark) { :root { --float: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 30px -12px rgba(0, 0, 0, .7); } }
 
-/* ---- 1. depth: soft shadow, a light top edge, title bars with a faint sheen ---- */
-.card, .panel, .stat, .pcard, .tile, .q-item { box-shadow: var(--lift-1), var(--sheen); }
-.section-head, .pcard .top, th { background-image: var(--bar-sheen); }
-.section-head { box-shadow: var(--sheen); }
-.card.hover, .stat, .tile { transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s; }
-.card.hover:hover, .tile:hover, button.stat:hover { box-shadow: var(--lift-2), var(--sheen); border-color: var(--line-2); }
-.pcard.hover:hover { border-color: color-mix(in srgb, var(--sc, var(--accent)) 45%, var(--line)); }
+/* ---- surfaces stay flat (Grafit); only things that float get a shadow ---- */
+.card.hover, .tile, button.stat { transition: border-color .15s, background-color .15s; }
+.card.hover:hover, .tile:hover, button.stat:hover { border-color: var(--line-2); }
 
-/* KPI tiles: the icon gets a soft ring in its colour, numbers line up */
-.stat .si { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sc, var(--accent)) 10%, transparent); }
-.stat.st-printing .si, .stat.st-preparing .si { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sc) 16%, transparent), 0 0 14px -2px color-mix(in srgb, var(--sc) var(--glow-a), transparent); }
-.stat .v { font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
+/* numbers line up and don't jump while they update */
+.stat .v, .ring b, .pcard .foot, .tile .big, td { font-variant-numeric: tabular-nums; }
 
-/* ---- 2. buttons: light top edge and a faint fall of light; soft focus ring ---- */
-.btn.primary, .btn.success, .btn.danger {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 60%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .14), 0 4px 12px -6px var(--accent);
-}
-.btn.success { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .14), 0 4px 12px -6px var(--done); }
-.btn.danger { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .14), 0 4px 12px -6px var(--failed); }
-.btn:not(.primary):not(.success):not(.danger):not(.ghost) { box-shadow: 0 1px 1px rgba(18, 20, 28, .05); }
-.btn { transition: background-color .15s, border-color .15s, color .15s, filter .15s, box-shadow .15s, transform .1s var(--ease); }
-.btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent); }
+/* a printing printer is told apart by a plain accent border, nothing more */
+.pcard.st-printing, .pcard.st-preparing { border-color: color-mix(in srgb, var(--sc) 55%, var(--line)); }
 
-/* ---- 3. live status: a coloured line on top of every card that needs you, a glow on printers that print ---- */
-.pcard { position: relative; }
-.pcard::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--sc, transparent); opacity: 0; z-index: 1; }
-.pcard:is(.st-printing, .st-preparing, .st-paused, .st-failed, .st-error, .st-clear_plate, .st-finished)::before { opacity: 1; }
-.pcard.st-printing, .pcard.st-preparing {
-  border-color: color-mix(in srgb, var(--sc) 50%, var(--line));
-  box-shadow: var(--lift-1), var(--sheen), 0 0 0 1px color-mix(in srgb, var(--sc) 14%, transparent), 0 8px 28px -12px color-mix(in srgb, var(--sc) 70%, transparent);
-}
-.pcard.st-printing .top { background-image: linear-gradient(180deg, color-mix(in srgb, var(--sc) 9%, transparent), transparent); }
-.pcard:is(.st-failed, .st-error) { border-color: color-mix(in srgb, var(--sc) 35%, var(--line)); }
-.ring .val { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--sc, var(--accent)) 60%, transparent)); }
-.ring b { font-weight: 700; letter-spacing: -.015em; }
-.bar > i { position: relative; overflow: hidden; }
-.tile.st-printing { box-shadow: var(--lift-1), var(--sheen), 0 6px 20px -12px var(--sc); }
-.tile.st-printing .bar > i { box-shadow: 0 0 8px -1px var(--sc); }
-.badge { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc, var(--ink-3)) 24%, transparent); }
-.badge.st-printing { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 35%, transparent), 0 0 10px -3px color-mix(in srgb, var(--sc) 60%, transparent); }
+/* ---- buttons: flat, a clear press and a plain focus ring ---- */
+.btn { transition: background-color .15s, border-color .15s, color .15s, filter .15s, transform .08s; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ---- "waiting for you" rows: a status edge and a faint wash of their colour ---- */
-.todo-item { position: relative; transition: background-color .15s; }
-.todo-item::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--sc, transparent); }
-.todo-item:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--sc, var(--accent)) 7%, transparent), transparent 45%); }
-.todo-item .ti { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sc, var(--accent)) 10%, transparent); }
-
-/* ---- 4. sidebar: the active page has a lit edge ---- */
-#nav a { transition: background-color .15s, color .15s; }
-#nav a.active { box-shadow: inset 3px 0 0 var(--accent), inset 80px 0 50px -50px color-mix(in srgb, var(--accent) 22%, transparent); }
-#nav a.active .i { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
-.conn.ok { box-shadow: 0 0 0 3px var(--done-bg), 0 0 8px var(--done); }
-
-/* ---- 5. skeletons instead of a lone spinner while a part of a page loads ---- */
+/* ---- skeletons instead of a lone spinner while part of a page loads ---- */
 .empty:has(> .spinner:only-child) { padding: 1.1rem 1.2rem; text-align: left; display: grid; gap: .75rem; }
 .empty:has(> .spinner:only-child) > .spinner { display: none; }
 .empty:has(> .spinner:only-child)::before, .empty:has(> .spinner:only-child)::after, .skel {
-  content: ""; display: block; height: 14px; border-radius: 3px;
-  background: linear-gradient(100deg, var(--bg-2) 0 40%, color-mix(in srgb, var(--bg-2) 45%, var(--panel)) 50%, var(--bg-2) 60% 100%) 0 0 / 300% 100%;
+  content: ""; display: block; height: 12px; border-radius: 2px; background: var(--bg-2);
 }
-.empty:has(> .spinner:only-child)::before { width: 55%; height: 18px; }
-.empty:has(> .spinner:only-child)::after { width: 90%; box-shadow: 0 27px 0 var(--bg-2), 0 54px 0 var(--bg-2); margin-bottom: 54px; }
+.empty:has(> .spinner:only-child)::before { width: 40%; }
+.empty:has(> .spinner:only-child)::after { width: 75%; box-shadow: 0 24px 0 var(--bg-2); margin-bottom: 24px; }
 
-/* ---- 6. empty states: the icon sits in soft rings ---- */
-.empty-art {
-  position: relative; border-radius: 50%; width: 84px; height: 84px; margin: .8rem auto 2rem;
-  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 22%, var(--accent-soft)), var(--accent-soft) 70%);
-  box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent-soft) 60%, transparent), 0 0 0 22px color-mix(in srgb, var(--accent-soft) 28%, transparent), 0 10px 30px -8px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-.empty h2 { font-size: 1.08rem; }
-
-/* ---- 7. toasts: a panel with a coloured icon and a time line ---- */
+/* ---- toasts: a plain panel in the corner; the icon carries the colour ---- */
 .toasts { left: auto; right: 1.2rem; transform: none; justify-items: end; }
-.toast {
-  position: relative; overflow: hidden; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
-  border-radius: var(--r-lg); padding: .7rem 1.05rem .75rem .7rem; font-weight: 550; min-width: 260px;
-  box-shadow: var(--lift-2), var(--sheen), 0 0 0 1px color-mix(in srgb, var(--done) 8%, transparent);
-}
-.toast > .i { width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: var(--done-bg); color: var(--done); box-sizing: border-box; box-shadow: 0 0 12px -3px var(--done); }
-.toast.err { background: var(--panel); color: var(--ink); border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); }
-.toast.err > .i { background: var(--failed-bg); color: var(--failed); box-shadow: 0 0 12px -3px var(--failed); }
-.toast::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--done); transform-origin: left; transform: scaleX(0); }
-.toast.err::after { background: var(--failed); }
+.toast { background: var(--panel); color: var(--ink); border: 1px solid var(--line-2); border-radius: var(--r); padding: .6rem .95rem; font-weight: 550; box-shadow: var(--float); }
+.toast > .i { color: var(--done); }
+.toast.err { background: var(--panel); color: var(--ink); }
+.toast.err > .i { color: var(--failed); }
 @media (max-width: 760px) { .toasts { right: .8rem; left: .8rem; bottom: .8rem; justify-items: stretch; } }
 
-/* ---- 8. dialogs and the printer window: blur behind ---- */
-.modal-wrap, .scrim.open { backdrop-filter: blur(4px) saturate(.9); -webkit-backdrop-filter: blur(4px) saturate(.9); }
-.modal, .drawer { box-shadow: var(--shadow-lg), var(--sheen); }
+/* ---- things that float above the page ---- */
+.modal, .drawer { box-shadow: var(--float); }
 
-/* ---- motion, only when the user allows it ---- */
+/* ---- motion, only where something changes ---- */
 @media (prefers-reduced-motion: no-preference) {
-  /* 9. soft page change (motion.js adds pm-enter for a moment) */
-  #main.pm-enter > * { animation: pm-in .34s var(--ease) both; }
-  #main.pm-enter > *:nth-child(2) { animation-delay: .04s; }
-  #main.pm-enter > *:nth-child(3) { animation-delay: .08s; }
-  #main.pm-enter > *:nth-child(n+4) { animation-delay: .12s; }
-
-  .btn:active:not(:disabled) { transform: scale(.97); }
-  .card.hover:hover, .tile:hover, button.stat:hover { transform: translateY(-2px); }
-
-  /* printing: a slow light runs along the top edge and the progress bars */
-  .pcard:is(.st-printing, .st-preparing)::before {
-    background: linear-gradient(90deg, var(--sc) 0 35%, color-mix(in srgb, var(--sc) 25%, #fff) 50%, var(--sc) 65% 100%) 0 0 / 300% 100%;
-    animation: pm-run 2.8s linear infinite;
-  }
-  :is(.tile.st-printing, .pcard.st-printing, .q-item, .drawer) .bar > i::after {
-    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); animation: pm-sweep 2.4s ease-in-out infinite;
-  }
-  .badge.st-printing .i, .tile.st-printing .dot { animation: pm-breathe 2.4s ease-in-out infinite; }
-  .stat.st-printing .si .i { animation: pm-breathe 2.4s ease-in-out infinite; }
-
-  .empty:has(> .spinner:only-child)::before, .empty:has(> .spinner:only-child)::after, .skel { animation: pm-shimmer 1.4s linear infinite; }
-  .empty-art .i { animation: pm-float 4s ease-in-out infinite; }
-
-  .toast { animation: pm-toast .36s var(--ease) both; }
-  .toast::after { animation: pm-time 2.8s linear both; }
-  .toast.err::after { animation-duration: 6s; }
-  .toast.out { transform: translateX(18px); }
-
-  .modal { animation: pm-pop .24s var(--ease) both; }
-  .ring .val { transition: stroke-dashoffset 1.2s var(--ease); }
+  /* a quick fade on a page change (motion.js adds pm-enter for a moment) */
+  #main.pm-enter { animation: pm-in .16s ease-out both; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .empty:has(> .spinner:only-child)::before, .empty:has(> .spinner:only-child)::after, .skel { animation: pm-wait 1.2s ease-in-out infinite alternate; }
+  .toast { animation: pm-in .18s ease-out both; }
+  .ring .val { transition: stroke-dashoffset .6s ease-out; }
+  .bar > i { transition: width .6s ease-out; }
 }
-@keyframes pm-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes pm-run { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-@keyframes pm-sweep { 60%, 100% { transform: translateX(100%); } }
-@keyframes pm-breathe { 50% { opacity: .45; } }
-@keyframes pm-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@keyframes pm-float { 50% { transform: translateY(-3px); } }
-@keyframes pm-toast { from { opacity: 0; transform: translateX(28px) scale(.98); } }
-@keyframes pm-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@keyframes pm-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes pm-in { from { opacity: 0; } }
+@keyframes pm-wait { to { opacity: .55; } }
