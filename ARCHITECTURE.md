@@ -102,6 +102,11 @@ tests/               pytest; API tests drive simulated printers end to end
   `#/filament/labels/<ids>`).
 - `app/stats/`: success rate, hours, cost (filament + electricity), failure reasons (`stats_job_notes`).
 - `app/notify/`: phone notifications (`push` = Web Push straight to the Spoolmill app, `webpush.py` with VAPID keys in settings `push.vapid`; Telegram, Pushover, Discord, webhook; e-mail through `app/mailer`) driven by the event bus; quiet hours let only urgent events through. Other modules add their own notification kinds with `app.state.notify.register_event(key, urgent, default, render=fn)`; a new default-on kind is switched on for channels that already exist. The browser side is `static/push.js` (`pushState()`, `subscribePush(key)`) and the `push`/`notificationclick` handlers in `static/pwa/sw.js`; push needs an https address and, on iPhone, the app on the home screen. Colleagues on `/request` turn on their own phone (stored as `push:` JSON in `inhouse_people.ntfy_topic`). ntfy is no longer offered; old ntfy channels are switched off at start.
+- `app/gridfinity/` (page with the `queue` module): Gridfinity bins/baseplates from the vendored Gridfinity Rebuilt
+  .scad files, rendered by OpenSCAD (`engine.py`: find, one-click install of the newest snapshot with SHA-256 check,
+  `render()`), `params.py` (choices -> `-D` numbers/booleans, names, sizes), `service.py` (one job at a time, STL kept a
+  day, `save()` to library/queue). UI `static/pages/gridfinity.js` + `gridfinity.css`, Danish in `lang/da/gridfinity.js`
+  and `app/gridfinity/da.py`.
 - `app/maintenance/` (module `maintenance`): reminders per printer after print hours, prints or days (`maint_tasks`,
   whichever interval comes first), recommended tasks per printer family in `presets.py` (Bambu X1/P1, P2/H2, A1, Prusa,
   Klipper/Voron, other) added by themselves to new printers, a log (`maint_log`) and maintenance mode (`maint_printers.mode`).

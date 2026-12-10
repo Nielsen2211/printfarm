@@ -1,0 +1,36 @@
+/* ---- Gridfinity generator (pages/gridfinity.js) ---- */
+.gf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1.2rem; align-items: start; }
+.gf-bar { display: flex; align-items: center; gap: .6rem; min-height: 2.6rem; padding: .45rem .8rem; background: var(--bar-bg);
+  border-bottom: 1px solid var(--line); }
+.gf-bar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-size { color: var(--ink-2); font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gf-form .form { padding: 1rem; gap: .9rem; }
+.gf-three, .gf-two { display: grid; gap: .8rem; }
+.gf-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gf-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gf-three .field, .gf-two .field { min-width: 0; }
+.gf-three .hint, .gf-two .hint { margin: 0; }
+.gf-form .counter { max-width: 100%; }
+.gf-form .counter input { width: 3rem; min-width: 0; }
+.gf-form .counter button { width: 36px; height: 38px; }
+.gf-solid { margin: -.4rem 0 0; }
+.gf-form .toggle-list { border: 1px solid var(--line); border-radius: var(--r-sm); }
+.gf-toggle { padding: .65rem .8rem; justify-content: space-between; }
+.gf-toggle > span:first-child { min-width: 0; flex: 1; }
+#gf-corners-row:last-child .gf-toggle { border-bottom: 0; }
+.gf-mm { display: flex; align-items: center; gap: .4rem; }
+.gf-mm input { flex: 1; min-width: 0; }
+.gf-mm span { color: var(--ink-3); font-size: .85rem; }
+.gf-body { padding: 1rem; display: grid; gap: .8rem; }
+.gf-idle { display: grid; gap: .7rem; justify-items: start; padding: 1.4rem .2rem; color: var(--ink-2); }
+.gf-idle p { margin: 0; }
+.gf-idle .bar { width: 100%; }
+.gf-view { position: relative; height: min(56vh, 440px); border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.gf-view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.gf-view .v3d-tools, .gf-view .v3d-note { display: none; }   /* a preview: nothing to turn or move */
+.gf-made { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.gf-credit { margin-top: 1.2rem; }
+.gf-credit .linkbtn { margin-left: .4rem; }
+.gf-where { overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .82rem; }
+@media (max-width: 900px) { .gf { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .gf-three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
