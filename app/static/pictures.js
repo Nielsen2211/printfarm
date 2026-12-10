@@ -5,6 +5,8 @@ import { $, $$, act, api, esc, icon, toast } from "./ui.js";
 import { t } from "./i18n.js";
 import { registerPrinterSection } from "./extensions.js";
 import { openModal, closeModal } from "./modal.js";
+import { store } from "./store.js";
+import { brandLogo } from "./brand-mark.js";
 
 /** The picture of printer p, or a calm placeholder icon. size: "sm" (card) | "lg" (printer window). */
 export function pictureHtml(p, size = "sm") {
@@ -12,6 +14,29 @@ export function pictureHtml(p, size = "sm") {
   if (pic?.status === "off" && pic.choice === "off") return "";
   if (pic?.url) return `<span class="ppic ppic-${size}"><img src="${esc(pic.url)}" alt="${esc(t("Picture of {name}", { name: p.name }))}" loading="lazy" draggable="false"></span>`;
   return `<span class="ppic ppic-${size} ppic-none${pic?.status === "loading" ? " loading" : ""}">${icon("printer")}</span>`;
+}
+
+/** A small picture for lists (printer list, queue, history, ...): p is a printer view or a printer id.
+ *  The name is always written next to it, so the picture itself has no alt text. "" when the owner
+ *  turned pictures off for that printer; the printer icon on a calm tile when there is no picture. */
+export function printerThumb(pOrId, size = "xs") {
+  const p = pOrId && typeof pOrId === "object" ? pOrId : store.printers.get(+pOrId);
+  const pic = p?.picture;
+  if (pic?.status === "off" && pic.choice === "off") return "";
+  if (pic?.url) return `<span class="ppic ppic-${size}" aria-hidden="true"><img src="${esc(pic.url)}" alt="" loading="lazy" draggable="false"></span>`;
+  return `<span class="ppic ppic-${size} ppic-none" aria-hidden="true">${icon("printer")}</span>`;
+}
+
+/** Thumbnail + name, for a printer named in a list or a tag. */
+export function printerWithThumb(pOrId, name) {
+  const p = pOrId && typeof pOrId === "object" ? pOrId : store.printers.get(+pOrId);
+  return `<span class="pwith">${printerThumb(p || pOrId)}<span>${esc(name ?? p?.name ?? "")}</span></span>`;
+}
+
+/** The maker's logo next to the model name (only for brands whose logo we may show, see brand-logos/README.md). */
+const KIND_BRAND = { bambu: "Bambu Lab", elegoo: "Elegoo", creality: "Creality", anycubic: "Anycubic" };
+export function printerBrand(p) {
+  return brandLogo(p?.picture?.brand || KIND_BRAND[p?.kind]);
 }
 
 function sourceText(pic) {

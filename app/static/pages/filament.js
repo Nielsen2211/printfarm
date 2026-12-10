@@ -9,6 +9,7 @@ import { openModal, closeModal, modalOpen, fmtG, fmtMoney } from "../modal.js";
 import { currencySelect } from "../money.js";
 import { combo } from "../combo.js";
 import { STATE_LABEL, STATE_PILL, MATERIALS, COLORS, WEIGHTS, sw, spoolName, spoolLong, fmtM, extraInputs, readExtra, extraRows } from "../filament-common.js";
+import { brandLogo } from "../brand-mark.js";
 import { cat, loadCatalog, drawTypes, drawPlaces, filamentFinder, bindFinder, placeCombo, inPlace, settingsExtras, typeDetail } from "../filament-catalog.js";
 import "../filament-labels.js";
 
@@ -219,7 +220,7 @@ function drawSpools(body) {
       <button class="btn sm ghost" id="b-none">${t("Clear")}</button></div>
     <div class="panel table-wrap">${list.length ? `<table><thead><tr><th class="f-pick"><input type="checkbox" id="pick-all" aria-label="${t("Choose all")}" ${list.every((s) => picked.has(s.id)) ? "checked" : ""}></th><th>${t("Spool")}</th><th class="hide-sm">${t("Status")}</th><th>${t("Back")}</th><th class="hide-sm">${t("Where")}</th><th class="hide-sm">${t("Price/kg")}</th></tr></thead><tbody>
       ${list.map((s) => `<tr class="click" data-id="${s.id}"><td class="f-pick"><input type="checkbox" data-pick="${s.id}" aria-label="#${s.id}" ${picked.has(s.id) ? "checked" : ""}></td><td><div style="display:flex;gap:.6rem;align-items:center">${sw(s, "sm")}<div><strong>${esc(spoolName(s))}</strong>
-        <div class="hint">#${s.id}${s.brand ? ` · ${esc(s.brand)}` : ""}${s.lot_nr ? ` · ${t("lot")} ${esc(s.lot_nr)}` : ""}</div>
+        <div class="hint f-brand">#${s.id}${s.brand ? ` · ${brandLogo(s.brand, "sm")}${esc(s.brand)}` : ""}${s.lot_nr ? ` · ${t("lot")} ${esc(s.lot_nr)}` : ""}</div>
         <div class="hint show-sm">${esc(STATE_LABEL[s.state])}${s.printer_name ? ` · ${esc(s.printer_name)}` : s.location ? ` · ${esc(s.location)}` : ""}</div></div></div></td>
         <td class="hide-sm"><span class="badge st-${STATE_PILL[s.state]}">${STATE_LABEL[s.state]}</span>${s.needs_drying ? ` <span class="badge st-paused">${t("need drying")}</span>` : ""}</td>
         <td style="min-width:130px"><div class="num"><strong>${fmtG(s.remaining_g)}</strong> <span class="hint">${fmtM(s.remaining_m)}</span></div>
@@ -315,7 +316,7 @@ async function spoolDetail(id) {
   if (!s) return;
   const day = (ts) => ts ? new Date(ts * 1000).toLocaleDateString() : "";
   const rows = [
-    [t("Brand"), esc(s.brand) || "–"], [t("Material"), esc(s.material) + (s.filament_id ? ` <a href="javascript:void 0" data-type="${s.filament_id}" class="hint">${t("filament type")}</a>` : "")],
+    [t("Brand"), s.brand ? `<span class="pmodel">${brandLogo(s.brand)}<span>${esc(s.brand)}</span></span>` : "–"], [t("Material"), esc(s.material) + (s.filament_id ? ` <a href="javascript:void 0" data-type="${s.filament_id}" class="hint">${t("filament type")}</a>` : "")],
     [t("Back"), `${fmtG(s.remaining_g)} ${t("of")} ${fmtG(s.net_weight_g)} (${s.percent}%) · ${fmtM(s.remaining_m)}`],
     [t("Price"), s.price ? `${fmtMoney(s.price, cur())} · ${fmtMoney(s.price_per_g * 1000, cur())}/kg` : "–"],
     [t("Where"), s.printer_name ? `${esc(s.printer_name)} · ${esc(s.slot_label)}` : esc(s.location) || "–"],

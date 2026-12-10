@@ -32,3 +32,46 @@
   .ppic-none { background: var(--bg-2); }
 }
 .pic-opts .grow { flex: 1; min-width: 0; }
+
+/* Small pictures in lists (printerThumb in pictures.js): printer list, queue, history, statistics, maintenance,
+   firmware, "Waiting for you". The photo is already cut close around the printer on download (fetch.trim). */
+.ppic-xs { width: 28px; height: 28px; border-radius: 6px; }
+.ppic-xs img { padding: 6%; }
+.ppic-sm img, .ppic-xs img { padding: 5%; }
+.pwith { display: inline-flex; align-items: center; gap: .55rem; min-width: 0; vertical-align: middle; }
+.pwith > span:last-child { min-width: 0; }
+.pwith .pmodel { display: flex; margin-top: .1rem; color: var(--ink-3); font-size: .85em; }
+table .pwith .ppic-sm { width: 40px; height: 40px; }
+.tag-pic, .badge-pic { gap: .4rem; padding-left: .2rem; }
+.tag-pic .ppic-xs, .badge-pic .ppic-xs { width: 20px; height: 20px; border-radius: 4px; border: 0; }
+.tag-pic .ppic-xs img, .badge-pic .ppic-xs img { padding: 3%; }
+[data-printer] .ppic-xs { width: 22px; height: 22px; border-radius: 5px; }
+.fw-ph .ppic-xs { margin-right: .5rem; vertical-align: middle; }
+.modal .q-printer-pick { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.q-printer-pick button[data-id] { display: flex; align-items: center; gap: .7rem; text-align: left; }
+.q-printer-pick button .ppic-sm { width: 44px; height: 44px; }
+.q-printer-pick button .grow { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+.q-printer-pick button:disabled .ppic { opacity: .55; }
+.todo-pic { position: relative; flex: none; display: grid; }
+.todo-pic .ppic-sm { width: 44px; height: 44px; }
+.todo-item .todo-pic .ti { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; box-shadow: 0 0 0 2px var(--panel); }
+.todo-item .todo-pic .ti .i { width: 13px; height: 13px; }
+
+/* The maker's logo before the model name (brand-mark.js; only brands we may show, see brand-logos/README.md) */
+.pmodel { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; }
+.blogo { flex: none; display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; padding: 2px;
+  background: #fff; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.blogo.wide { width: 36px; padding: 2px 3px; }
+.blogo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.blogo.lg { width: 26px; height: 26px; padding: 3px; border-radius: 6px; }
+.blogo.lg.wide { width: 52px; }
+@media (prefers-color-scheme: dark) { .blogo { background: #eceef0; border-color: transparent; } }
+.pmodel > span:last-child { min-width: 0; }
+@media (max-width: 560px) { .pwith .pmodel > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30vw; }
+  table .pwith .ppic-sm { width: 34px; height: 34px; } table .pwith { gap: .45rem; } }
+.blogo.sm { width: 15px; height: 15px; padding: 1px; border-radius: 3px; margin-right: .3rem; }
+.blogo.sm.wide { width: 30px; }
+.f-brand .blogo.sm { vertical-align: -3px; }
+.fm-site .blogo.lg { width: 38px; height: 38px; padding: 6px; border-radius: 10px; }
+.fm-site .blogo.lg.wide { width: 60px; }
