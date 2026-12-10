@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.
+and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.1.
 
 ## 1. What Spoolmill is
 
