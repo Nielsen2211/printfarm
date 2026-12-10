@@ -350,6 +350,9 @@ def reboot() -> dict:
 # openscad.org/downloads (openSUSE Build Service, home:t-paul). Gridfinity Rebuilt needs a newer OpenSCAD than the
 # distributions ship, and the snapshot AppImages miss system libraries on a plain system (and don't exist for ARM).
 OBS = "https://download.opensuse.org/repositories/home:/t-paul/"
+# The same files straight from openSUSE's own server, without the mirror redirect: used when a mirror is
+# half-synced (its .deb no longer matches the index, "File has unexpected size ... Mirror sync in progress?").
+OBS_ORIGIN = "https://downloadcontent.opensuse.org/repositories/home:/t-paul/"
 OPENSCAD_KEY = "/etc/apt/keyrings/openscad-nightly.asc"
 OPENSCAD_LIST = "/etc/apt/sources.list.d/openscad-nightly.list"
 
@@ -392,11 +395,11 @@ def apt_error(r) -> str:
     return (lines or [""])[-1][:300]
 
 
-def openscad_from(repo: str) -> str:
+def openscad_from(repo: str, base: str = OBS) -> str:
     """Add the repository and install openscad-nightly from it: "" when it worked, else apt's error."""
     import urllib.request
     try:
-        with urllib.request.urlopen(OBS.replace("/home:/", "/home:") + repo + "/Release.key", timeout=60) as r:
+        with urllib.request.urlopen(base.replace("/home:/", "/home:") + repo + "/Release.key", timeout=60) as r:
             key = r.read(200_000)
     except OSError as e:
         return f"{repo}: {str(e)[:300]}"
@@ -407,7 +410,7 @@ def openscad_from(repo: str) -> str:
         f.write(key)
     os.chmod(OPENSCAD_KEY, 0o644)
     with open(OPENSCAD_LIST, "w") as f:
-        f.write(f"deb [signed-by={OPENSCAD_KEY}] {OBS}{repo}/ /\n")
+        f.write(f"deb [signed-by={OPENSCAD_KEY}] {base}{repo}/ /\n")
     err = ""
     for attempt in range(3):     # the mirrors are sometimes half-synced for a minute: try again
         if attempt:
@@ -420,7 +423,7 @@ def openscad_from(repo: str) -> str:
             if r.returncode == 0:
                 return ""
         err = apt_error(r)
-    return f"{repo}: {err}"
+    return f"{repo} ({base.split('/')[2]}): {err}"
 
 
 def openscad() -> dict:
@@ -434,8 +437,8 @@ def openscad() -> dict:
     if not repos:
         raise Fail("unsupported_os", os_name())
     errors = []
-    for repo in repos:
-        err = openscad_from(repo)
+    for repo, base in [(r, b) for b in (OBS, OBS_ORIGIN) for r in repos]:
+        err = openscad_from(repo, base)
         if not err:
             break
         errors.append(err)
