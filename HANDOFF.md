@@ -383,8 +383,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
    two parts for AMS, more towers from AutoTowers (fan, speed).
 
-1. **Publish release v0.5.2.2** (Windows updates itself #94, spacing under title bars #95; 0.5.2.1 was never published):
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.2.2&target=main&title=Spoolmill%200.5.2.2
+1. **Publish release v0.5.3** (big update: Gridfinity #97, Make generators #98, labels in two colours #99, plus
+   Windows updates itself #94 and spacing #95 from the never-published 0.5.2.1/0.5.2.2):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.3&target=main&title=Spoolmill%200.5.3
    Older note: **v0.5.2** is published. v0.5.0, v0.5.0.1 and v0.5.1 are published. 0.5.2 is the big update after 0.5.1:
    new icons (#83), popular models in Find models (#84), bigger UI (#85), "Check for updates" button (#86),
    premium polish: depth, live status glow, skeletons, toasts, soft page change (#87). Version bumped in its own PR.
