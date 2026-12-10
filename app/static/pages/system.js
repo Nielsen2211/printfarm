@@ -23,6 +23,7 @@ const STEP = {
   download: t("Downloading the new version"),
   install: t("Installing"),
   verify: t("Checking that it starts"),
+  checksum: t("Checking the download"),
   restart: t("Restarting Spoolmill"),
 };
 
@@ -116,14 +117,13 @@ function versionCard() {
   if (info.install === "docker") {
     body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("Spoolmill runs in Docker. Update it from the server with one command:")}
       <pre class="sys-cmd">cd spoolmill && ./update.sh</pre>${t("It takes a backup, downloads the new version and restarts the container. Your data stays in the data folder.")}</span></div>`;
-  } else if (["package", "windows", "macos"].includes(info.install)) {
-    const how = info.install === "windows" ? t("Download the newest <b>Spoolmill-Setup.exe</b> and run it.")
-      : info.install === "macos" ? t("Download the newest <b>Spoolmill .pkg</b> for your Mac and open it.")
+  } else if (["package", "macos"].includes(info.install)) {
+    const how = info.install === "macos" ? t("Download the newest <b>Spoolmill .pkg</b> for your Mac and open it.")
       : t("Download the newest <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) or <b>.rpm</b> (Fedora) and open it, or run:")
         + `<pre class="sys-cmd">sudo apt install ./spoolmill_*.deb     # ${t("or")}: sudo dnf install ./spoolmill-*.rpm</pre>`;
     body = `${newRelease(u)}<div class="alert info">${icon("info")}<span>${t("To update, install the new version over this one. Your printers, files and settings stay.")}<br>${how}</span></div>
       <div class="btn-row"><a class="btn ${u?.available ? "primary" : ""}" href="${esc(u?.url || info.releases_url)}" target="_blank" rel="noopener">${icon("download")}${t("Get the newest version")}</a></div>`;
-  } else if (info.install !== "git") {
+  } else if (!info.one_click) {
     body = `<div class="alert info">${icon("info")}<span>${t("Install Spoolmill with <b>install.sh</b> (or git clone) to get updates with one click. See the guide in README.")}</span></div>`;
   } else if (st.state === "failed") {
     body = `<div class="alert">${icon("alert")}<span>${t("The update did not go through: {error}", { error: esc(st.error) })}<br>${t("Spoolmill is still on the old version, and nothing was lost.")}</span></div>
@@ -148,7 +148,9 @@ function versionCard() {
         ${u.changes.length > shown.length ? `<p class="hint">${t("…and {n} more.", { n: u.changes.length - shown.length })}</p>` : ""}` : ""}
       ${u.blocked ? `<div class="alert warn" style="margin-top:.8rem">${icon("alert")}<span>${esc(u.blocked)}</span></div>` : `
       <div class="btn-row" style="margin-top:1rem"><button class="btn primary lg" data-update>${icon("download")}${t("Update now")}</button></div>
-      <p class="hint">${t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version.")}</p>`}</div>`;
+      <p class="hint">${info.install === "windows"
+        ? t("Spoolmill takes a backup, downloads the new installer from GitHub, checks it and installs it. It takes a few minutes, and the printers keep printing.")
+        : t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version.")}</p>`}</div>`;
   } else if (u) {
     body = `<div class="alert ok">${icon("check")}<span>${t("You have the newest version.")} <span style="font-weight:500">${t("Checked {when}.", { when: fmtAgo(u.checked_at) })}</span></span></div>
       <div class="btn-row"><button class="btn ghost sm" data-check>${icon("refresh")}${t("Check again")}</button></div>`;
@@ -159,7 +161,11 @@ function versionCard() {
     <button class="btn ghost sm" data-rollback>${icon("back")}${t("Go back to {v}", { v: esc(info.previous_version) })}</button></div>` : "";
   const auto = info.install !== "manual" ? `<label class="sys-inline"><span class="switch"><input type="checkbox" data-pref="check_updates" ${info.settings.check_updates ? "checked" : ""}><span></span></span>
     ${t("Look for new versions by itself")}</label>` : "";
-  return `<section class="card pad-lg"><div class="section-head" style="margin:0 0 1rem"><h2>${t("Version")}</h2><span class="spacer"></span>${auto}</div>${ver}${body}${rollback}</section>`;
+  const night = info.one_click && info.settings.check_updates ? `<label class="sys-inline sys-auto-up"><span class="switch"><input type="checkbox" data-pref="auto_update" ${info.settings.auto_update ? "checked" : ""}><span></span></span>
+    ${t("Install them by itself at night")}</label>` : "";
+  const updated = !info.can_rollback && info.previous_version && info.updated_at && Date.now() / 1000 - info.updated_at < 7 * 86400
+    ? `<p class="hint sys-updated">${t("Updated from {v} {when}.", { v: esc(info.previous_version), when: fmtAgo(info.updated_at) })}</p>` : "";
+  return `<section class="card pad-lg"><div class="section-head" style="margin:0 0 1rem"><h2>${t("Version")}</h2><span class="spacer"></span>${auto}</div>${ver}${body}${rollback}${updated}${night}</section>`;
 }
 
 function newRelease(u) {
@@ -277,7 +283,8 @@ async function restore(b) {
 
 async function startUpdate() {
   const r = await act(() => api("/api/system/update", { method: "POST" }));
-  if (r) showProgress({ state: "updating", step: "check", steps: ["backup", "download", "install", "verify", "restart"] });
+  if (r) showProgress({ state: "updating", step: "check", steps: info.install === "windows"
+    ? ["backup", "download", "checksum", "install", "restart"] : ["backup", "download", "install", "verify", "restart"] });
 }
 
 async function rollback() {
@@ -290,7 +297,7 @@ async function rollback() {
 // ---------------------------------------------------------------- progress + restart
 // One full-screen update view for every phase: the steps with a progress bar, then "starting the new version" while
 // the server restarts, then a short "ready" before the page reloads. Animations stop with prefers-reduced-motion.
-let progressOpen = false, waiting = false, screen = null, target = "";
+let progressOpen = false, waiting = false, screen = null, target = "", lastSteps = null;
 const ORDER = ["check", "backup", "download", "install", "verify", "restart"];
 
 function openScreen() {
@@ -330,7 +337,9 @@ function showProgress(st) {
   if (st.to) target = st.to;
   if (!target) target = info?.update?.new_version || "";
   const steps = (st.steps?.length ? st.steps : ORDER.slice(1));
+  lastSteps = steps;
   if (st.state === "failed") {
+    waiting = false;
     const cur = Math.max(0, steps.indexOf(st.step));
     drawScreen({ title: t("The update stopped"), sub: esc(st.error || ""), steps, cur, error: true,
       footer: `<div class="btn-row center"><button class="btn primary" data-close-upd>${t("Close")}</button></div>` });
@@ -347,7 +356,7 @@ async function waitForRestart(reason) {
   waiting = true;
   const title = { restore: t("Restoring the backup…"), update: t("Starting the new version…"), rollback: t("Going back to the earlier version…") }[reason]
     || t("Restarting Spoolmill…");
-  const steps = reason === "update" ? ORDER.slice(1) : ["restart"];
+  const steps = reason === "update" ? (lastSteps || ORDER.slice(1)) : ["restart"];
   const started = Date.now();
   const tick = () => {
     const s = Math.round((Date.now() - started) / 1000);
@@ -362,8 +371,15 @@ async function waitForRestart(reason) {
     try {
       const r = await fetch("/api/info", { cache: "no-store" });
       if (r.ok) {
-        clearInterval(timer);
         const v = (await r.json().catch(() => ({}))).version || "";
+        // Windows: the old Spoolmill answers until the installer stops it, and again if the installer failed
+        if (reason === "update" && info?.install === "windows" && v && v === info.version) {
+          const st = await api("/api/system/update").catch(() => null);
+          if (st?.state === "failed") { clearInterval(timer); showProgress(st); return; }
+          await new Promise((res) => setTimeout(res, 2000));
+          continue;
+        }
+        clearInterval(timer);
         if (v) target = v;
         drawScreen({ title: reason === "update" && v ? t("Spoolmill {v} is ready", { v: esc(v) }) : t("Spoolmill is back"),
           steps, cur: steps.length, done: true, sub: t("Loading the new version…") });
@@ -376,7 +392,8 @@ async function waitForRestart(reason) {
   }
   clearInterval(timer);
   drawScreen({ title: t("Spoolmill has not come back yet"), steps, cur: steps.length - 1, error: true,
-    sub: t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart spoolmill)."),
+    sub: info?.install === "windows" ? t("Check that the PC is on. If it keeps failing, restart the PC, or run the newest Spoolmill-Setup.exe from GitHub.")
+      : t("Check that the server is on. If it keeps failing, restart it (sudo systemctl restart spoolmill)."),
     footer: `<div class="btn-row center"><button class="btn primary" onclick="location.reload()">${t("Try again")}</button></div>` });
 }
 

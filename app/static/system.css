@@ -10,6 +10,8 @@
 .sys-rollback { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .sys-rollback .muted { flex: 1; min-width: 200px; }
 .sys-inline { display: inline-flex; gap: .55rem; align-items: center; color: var(--ink-2); font-size: .9rem; cursor: pointer; }
+.sys-auto-up { display: flex; margin-top: 1rem; }
+.sys-updated { margin: .8rem 0 0; }
 .sys-cmd { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-sm); padding: .55rem .75rem; margin: .5rem 0; font-weight: 600; overflow-x: auto; user-select: all; }
 .sys-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem; }
 .sys-stats .stat { box-shadow: none; background: var(--bg-2); }

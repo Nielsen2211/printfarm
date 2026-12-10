@@ -1,18 +1,27 @@
-"""One-click update for installs that are a git clone (install.sh, Raspberry Pi, manual clone).
+"""One-click update for installs that are a git clone (install.sh, Raspberry Pi, manual clone) and for the
+Windows installer.
 
 check()    git fetch, then how many commits are new upstream and what they say
 update()   backup -> fast-forward to upstream -> pip install if requirements.txt changed
            -> import check of the new code -> restart. Any failure goes back to the old commit.
 rollback() back to the commit before the last update, then restart
 
+Windows (``update_windows``): backup -> download Spoolmill-Setup-<v>.exe from the latest release -> check its SHA-256
+against the digest GitHub keeps for the asset (or a ``.sha256`` file beside it) -> hand it to ``update.ps1``, which
+runs it silently as its own scheduled task (the installer stops this process, replaces the files and starts the new
+version). The next start reads the outcome (``finish_pending``).
+
 Docker installs update from the host (``./update.sh``); the page shows how.
 """
 from __future__ import annotations
 
 import ast
+import hashlib
 import itertools
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -40,6 +49,11 @@ class LoginNeeded(UpdateError):
 PACKAGED = ("package", "windows", "macos")   # .deb/.rpm, Windows installer, Mac installer: update = newer installer
 RELEASES_URL = "https://github.com/Nielsen2211/printfarm/releases/latest"
 RELEASES_API = "https://api.github.com/repos/Nielsen2211/printfarm/releases/latest"
+ONE_CLICK = ("git", "windows")             # installs that update themselves with "Update now"
+SETUP_RE = re.compile(r"^Spoolmill-Setup-(\d+(?:\.\d+)*)\.exe$")
+SETUP_MAX = 600 * 1024 * 1024              # the installer is ~40 MB; refuse anything absurd
+RESULT_FILE = "windows-update-result.json"   # written by update.ps1 when the installer fails
+PENDING_GIVE_UP_S = 20 * 60
 
 
 def version_tuple(v: str) -> tuple[int, ...]:
@@ -86,6 +100,7 @@ class Updater:
         self.pip: Callable[[], None] = self._pip_install
         self.login_needed = False
         self.urlopen = urllib.request.urlopen   # tests replace this
+        self.launch: Callable[[Path], None] = self._launch_installer   # tests replace this
 
     # ---- git helpers ----------------------------------------------------
     def git(self, *args: str, timeout: int = 120) -> str:
@@ -146,8 +161,8 @@ class Updater:
         return self.git("rev-parse", "HEAD")
 
     def current(self) -> dict:
-        out = {"version": __version__, "install": self.kind, "commit": None, "branch": None, "committed_at": None,
-               "login_needed": self.login_needed, "releases_url": RELEASES_URL}
+        out = {"version": __version__, "install": self.kind, "one_click": self.kind in ONE_CLICK, "commit": None,
+               "branch": None, "committed_at": None, "login_needed": self.login_needed, "releases_url": RELEASES_URL}
         if self.kind == "git":
             try:
                 c, ct, br = self.git("log", "-1", "--format=%h%x1f%ct%x1f%D", timeout=10).split("\x1f")
@@ -218,15 +233,37 @@ class Updater:
         except (OSError, ValueError):
             raise UpdateError(tr("The server cannot reach GitHub. Check the internet connection and try again."))
         tag = (rel or {}).get("tag_name") or ""
+        available = bool(tag) and newer(tag, __version__)
+        installer, blocked = None, None
+        if self.kind == "windows" and available:
+            installer = self._setup_asset(rel, tag)
+            if not installer:
+                blocked = tr("The new version has no Windows installer yet (GitHub builds it in a few minutes after "
+                             "the release). Try again soon.")
         notes = [ln.strip().lstrip("-*• ").strip() for ln in ((rel or {}).get("body") or "").splitlines()]
         notes = [n for n in notes if n and not n.startswith("#")][:20]
         self.last_check = {
-            "checked_at": time.time(), "available": bool(tag) and newer(tag, __version__), "release": True,
+            "checked_at": time.time(), "available": available, "release": True,
             "new_version": tag.lstrip("vV") or __version__, "url": (rel or {}).get("html_url") or RELEASES_URL,
             "changes": [{"commit": "", "title": n, "at": 0} for n in notes], "behind": 0, "ahead": 0,
-            "blocked": None, "dirty": [],
+            "blocked": blocked, "dirty": [], "installer": installer,
         }
         return self.last_check
+
+    @staticmethod
+    def _setup_asset(rel: dict, tag: str) -> dict | None:
+        """The Windows installer of this release and where its SHA-256 comes from."""
+        assets = {a.get("name"): a for a in rel.get("assets") or [] if isinstance(a, dict)}
+        for name, a in assets.items():
+            m = SETUP_RE.match(name or "")
+            if not m or version_tuple(m.group(1)) != version_tuple(tag) or a.get("state", "uploaded") != "uploaded":
+                continue
+            digest = str(a.get("digest") or "")
+            side = assets.get(name + ".sha256")
+            return {"name": name, "url": a.get("browser_download_url"), "size": int(a.get("size") or 0),
+                    "sha256": digest[7:].lower() if digest.startswith("sha256:") else None,
+                    "sha256_url": side.get("browser_download_url") if side else None}
+        return None
 
     def check_any(self) -> dict:
         return self.check() if self.kind == "git" else self.check_release()
@@ -237,6 +274,8 @@ class Updater:
 
     def update(self, backup: Callable[[], dict], on_progress: Callable[[dict], None] = lambda s: None) -> dict:
         """Run the whole update (blocking; call in a thread). Returns the result; the caller restarts."""
+        if self.kind == "windows":
+            return self.update_windows(backup, on_progress)
         steps = ["backup", "download", "install", "verify", "restart"]
         self.status = {"state": "updating", "step": "check", "steps": steps, "started_at": time.time()}
         on_progress(self.status)
@@ -281,6 +320,141 @@ class Updater:
             self.status = {"state": "failed", "error": str(e), "steps": steps, "step": self.status.get("step")}
             on_progress(self.status)
             raise
+
+    # ---- Windows: the newest installer, run silently --------------------------
+    def update_windows(self, backup: Callable[[], dict], on_progress: Callable[[dict], None] = lambda s: None) -> dict:
+        """Backup, download and check the installer, then start it. The installer stops this process itself."""
+        steps = ["backup", "download", "checksum", "install", "restart"]
+        self.status = {"state": "updating", "step": "check", "steps": steps, "started_at": time.time()}
+        on_progress(self.status)
+        try:
+            info = self.check_release()
+            if not info["available"]:
+                raise UpdateError(tr("You already have the newest version."))
+            if info["blocked"]:
+                raise UpdateError(info["blocked"])
+            inst = info["installer"]
+            folder = self.data_dir / "updates"
+            dest = folder / inst["name"]
+            b: dict = {}
+            for step in steps[:-1]:
+                self._step(step, steps)
+                on_progress(self.status)
+                if step == "backup":
+                    b = backup()
+                elif step == "download":
+                    shutil.rmtree(folder, ignore_errors=True)
+                    folder.mkdir(parents=True, exist_ok=True)
+                    self._download(inst["url"], dest, inst["size"])
+                elif step == "checksum":
+                    self._check_setup(dest, inst)
+                elif step == "install":
+                    self.save_state(pending={"from": __version__, "to": info["new_version"], "at": time.time(),
+                                             "backup": b.get("name"), "installer": inst["name"]})
+                    (self.data_dir / RESULT_FILE).unlink(missing_ok=True)
+                    try:
+                        self.launch(dest)
+                    except UpdateError:
+                        self.save_state(pending=None)
+                        raise
+            self.status = {"state": "restarting", "step": "restart", "steps": steps, "from": __version__,
+                           "to": info["new_version"], "backup": b.get("name"), "installer": True}
+            on_progress(self.status)
+            return self.status
+        except UpdateError as e:
+            self.status = {"state": "failed", "error": str(e), "steps": steps, "step": self.status.get("step")}
+            on_progress(self.status)
+            raise
+
+    def _download(self, url: str, dest: Path, size: int):
+        if not str(url or "").startswith("https://github.com/"):
+            raise UpdateError(tr("The installer is not on GitHub, so Spoolmill will not run it."))
+        req = urllib.request.Request(url, headers={"User-Agent": "Spoolmill-update"})
+        got = 0
+        try:
+            with self.urlopen(req, timeout=60) as r, open(dest, "wb") as fh:
+                while chunk := r.read(1 << 20):
+                    got += len(chunk)
+                    if got > SETUP_MAX:
+                        raise UpdateError(tr("The download is far too big, so Spoolmill stopped it."))
+                    fh.write(chunk)
+        except (OSError, ValueError):
+            raise UpdateError(tr("The download stopped. Check the internet connection and try again."))
+        if size and got != size:
+            raise UpdateError(tr("The download stopped. Check the internet connection and try again."))
+
+    def _check_setup(self, path: Path, inst: dict):
+        """The file must be the one GitHub has for this release: same SHA-256. The installer is not signed, so this
+        is what keeps a broken or swapped download from running."""
+        want = inst.get("sha256")
+        if not want and inst.get("sha256_url"):
+            try:
+                req = urllib.request.Request(inst["sha256_url"], headers={"User-Agent": "Spoolmill-update"})
+                with self.urlopen(req, timeout=30) as r:
+                    want = (r.read(4096).decode("ascii", "replace").split() or [""])[0].lower()
+            except (OSError, ValueError):
+                raise UpdateError(tr("The server cannot reach GitHub. Check the internet connection and try again."))
+        if not want or not re.fullmatch(r"[0-9a-f]{64}", want):
+            raise UpdateError(tr("GitHub has no checksum for the installer, so Spoolmill will not run it. "
+                                 "Download it yourself from the release page."))
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            if fh.read(2) != b"MZ":
+                raise UpdateError(tr("The downloaded file is not a Windows program."))
+            fh.seek(0)
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        if h.hexdigest() != want:
+            path.unlink(missing_ok=True)
+            raise UpdateError(tr("The downloaded installer does not match the one on GitHub, so it was deleted and "
+                                 "not run. Try again."))
+
+    def _launch_installer(self, setup: Path):
+        """Start update.ps1 as its own scheduled task, so it lives on when the installer stops this process."""
+        script = self.root.parent / "update.ps1"
+        if not script.is_file():
+            raise UpdateError(tr("This Spoolmill is too old to update itself. Install the new version by hand once."))
+        copy = setup.parent / "update.ps1"   # the installer replaces the original while it runs
+        shutil.copyfile(script, copy)
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                "-File", str(copy), "-Launch", "-Installer", str(setup), "-Data", str(self.data_dir),
+                                "-App", str(self.root.parent)], capture_output=True, text=True, timeout=90,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise UpdateError(tr("The installer could not be started: {error}", error=str(e)))
+        if r.returncode != 0:
+            last = ([ln for ln in (r.stderr or r.stdout).splitlines() if ln.strip()] or ["?"])[-1]
+            raise UpdateError(tr("The installer could not be started: {error}", error=last))
+
+    def finish_pending(self) -> None:
+        """On start: did the Windows installer from the last "Update now" work?"""
+        st = self.load_state()
+        p = st.get("pending")
+        if not p:
+            return
+        result_file = self.data_dir / RESULT_FILE
+        try:
+            result = json.loads(result_file.read_text())
+        except (OSError, ValueError):
+            result = None
+        if version_tuple(__version__) >= version_tuple(p.get("to", "")):
+            self.save_state(pending=None, previous_version=p.get("from"), updated_at=time.time(), version=__version__,
+                            backup=p.get("backup"))
+            shutil.rmtree(self.data_dir / "updates", ignore_errors=True)
+            result_file.unlink(missing_ok=True)
+            return
+        if result and not result.get("ok"):
+            err = tr("The installer stopped with code {code}, so Spoolmill stayed on {v}.", code=result.get("code", "?"),
+                     v=__version__)
+        elif time.time() - float(p.get("at") or 0) > PENDING_GIVE_UP_S:
+            err = tr("The new version did not start, so Spoolmill stayed on {v}.", v=__version__)
+        else:
+            return   # the installer is still running (this is the old process, not stopped yet)
+        self.save_state(pending=None)
+        result_file.unlink(missing_ok=True)
+        self.status = {"state": "failed", "error": err, "step": "install",
+                       "steps": ["backup", "download", "checksum", "install", "restart"]}
 
     def rollback(self) -> dict:
         st = self.load_state()

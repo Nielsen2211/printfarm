@@ -27,7 +27,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
 New-Item -ItemType Directory -Force -Path "$Stage\printfarm" | Out-Null
 Copy-Item -Recurse "$Root\app", "$Root\run.py", "$Root\requirements.txt" "$Stage\printfarm\"
 Get-ChildItem -Recurse -Directory -Filter __pycache__ $Stage | Remove-Item -Recurse -Force
-Copy-Item "$PSScriptRoot\start.cmd", "$PSScriptRoot\service.ps1" $Stage
+Copy-Item "$PSScriptRoot\start.cmd", "$PSScriptRoot\service.ps1", "$PSScriptRoot\update.ps1" $Stage
 # icon from the app's own picture
 & $Py -m pip install --quiet --disable-pip-version-check pillow --target "$Work\pil" | Out-Null
 $env:PYTHONPATH = "$Work\pil"
@@ -39,4 +39,8 @@ $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 & $iscc /Q "/DAppVersion=$Version" "/DSrc=$Stage" "/O$Root\dist" "$PSScriptRoot\spoolmill.iss"
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+# its SHA-256 beside it, for "Update now" (GitHub also keeps a digest of every release file)
+$Exe = "$Root\dist\Spoolmill-Setup-$Version.exe"
+"$((Get-FileHash -Algorithm SHA256 $Exe).Hash.ToLower())  Spoolmill-Setup-$Version.exe" |
+  Set-Content -Encoding ascii -NoNewline "$Exe.sha256"
 Write-Host "Built dist\Spoolmill-Setup-$Version.exe"

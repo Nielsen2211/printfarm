@@ -23,7 +23,7 @@ from ..prefs import Prefs
 from . import da  # noqa: F401 - registers the Danish texts
 from .backup import NAME_RE, RESTORED_MARK, BackupError, BackupStore
 from .. import __version__
-from .updater import RELEASES_URL, UpdateError, Updater
+from .updater import ONE_CLICK, RELEASES_URL, UpdateError, Updater
 
 log = logging.getLogger(__name__)
 
@@ -34,11 +34,13 @@ DEFAULTS = {
     "include_files": True,    # include the file library
     "copy_to": "",            # also copy each backup to this folder (USB stick, NAS)
     "check_updates": True,    # look for a new version every hour
+    "auto_update": False,     # install a new version by itself at night (git and Windows installs)
     "last_auto_day": "",
     "last_error": "",
     "last_error_at": 0,
 }
 UPDATE_CHECK_S = 3600   # a new release shows within the hour (GitHub allows 60 unauthenticated calls an hour)
+AUTO_UPDATE_HOURS = range(2, 5)   # "install by itself" runs between 02:00 and 05:00 local time
 
 
 class CreateIn(BaseModel):
@@ -69,6 +71,10 @@ class SystemService:
         self.prefs = Prefs(self.db, "backup", DEFAULTS)
         self.store = BackupStore(self.data_dir, self.db)
         self.updater = Updater(self.data_dir)
+        try:
+            self.updater.finish_pending()   # Windows: did the installer from "Update now" work?
+        except Exception:  # noqa: BLE001 - never stop the start over this
+            log.exception("update result")
         self.restart = restart_process   # tests replace this
         self.restarting = False
         self.restored = self._read_restored()
@@ -159,11 +165,62 @@ class SystemService:
                             self.push(check=info)
                     except UpdateError as e:
                         log.info("Update check failed: %s", e)
+                self.auto_update()
+                if self.updater.status.get("installer") and self.updater.status["state"] == "restarting":
+                    self.updater.finish_pending()   # the installer never stopped us: show why
+                    if self.updater.status["state"] == "failed":
+                        self.push(status=self.updater.status)
             except Exception:  # noqa: BLE001 - keep the loop alive
                 log.exception("system loop")
             await asyncio.sleep(60)
 
     # ---- restart / update ------------------------------------------------
+    def auto_update(self, now: datetime | None = None) -> bool:
+        """"Install new versions by itself": at night, when a check found one and nothing blocks it."""
+        now = now or datetime.now()
+        up = self.updater.last_check or {}
+        if (not self.prefs.get("auto_update") or self.updater.kind not in ONE_CLICK or now.hour not in AUTO_UPDATE_HOURS
+                or self.updater.status["state"] != "idle" or not up.get("available") or up.get("blocked")):
+            return False
+        if self.updater.load_state().get("auto_failed") == self._update_key(up):
+            return False   # tried this version at night already and it failed: leave it to the owner
+        log.info("Installing the new version by itself")
+        self.start_update(auto=True)
+        return True
+
+    @staticmethod
+    def _update_key(up: dict) -> str:
+        first = (up.get("changes") or [{}])[0].get("commit") or ""
+        return f"{up.get('new_version') or ''}:{first}"
+
+    def start_update(self, auto: bool = False) -> dict:
+        """Run the update in the background (call from the event loop)."""
+        loop = asyncio.get_running_loop()
+
+        def progress(st):
+            loop.call_soon_threadsafe(lambda: self.push(status=st))
+
+        def make_backup():
+            return asyncio.run_coroutine_threadsafe(self.backup("before-update", True), loop).result()
+
+        async def run():
+            try:
+                res = await asyncio.to_thread(self.updater.update, make_backup, progress)
+            except (UpdateError, BackupError) as e:
+                self.updater.status = {"state": "failed", "error": str(e), "step": self.updater.status.get("step"),
+                                       "steps": self.updater.status.get("steps", [])}
+                if auto:
+                    self.updater.save_state(auto_failed=self._update_key(self.updater.last_check or {}))
+                self.push(status=self.updater.status)
+                return
+            self.push(restarting=True, reason="update")
+            if not res.get("installer"):   # Windows: the installer stops and starts Spoolmill itself
+                self.schedule_restart()
+
+        self.updater.status = {"state": "updating", "step": "check", "steps": [], "started_at": time.time()}
+        asyncio.create_task(run())
+        return self.updater.status
+
     def schedule_restart(self, delay: float = 1.0):
         """Restart after the HTTP response has gone out."""
         if self.restarting:
@@ -227,6 +284,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         return {
             "version": __version__,
             "install": svc.updater.kind,
+            "one_click": svc.updater.kind in ONE_CLICK,
             "releases_url": RELEASES_URL,
             "update": up if up and up.get("available") else None,
             "checked_at": (up or {}).get("checked_at"),
@@ -343,30 +401,9 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     async def start_update():
         if svc.updater.status["state"] in ("updating", "restarting"):
             raise HTTPException(409, tr("The update is already running."))
-        if svc.updater.kind != "git":
+        if svc.updater.kind not in ONE_CLICK:
             raise HTTPException(409, tr("One-click update works when Spoolmill was installed with install.sh or git."))
-        loop = asyncio.get_running_loop()
-
-        def progress(st):
-            loop.call_soon_threadsafe(lambda: svc.push(status=st))
-
-        def make_backup():
-            return asyncio.run_coroutine_threadsafe(svc.backup("before-update", True), loop).result()
-
-        async def run():
-            try:
-                await asyncio.to_thread(svc.updater.update, make_backup, progress)
-            except (UpdateError, BackupError) as e:
-                svc.updater.status = {"state": "failed", "error": str(e), "step": svc.updater.status.get("step"),
-                                      "steps": svc.updater.status.get("steps", [])}
-                svc.push(status=svc.updater.status)
-                return
-            svc.push(restarting=True, reason="update")
-            svc.schedule_restart()
-
-        svc.updater.status = {"state": "updating", "step": "check", "steps": [], "started_at": time.time()}
-        asyncio.create_task(run())
-        return svc.updater.status
+        return svc.start_update()
 
     @r.post("/update/rollback")
     async def rollback():

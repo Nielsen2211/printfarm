@@ -133,10 +133,44 @@ jobs:
           }
           if (-not $ok) { Get-Content "$env:ProgramData\Spoolmill\spoolmill.log" -ErrorAction SilentlyContinue; throw 'Spoolmill did not answer' }
           if (-not $r.Content.Contains('"install":"windows"')) { throw 'wrong install kind' }
+      - name: Update itself ("Update now" runs the installer silently through update.ps1)
+        run: |
+          $exe = (Get-ChildItem dist\Spoolmill-Setup-*.exe).FullName
+          $data = "$env:ProgramData\Spoolmill"
+          $app = "$env:ProgramFiles\Spoolmill"
+          $want = (Get-Content "$exe.sha256" -Raw).Split(' ')[0]
+          if ($want -ne (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()) { throw 'wrong .sha256 file' }
+          if (-not (Test-Path "$app\update.ps1")) { throw 'update.ps1 is not installed' }
+          New-Item -ItemType Directory -Force "$data\updates" | Out-Null
+          Copy-Item $exe "$data\updates\"
+          $setup = Join-Path "$data\updates" (Split-Path $exe -Leaf)
+          # the same call Spoolmill makes (Updater._launch_installer), from Spoolmill's own Python
+          $py = "$app\python\python.exe"
+          $code = "import pathlib; from app.system.updater import Updater; Updater(pathlib.Path(r'$data'), root=pathlib.Path(r'$app\printfarm'), kind='windows')._launch_installer(pathlib.Path(r'$setup')); print('started')"
+          Push-Location "$app\printfarm"; & $py -c $code; $rc = $LASTEXITCODE; Pop-Location
+          if ($rc -ne 0) { throw 'launch failed' }
+          $ok = $false
+          for ($i = 0; $i -lt 120; $i++) {
+            if (Test-Path "$data\windows-update-result.json") { $ok = $true; break }
+            Start-Sleep 2
+          }
+          Get-Content "$data\update.log" -ErrorAction SilentlyContinue
+          if (-not $ok) { throw 'update.ps1 did not finish' }
+          $res = Get-Content "$data\windows-update-result.json" -Raw | ConvertFrom-Json
+          if (-not $res.ok) { Get-Content "$data\updates\setup.log" -ErrorAction SilentlyContinue; throw "installer failed: $($res.code)" }
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            $portFile = "$data\.port"
+            $port = if (Test-Path $portFile) { (Get-Content $portFile -Raw).Trim() } else { '80' }
+            try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "http://localhost:$port/api/info" | Out-Null; $ok = $true; break } catch { Start-Sleep 2 }
+          }
+          if (-not $ok) { Get-Content "$data\spoolmill.log" -Tail 50 -ErrorAction SilentlyContinue; throw 'Spoolmill did not come back after the update' }
+          Write-Host 'Spoolmill updated itself and is running again'
       - name: Uninstall
         run: |
           Start-Process "${env:ProgramFiles}\Spoolmill\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           if (Get-ScheduledTask -TaskName Spoolmill -ErrorAction SilentlyContinue) { throw 'task still there' }
+          if (Get-ScheduledTask -TaskName 'Spoolmill Update' -ErrorAction SilentlyContinue) { throw 'update task still there' }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -146,7 +180,7 @@ jobs:
         if: env.IS_RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist\*.exe).FullName --clobber
+        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist\*.exe, dist\*.exe.sha256).FullName --clobber
 
   macos:
     needs: release
