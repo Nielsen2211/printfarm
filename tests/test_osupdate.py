@@ -1,5 +1,6 @@
 """System updates (Raspberry Pi OS / Debian / Fedora + Pi bootloader): the root helper's pure parts, the API end to end
 with a fake helper (tests/fake_osupdate), and the Spoolmill release check for installer/Docker installs."""
+import subprocess
 import importlib.machinery
 import importlib.util
 import io
@@ -232,3 +233,19 @@ def test_notice_says_when_spoolmill_last_looked_for_a_new_version(tmp_path):
         c.app.state.system.updater.last_check = {"checked_at": 1765360000.0, "available": False}
         n = c.get("/api/system/notice").json()
         assert n["checked_at"] == 1765360000.0 and n["update"] is None
+
+
+def test_openscad_repos_fall_back_to_debian_on_a_pi():
+    trixie = {"ID": "debian", "VERSION_ID": "13"}
+    assert H.openscad_repos(trixie, raspberry=True) == ["Raspbian_13", "Debian_13"]
+    assert H.openscad_repos(trixie, raspberry=False) == ["Debian_13"]
+    assert H.openscad_repos({"ID": "raspbian", "ID_LIKE": "debian", "VERSION_ID": "12"}, False)[0] == "Raspbian_12"
+    assert H.openscad_repos({"ID": "ubuntu", "VERSION_ID": "24.04"}, False) == ["xUbuntu_24.04"]
+    assert H.openscad_repos({"ID": "fedora", "VERSION_ID": "41"}, False) == []
+
+
+def test_apt_error_picks_the_line_that_says_what_failed():
+    r = subprocess.CompletedProcess([], 100, stdout="Reading package lists...\n", stderr=(
+        "E: Failed to fetch https://x/lib3mf-v2-dev.deb  File has unexpected size (1 != 2). Mirror sync in progress?\n"
+        "E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?\n"))
+    assert "unexpected size" in H.apt_error(r)

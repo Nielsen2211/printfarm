@@ -118,7 +118,7 @@ What it does today (all merged to `main`):
   ARM64 snapshot* (only 2021/2023 AppImages), and the x86_64 AppImage is not self-contained (on a plain Debian it
   stops with "libharfbuzz.so.0 ... not found", exit 127). So on **Linux** (Pi, Debian, Ubuntu, both arches) OpenSCAD is
   the apt package **`openscad-nightly`** from OpenSCAD's own repository (openSUSE Build Service `home:t-paul`,
-  `Raspbian_12/13`, `Debian_12/13`, `xUbuntu_<ver>`; key in `/etc/apt/keyrings/openscad-nightly.asc`). The root helper
+  `Raspbian_12/13`, `Debian_12/13`, `xUbuntu_<ver>`; a Pi falls back to the Debian folder when the Raspbian one is half-synced, and a failed install removes the source again; key in `/etc/apt/keyrings/openscad-nightly.asc`). The root helper
   `printfarm-osupdate openscad` (VERSION 2) adds the repository and installs it (3 tries: the mirrors are sometimes
   mid-sync); install.sh runs it (so the Pi image has it), the Dockerfile does the same with `Debian_13`, and the
   "Install OpenSCAD" button calls it through sudo. Without a new helper: x86_64 falls back to the AppImage download,

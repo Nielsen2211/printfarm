@@ -367,37 +367,41 @@ def os_release() -> dict:
     return out
 
 
-def openscad_repo(rel: dict, raspberry: bool) -> str | None:
-    """The repository folder for this system, e.g. Raspbian_13, Debian_12 or xUbuntu_24.04 (None: not offered)."""
+def openscad_repos(rel: dict, raspberry: bool) -> list[str]:
+    """The repository folders to try for this system, best first, e.g. ["Raspbian_13", "Debian_13"].
+
+    Raspberry Pi OS (64-bit) is Debian underneath, so Debian's build is the fallback when the Raspbian
+    folder is broken for a while (it happens: a half-synced mirror). Empty: not offered."""
     ids = [rel.get("ID", "")] + rel.get("ID_LIKE", "").split()
     ver = rel.get("VERSION_ID", "")
     if (raspberry or "raspbian" in ids) and ver in ("12", "13"):
-        return f"Raspbian_{ver}"
+        return [f"Raspbian_{ver}", f"Debian_{ver}"]
     if ids[0] == "debian" and ver in ("12", "13"):
-        return f"Debian_{ver}"
+        return [f"Debian_{ver}"]
     if ids[0] == "ubuntu" and re.fullmatch(r"\d\d\.\d\d", ver):
-        return f"xUbuntu_{ver}"
-    return None
+        return [f"xUbuntu_{ver}"]
+    return []
 
 
-def openscad() -> dict:
-    if manager() != "apt":
-        raise Fail("no_apt")
-    arch = run(["dpkg", "--print-architecture"], timeout=30).stdout.strip()
-    if arch not in ("amd64", "arm64"):
-        raise Fail("arch", arch)
-    raspberry = os.path.exists("/etc/rpi-issue") or "raspberry" in model().lower()
-    repo = openscad_repo(os_release(), raspberry)
-    if not repo:
-        raise Fail("unsupported_os", os_name())
+def apt_error(r) -> str:
+    """The line that says what went wrong in apt's output (it ends with a generic hint)."""
+    lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+    for ln in lines:
+        if ln.startswith(("E: Failed to fetch", "Err:")) or "unexpected size" in ln or "Hash Sum mismatch" in ln:
+            return ln[:300]
+    return (lines or [""])[-1][:300]
+
+
+def openscad_from(repo: str) -> str:
+    """Add the repository and install openscad-nightly from it: "" when it worked, else apt's error."""
     import urllib.request
     try:
         with urllib.request.urlopen(OBS.replace("/home:/", "/home:") + repo + "/Release.key", timeout=60) as r:
             key = r.read(200_000)
     except OSError as e:
-        raise Fail("download_failed", str(e)[:300])
+        return f"{repo}: {str(e)[:300]}"
     if b"BEGIN PGP PUBLIC KEY BLOCK" not in key:
-        raise Fail("download_failed", "no key")
+        return f"{repo}: no key"
     os.makedirs(os.path.dirname(OPENSCAD_KEY), mode=0o755, exist_ok=True)
     with open(OPENSCAD_KEY, "wb") as f:
         f.write(key)
@@ -408,15 +412,40 @@ def openscad() -> dict:
     for attempt in range(3):     # the mirrors are sometimes half-synced for a minute: try again
         if attempt:
             time.sleep(30)
+            run(["apt-get", "clean"], timeout=120)
         r = run(["apt-get", "update", "-q", *APT_OPTS], timeout=900)
         if r.returncode == 0:
             r = run(["apt-get", "install", "-y", "-q", "--no-install-recommends", *APT_OPTS, "openscad-nightly"],
                     timeout=1800)
             if r.returncode == 0:
-                break
-        err = ((r.stderr or r.stdout).strip().splitlines() or [""])[-1][:300]
+                return ""
+        err = apt_error(r)
+    return f"{repo}: {err}"
+
+
+def openscad() -> dict:
+    if manager() != "apt":
+        raise Fail("no_apt")
+    arch = run(["dpkg", "--print-architecture"], timeout=30).stdout.strip()
+    if arch not in ("amd64", "arm64"):
+        raise Fail("arch", arch)
+    raspberry = os.path.exists("/etc/rpi-issue") or "raspberry" in model().lower()
+    repos = openscad_repos(os_release(), raspberry)
+    if not repos:
+        raise Fail("unsupported_os", os_name())
+    errors = []
+    for repo in repos:
+        err = openscad_from(repo)
+        if not err:
+            break
+        errors.append(err)
     else:
-        raise Fail("install_failed", err)
+        try:
+            os.remove(OPENSCAD_LIST)     # don't leave a broken source behind: it would break every apt update
+        except OSError:
+            pass
+        run(["apt-get", "update", "-q", *APT_OPTS], timeout=900)
+        raise Fail("install_failed", " | ".join(errors)[:600])
     path = shutil.which("openscad-nightly") or "/usr/bin/openscad-nightly"
     return {"installed": True, "path": path, "repo": repo}
 
