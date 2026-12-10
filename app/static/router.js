@@ -37,7 +37,8 @@ const visible = (p) => (!p.module || moduleOn(p.module)) && (!p.owner || isOwner
 const LESS_USED = 80;
 
 export function renderNav() {
-  const cur = current()?.page.id;
+  const cp = current()?.page;
+  const cur = cp?.navAs || cp?.id;        // a page without its own menu entry lights up the one it belongs to
   const farmName = store.settings.farm_name;
   const shown = pages.filter((p) => p.nav && visible(p) && (!p.when || p.when()));
   const link = (p) => `<a href="#/${p.href ?? p.id}" class="${p.id === cur ? "active" : ""}">${icon(p.icon)}<span>${esc(t(p.title))}</span></a>`;

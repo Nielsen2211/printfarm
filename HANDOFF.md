@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.2 (Windows self-update + spacing fix; needs a release, v0.5.2 is the newest published).
+and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.3 (Gridfinity + Make generators; needs a release, v0.5.2 is the newest published).
 
 ## 1. What Spoolmill is
 
@@ -117,6 +117,29 @@ What it does today (all merged to `main`):
   (tests.yml) installs the real snapshot on x86_64 and ARM64 and renders a bin and a baseplate
   (`python -m app.gridfinity install <dir>`). Not tried on a real Pi, Windows or Mac yet; the snapshot file names for
   Windows (`-x86-64.zip`) and Mac (`.dmg`) come from other projects' scripts, not from our own run.
+- Make (page "Make" / "Lav selv", `#/make`, queue module; branch `generators`, 2026-12-10). More generators on the
+  Gridfinity OpenSCAD engine, all from existing open source models: **Label** (name plate, shelf edge, Gridfinity bin
+  tab sized 42 x units - 6 mm x 11 mm, or own size; raised/cut-in text, screw/hang holes or a magnet pocket, raised
+  edge; `vendor/spoolmill/label.scad`, our own small file, AGPL), **Spool label** and **Filament swatch** (MC Geisler /
+  Makkuro's "Customizable Filament Swatch", CC BY 4.0) both with "Fill in from a spool" (brand, material, colour,
+  temperatures from `/api/filament/spools`), and **Temperature tower**, **Retraction test**, **Flow tower** (the .scad
+  files of AutoTowersGenerator by Brad Kartchner, AGPL-3.0). Sources and licences: `app/generators/vendor/README.md`.
+  One generator = one `register(Generator(...))` in `app/generators/catalog.py` (fields -> checked values -> `-D`;
+  text is always a quoted OpenSCAD string; the page builds its form from the fields, so no page code is needed).
+  OpenSCAD can't measure text before 2025, so `textfit.py` sizes text with Helvetica-Bold widths (Liberation Sans Bold,
+  which comes with OpenSCAD, has the same metrics) and `label.scad` gets sizes and baselines from Python.
+  The Gridfinity page is now reached from Make (its menu entry is hidden; `navAs: "make"` in the router lights up Make).
+  Towers: the model has no per-section setting. Saving one puts `tower` ({kind, base, section, values}) in the
+  library file's meta; when Spoolmill slices that file (slice dialog or queue) `app/generators/tune.py` changes the
+  G-code: `M104 S` at each section (and the slicer's later M104 in the tower), flow = extrusion E scaled per section,
+  retraction = pulled-back E scaled to the section's length and the un-retract pushes back exactly what was pulled.
+  Relative and absolute E, plain G-code and Bambu `.gcode.3mf` (plate G-code + new uppercase MD5). Firmware retraction
+  (G10) and slicing without retraction are refused with a reason. Downloaded STL sliced elsewhere prints one setting
+  (the page says so). Tests: `tests/test_generators.py` (the fake OrcaSlicer now writes `;LAYER_CHANGE`/`;Z:` and a
+  retraction per layer); the CI `gridfinity` job also renders every generator with the real snapshot.
+  Not yet checked: a real tower printed from real OrcaSlicer G-code (Bambu and Klipper), and how fast the swatch
+  renders on a Pi (24 s on the old 2021 OpenSCAD in the sandbox, should be ~1 s with Manifold). Screenshots in
+  project files `generatorer/`.
 - Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
   Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
@@ -354,6 +377,11 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
   the count changes with Wi-Fi/login/demo steps), so never put a fixed step count in that text.
 
 ## 6. Open and next work (in priority order)
+
+0. **Generators on real hardware** (branch `generators`): print a temperature tower and a retraction test from the
+   queue on a Bambu and a Klipper printer and check the G-code has `; Spoolmill tower` lines at the right heights
+   and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
+   two parts for AMS, more towers from AutoTowers (fan, speed).
 
 1. **Publish release v0.5.2.2** (Windows updates itself #94, spacing under title bars #95; 0.5.2.1 was never published):
    https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.2.2&target=main&title=Spoolmill%200.5.2.2

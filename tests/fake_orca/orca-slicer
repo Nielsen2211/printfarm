@@ -80,6 +80,7 @@ gcode = f"""; HEADER_BLOCK_START
 ; nozzle_diameter = 0.4
 ; printable_area = 0x0,256x0,256x256,0x256
 ; printable_height = 250
+; retraction_length = 0.8
 ; CONFIG_BLOCK_END
 G28
 M83
@@ -104,7 +105,9 @@ if box:      # walls and infill around the model's outline, so the layer view ha
         x1, y1 = x0 + w, y0 + d
     z = 0.2
     while z <= min(z1, 60) + 1e-6:
-        lines.append(f"G1 Z{z:.2f}")
+        lines += [";LAYER_CHANGE", f";Z:{z:.2f}", ";HEIGHT:0.2", f"G1 Z{z:.2f}"]
+        if z > 0.3:            # a retraction and un-retraction per layer, as OrcaSlicer does around travel
+            lines += ["G1 E-.8 F1800", f"G1 X{x0:.2f} Y{y0:.2f} F9000", "G1 E.8 F1800"]
         for k, (inset, kind) in enumerate(((0, "Outer wall"), (0.45, "Inner wall"))):
             a, b, c, e = x0 + inset, y0 + inset, x1 - inset, y1 - inset
             lines += [f"G1 X{a:.2f} Y{b:.2f}", f";TYPE:{kind}", f"G1 X{c:.2f} Y{b:.2f} E1", f"G1 X{c:.2f} Y{e:.2f} E1",
