@@ -84,7 +84,28 @@ small { font-size: .82em; color: var(--ink-3); }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 
 /* ---- icons ---- */
-.i { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
+.i { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
+/* own icon set: .d = soft tinted fill, .f = solid dot (both follow the text colour) */
+.i .d { fill: currentColor; fill-opacity: .28; stroke: none; }
+.i .f { fill: currentColor; stroke: none; }
+/* Small icon motion: only on hover/press of a button or menu link, once, and never with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .i { transition: transform .25s var(--ease, ease); }
+  :is(.btn, #nav a, .side-link, .gs-opt-card, .choice):is(:hover, :focus-visible) .i-chevron { transform: translateX(2px); }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) .i-back { transform: translateX(-2px); }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) :is(.i-upload, .i-update) { transform: translateY(-1.5px); }
+  .btn:is(:hover, :focus-visible) .i-download { transform: translateY(1.5px); }
+  .btn:is(:hover, :focus-visible) .i-plus { transform: rotate(90deg); }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) :is(.i-settings, .i-refresh, .i-rotate) { transform: rotate(60deg); }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) .i-spool { animation: ic-roll .6s var(--ease, ease); }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) :is(.i-bell, .i-alert) { animation: ic-ring .5s ease; }
+  :is(.btn, #nav a, .side-link):is(:hover, :focus-visible) :is(.i-play, .i-sparkles, .i-check, .i-printer) { transform: scale(1.12); }
+  .btn:active .i { transform: scale(.9); }
+  .toast .i { animation: ic-pop .35s var(--ease, ease) both; }
+}
+@keyframes ic-roll { 40% { transform: translateX(1.5px) rotate(-6deg); } }
+@keyframes ic-ring { 25% { transform: rotate(12deg); } 50% { transform: rotate(-10deg); } 75% { transform: rotate(5deg); } }
+@keyframes ic-pop { from { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); } }
 .i.lg { width: 1.6em; height: 1.6em; }
 .i.xl { width: 2.4em; height: 2.4em; }
 
