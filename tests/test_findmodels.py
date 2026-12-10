@@ -42,6 +42,12 @@ class Sites:
                      "user": {"publicUsername": "Prusa"}},
                     {"id": "102", "name": "Hook", "slug": "hook", "image": None, "license": {"name": "CC0"},
                      "user": {"publicUsername": "Ann"}}]}}})
+            if "morePrints" in q:
+                if body["variables"]["ordering"] != "-likes_count_7_days":
+                    return httpx.Response(200, json={"errors": [{"message": "bad ordering"}]})
+                return httpx.Response(200, json={"data": {"morePrints": {"items": [
+                    {"id": "201", "name": "Gridfinity bin", "slug": "bin", "image": {"filePath": "media/g.png"},
+                     "license": {"name": "CC0"}, "user": {"publicUsername": "Zack"}}]}}})
             if "stls" in q:
                 return httpx.Response(200, json={"data": {"print": {"stls": [{"id": "9", "name": "benchy.stl"}]}}})
             if "getDownloadLink" in q:
@@ -50,6 +56,10 @@ class Sites:
         if host == "files.printables.com":
             return httpx.Response(200, content=STL)
         if host == "api.bambulab.com":
+            if path.endswith("/select/design/nav"):
+                assert req.url.params["navKey"] == "Trending"
+                return httpx.Response(200, json={"hits": [{"id": 556, "title": "Fidget", "cover": "https://x/f.png",
+                                                           "license": "BY", "designCreator": {"name": "Di"}}]})
             if path.endswith("/select/design2"):
                 return httpx.Response(200, json={"hits": [{"id": 555, "title": "Planter", "cover": "https://x/c.png",
                                                            "license": "BY-NC-SA", "designCreator": {"name": "Bo"},
@@ -71,7 +81,7 @@ class Sites:
         if host == "cdn.makerworld.test":
             return httpx.Response(200, content=bambu_3mf(sliced=False))
         if host == "api.thingiverse.com":
-            if path.startswith("/search/"):
+            if path.startswith("/search/") or path == "/popular":
                 return httpx.Response(200, json={"hits": [{"id": 1, "name": "Clip", "thumbnail": "",
                                                            "public_url": "https://www.thingiverse.com/thing:1",
                                                            "creator": {"name": "Cy"}}]})
@@ -293,3 +303,31 @@ def test_makeronline_picture_tries_the_forms_its_pages_use(env):
     got = c.get("/api/models/thumb", params={"src": "makeronline", "u": "https://img.makeronline.test/m/thumbnail/a.jpg"})
     assert got.status_code == 200
     assert c.get("/api/models/thumb", params={"src": "makeronline", "u": "https://gone.makeronline.test/a.jpg"}).status_code == 404
+
+
+def test_popular_models_before_a_search(env):
+    _, c, sites = env
+    r = c.get("/api/models/popular").json()
+    assert [h["name"] for h in r["results"]] == ["Gridfinity bin", "Fidget", "Vase"]   # one of each site first
+    rep = {x["id"]: x for x in r["sources"]}
+    assert rep["printables"]["ok"] and rep["makerworld"]["ok"] and rep["nexprint"]["ok"]
+    assert rep["thingiverse"]["login"] is True                   # needs a key for its list too
+    assert rep["makeronline"]["none"] is True                    # an empty list: the page says so in one line
+    gb = r["results"][0]
+    assert gb["license"] == "CC0" and gb["can_fetch"] and gb["thumbnail"] == "https://media.printables.com/media/g.png"
+    asked = len(sites.calls)
+    again = c.get("/api/models/popular").json()                   # kept for half an hour: the sites aren't asked again
+    assert [h["name"] for h in again["results"]] == ["Gridfinity bin", "Fidget", "Vase"]
+    assert len(sites.calls) - asked == 2                          # only Makeronline's two tries (nothing kept)
+
+
+def test_popular_one_site_and_a_broken_site(env):
+    _, c, sites = env
+    sites.broken.add("api.bambulab.com")
+    r = c.get("/api/models/popular", params={"sources": "makerworld,thingiverse"}).json()
+    assert r["results"] == []
+    rep = {x["id"]: x for x in r["sources"]}
+    assert set(rep) == {"makerworld", "thingiverse"} and not rep["makerworld"]["ok"]
+    c.post("/api/models/sources/thingiverse/sign-in", json={"secret": "tv-key"})
+    r = c.get("/api/models/popular", params={"sources": "thingiverse"}).json()
+    assert [h["name"] for h in r["results"]] == ["Clip"]

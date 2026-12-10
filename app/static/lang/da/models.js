@@ -3,6 +3,17 @@ import { addTranslations } from "../../i18n.js";
 
 addTranslations("da", {
   "Add key": "Tilføj nøgle",
+  "Popular right now": "Populært lige nu",
+  "Not shown": "Ikke vist",
+  "Try": "Prøv",
+  "Search the model sites": "Søg på modelsiderne",
+  "The sites gave no popular models right now. Search for something instead.": "Siderne gav ingen populære modeller lige nu. Søg efter noget i stedet.",
+  "Benchy": "Benchy",
+  "Gridfinity": "Gridfinity",
+  "Cable clip": "Kabelclips",
+  "Phone stand": "Telefonholder",
+  "Wall hook": "Vægkrog",
+  "Planter": "Urtepotte",
   "Add your {site} key": "Tilføj din nøgle til {site}",
   "All sites": "Alle sider",
   "Benchy, cable clip, phone stand …": "Benchy, kabelclips, telefonholder …",

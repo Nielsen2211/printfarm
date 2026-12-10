@@ -31,6 +31,7 @@ SEARCH_TIMEOUT = 20
 MAX_BYTES = 500 * 1024 * 1024        # one download
 MAX_FILES = 40                      # one fetch
 KEEP = set(ALLOWED) | set(SLICEABLE)
+POPULAR_FOR = 30 * 60               # seconds a site's popular list is kept before it is asked again
 
 
 def say(e: SourceError) -> str:
@@ -43,6 +44,7 @@ class ModelFinder:
         self.transport = transport      # tests put a mock here
         self.check_url = check_public_https
         self._thumbs: OrderedDict = OrderedDict()   # (site, url) -> (bytes, content type), the last 300
+        self._popular: dict = {}         # (site, signed in) -> (time, report, hits); only good answers are kept
 
     def client(self, follow=False) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=TIMEOUT, transport=self.transport, follow_redirects=follow)
@@ -116,37 +118,34 @@ class ModelFinder:
         self._save(c)
 
     # ------------------------------------------------------------ search
-    async def search(self, query: str, only: list[str] | None = None) -> dict:
-        query = " ".join((query or "").split())[:120]
-        c = self._cfg()
-        picked = [s for s in SOURCES.values() if (s.id in only if only else s.id not in c["off"])]
-        report, lists = [], []
+    def _picked(self, only: list[str] | None):
+        off = self._cfg()["off"]
+        return [s for s in SOURCES.values() if (s.id in only if only else s.id not in off)]
 
-        async def one(s, client):
-            acc = self.account(s.id)
-            if s.needs_account(acc, "search"):
-                return {"id": s.id, "ok": False, "login": True, "error": tr("Add your {site} key to search it.", site=s.name)}, []
-            try:
-                hits = await asyncio.wait_for(s.search(client, query, acc), SEARCH_TIMEOUT)
-                return {"id": s.id, "ok": True, "count": len(hits)}, hits
-            except NeedsLogin as e:
-                return {"id": s.id, "ok": False, "login": True, "error": say(e)}, []
-            except SourceError as e:
-                return {"id": s.id, "ok": False, "error": say(e)}, []
-            except (httpx.HTTPError, asyncio.TimeoutError, OSError) as e:
-                log.info("model search on %s failed: %r", s.id, e)
-                return {"id": s.id, "ok": False, "error": tr("Spoolmill cannot reach {site}. Check the internet connection.", site=s.name)}, []
-            except Exception as e:      # a site that changed shape must never break the page
-                log.warning("model search on %s broke: %r", s.id, e)
-                return {"id": s.id, "ok": False, "error": tr("{site} answered something Spoolmill doesn't understand. The site may have changed.", site=s.name)}, []
-
-        if query:
+    async def _ask(self, s, call, for_what: str):
+        """One site, failing softly: (report, hits). ``call(client, account)`` does the asking."""
+        acc = self.account(s.id)
+        if s.needs_account(acc, "search"):
+            return {"id": s.id, "ok": False, "login": True, "error": tr("Add your {site} key to search it.", site=s.name)}, []
+        try:
             async with self.client() as client:
-                done = await asyncio.gather(*(one(s, client) for s in picked))
-            for rep, hits in done:
-                report.append(rep)
-                lists.append(hits)
-        # mix the sites, so the first screen shows a bit of each
+                hits = await asyncio.wait_for(call(client, acc), SEARCH_TIMEOUT)
+            return {"id": s.id, "ok": True, "count": len(hits)}, hits
+        except NotImplementedError:
+            return {"id": s.id, "ok": False, "none": True, "error": tr("{site} has no popular list Spoolmill can show.", site=s.name)}, []
+        except NeedsLogin as e:
+            return {"id": s.id, "ok": False, "login": True, "error": say(e)}, []
+        except SourceError as e:
+            return {"id": s.id, "ok": False, "error": say(e)}, []
+        except (httpx.HTTPError, asyncio.TimeoutError, OSError) as e:
+            log.info("model %s on %s failed: %r", for_what, s.id, e)
+            return {"id": s.id, "ok": False, "error": tr("Spoolmill cannot reach {site}. Check the internet connection.", site=s.name)}, []
+        except Exception as e:      # a site that changed shape must never break the page
+            log.warning("model %s on %s broke: %r", for_what, s.id, e)
+            return {"id": s.id, "ok": False, "error": tr("{site} answered something Spoolmill doesn't understand. The site may have changed.", site=s.name)}, []
+
+    def _mix(self, picked, lists) -> list[dict]:
+        """The sites' lists as one, a bit of each first, ready for the page (fetchable, pictures via Spoolmill)."""
         results, i = [], 0
         while any(i < len(h) for h in lists):
             results += [h[i].to_dict() for h in lists if i < len(h)]
@@ -157,8 +156,42 @@ class ModelFinder:
             r["can_fetch"] = s.can_download and not s.needs_account(accounts.get(s.id), "download")
             if r["thumbnail"] and s.thumb_referer:     # the site's pictures only load with its own page as referrer
                 r["thumbnail"] = "/api/models/thumb?" + urlencode({"src": s.id, "u": r["thumbnail"]})
+        return results
+
+    async def search(self, query: str, only: list[str] | None = None) -> dict:
+        query = " ".join((query or "").split())[:120]
+        picked = self._picked(only)
+        report, lists = [], []
+        if query:
+            done = await asyncio.gather(*(self._ask(s, lambda c, a, s=s: s.search(c, query, a), "search")
+                                          for s in picked))
+            for rep, hits in done:
+                report.append(rep)
+                lists.append(hits)
+        results = self._mix(picked, lists)
         close, rest = rank(results, query)
         return {"query": query, "results": close, "more": rest, "suggest": suggest(results, query), "sources": report}
+
+    async def popular(self, only: list[str] | None = None) -> dict:
+        """What is trending on each site, for the page before a search. Good answers are kept for half an hour."""
+        picked = self._picked(only)
+        now = time.monotonic()
+
+        async def one(s):
+            key = (s.id, bool(self.account(s.id)))
+            got = self._popular.get(key)
+            if got and now - got[0] < POPULAR_FOR:
+                return got[1], got[2]
+            rep, hits = await self._ask(s, lambda c, a: s.popular(c, a), "popular list")
+            if rep["ok"] and not hits:
+                rep = {"id": s.id, "ok": False, "none": True,
+                       "error": tr("{site} has no popular list Spoolmill can show.", site=s.name)}
+            if rep["ok"]:
+                self._popular[key] = (now, rep, hits)
+            return rep, hits
+
+        done = await asyncio.gather(*(one(s) for s in picked))
+        return {"results": self._mix(picked, [h for _, h in done]), "sources": [r for r, _ in done]}
 
     async def thumb(self, sid: str, url: str) -> tuple[bytes, str]:
         """A site's picture, fetched with the site as referrer (for sites that refuse other pages)."""

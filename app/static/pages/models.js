@@ -1,6 +1,7 @@
 // Find models: search Printables, MakerWorld, Thingiverse, Makeronline and Nexprint at once, look at the licence,
 // then put the files in the library or straight in the queue. The sites are model sources on the server
 // (app/findmodels/sources.py); this page only lists what the server says it has.
+// Before a search the page shows what is popular on each site right now (GET /api/models/popular).
 import "../lang/da/models.js";
 import { registerPage, go } from "../router.js";
 import { t } from "../i18n.js";
@@ -9,7 +10,8 @@ import { openModal, closeModal } from "../modal.js";
 import { canRun, isOwner } from "../role.js";
 
 const KEY = "spoolmill.models";
-const state = { q: "", only: [], res: null, sources: [] };
+const state = { q: "", only: [], res: null, sources: [], pop: null };
+const EXAMPLES = ["Benchy", "Gridfinity", "Cable clip", "Phone stand", "Wall hook", "Planter"];
 try { Object.assign(state, JSON.parse(sessionStorage.getItem(KEY) || "{}")); } catch { /* fresh start */ }
 const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ q: state.q, only: state.only, res: state.res }));
 const site = (id) => state.sources.find((s) => s.id === id) || { name: id };
@@ -34,6 +36,8 @@ registerPage({
       <div id="fm-root"></div>`;
     if ($("#fm-sites")) $("#fm-sites").onclick = sitesDialog;
     $("#fm-form").onsubmit = (e) => { e.preventDefault(); search($("#fm-q").value); };
+    // emptying the box (or its clear button) goes back to the popular models
+    $("#fm-q").oninput = (e) => { if (!e.target.value.trim() && state.q) search(""); };
     loadSources().then(() => { drawChips(); draw(); });
     if (!state.q) setTimeout(() => $("#fm-q")?.focus(), 0);
   },
@@ -53,14 +57,14 @@ function drawChips() {
     const id = b.dataset.s;
     state.only = !id ? [] : state.only.includes(id) ? state.only.filter((x) => x !== id) : [...state.only, id];
     drawChips();
-    if (state.q) search(state.q);
+    if (state.q) search(state.q); else { state.pop = null; draw(); }
   });
 }
 
 let token = 0;
 async function search(q) {
   state.q = q.trim();
-  if (!state.q) return;
+  if (!state.q) { state.res = null; remember(); draw(); return; }
   const my = ++token;
   $("#fm-root").innerHTML = `<div class="empty"><span class="spinner"></span><p>${t("Searching {n} sites …", { n: state.only.length || state.sources.filter((s) => s.on).length })}</p></div>`;
   $("#fm-notes").innerHTML = "";
@@ -80,22 +84,10 @@ function draw() {
   const root = $("#fm-root");
   if (!root) return;
   const res = state.res;
-  if (!res || !res.query) {
-    root.innerHTML = `<p class="hint fm-lead">${t("Results come from {sites}. The licence is shown on every model.",
-      { sites: state.sources.filter((s) => s.on).map((s) => s.name).join(", ") })}</p>`;
-    return;
-  }
-  const bad = res.sources.filter((s) => !s.ok);
-  $("#fm-notes").innerHTML = bad.length ? `<div class="fm-notes">${bad.map((s) =>
-    `<span>${icon("alert")}<b>${esc(site(s.id).name)}:</b> ${esc(s.error)}${s.login && isOwner() ? ` <button class="linkbtn" data-login="${s.id}">${site(s.id).login === "token" ? t("Add key") : t("Sign in")}</button>` : ""}</span>`).join("")}</div>` : "";
-  $$("[data-login]").forEach((b) => b.onclick = () => signIn(b.dataset.login));
+  if (!res || !res.query) { drawPopular(root); return; }
+  siteNotes(res.sources.filter((s) => !s.ok));
   const more = res.more || [], all = [...res.results, ...more];
   const sug = res.suggest ? `<p class="fm-suggest">${t("Did you mean {q}?", { q: `<button class="linkbtn" id="fm-sug">${esc(res.suggest)}</button>` })}</p>` : "";
-  const grid = (list, from) => `<div class="q-lib-grid fm-grid">${list.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${from + i}">
-      <div class="pic">${img(h.thumbnail)}</div>
-      <div class="body"><strong title="${esc(h.name)}">${esc(h.name)}</strong>
-        <div class="q-meta"><span>${esc(site(h.source).name)}</span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
-        <div class="q-tags">${licTag(h)}</div></div></div>`).join("")}</div>`;
   if (!all.length) {
     root.innerHTML = sug + `<div class="empty"><div class="empty-art">${icon("search")}</div><h2>${t("Nothing found")}</h2><p>${t("Try other words, or English words.")}</p></div>`;
   } else if (!res.results.length) {
@@ -105,11 +97,68 @@ function draw() {
       (more.length ? `<details class="more fm-more"><summary>${t("{n} less close", { n: more.length })}</summary>${grid(more, res.results.length)}</details>` : "");
   }
   if ($("#fm-sug")) $("#fm-sug").onclick = () => { $("#fm-q").value = res.suggest; search(res.suggest); };
+  cards(root, all);
+}
+
+const grid = (list, from) => `<div class="q-lib-grid fm-grid">${list.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${from + i}">
+    <div class="pic">${img(h.thumbnail)}</div>
+    <div class="body"><strong title="${esc(h.name)}">${esc(h.name)}</strong>
+      <div class="q-meta"><span>${esc(site(h.source).name)}</span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
+      <div class="q-tags">${licTag(h)}</div></div></div>`).join("")}</div>`;
+
+function cards(root, list) {
   $$("[data-i]", root).forEach((c) => {
-    const open = () => openModel(all[+c.dataset.i]);
+    const open = () => openModel(list[+c.dataset.i]);
     c.onclick = open;
     c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
+}
+
+const loginBtn = (s) => s.login && isOwner() ? `<button class="linkbtn" data-login="${s.id}">${site(s.id).login === "token" ? t("Add key") : t("Sign in")}</button>` : "";
+
+// After a search: one line per site that gave nothing, with why. Before a search the popular list is only a
+// starting point, so the sites without one share a single quiet line (the reason is in its tooltip).
+function siteNotes(bad, quiet = false) {
+  if (quiet) {
+    $("#fm-notes").innerHTML = bad.length ? `<p class="fm-quiet">${t("Not shown")}: ${bad.map((s) =>
+      `<span title="${esc(s.error)}">${esc(site(s.id).name)}${loginBtn(s) ? ` (${loginBtn(s)})` : ""}</span>`).join(", ")}</p>` : "";
+  } else {
+    $("#fm-notes").innerHTML = bad.length ? `<div class="fm-notes">${bad.map((s) =>
+      `<span>${icon("alert")}<b>${esc(site(s.id).name)}:</b> ${esc(s.error)}${loginBtn(s) ? " " + loginBtn(s) : ""}</span>`).join("")}</div>` : "";
+  }
+  $$("[data-login]").forEach((b) => b.onclick = () => signIn(b.dataset.login));
+}
+
+// ---------------------------------------------------------------- before a search: popular right now
+let popToken = 0;
+async function drawPopular(root) {
+  const key = state.only.join(",");
+  if (!state.pop || state.pop.key !== key) {
+    const my = ++popToken;
+    $("#fm-notes").innerHTML = "";
+    root.innerHTML = `<h2 class="fm-pop-h">${t("Popular right now")}</h2><div class="empty"><span class="spinner"></span></div>`;
+    let res;
+    try { res = await api(`/api/models/popular?sources=${encodeURIComponent(key)}`); }
+    catch { res = { results: [], sources: [] }; }
+    if (my !== popToken || state.res?.query || !root.isConnected) return;
+    state.pop = { key, ...res };
+  }
+  const pop = state.pop;
+  siteNotes(pop.sources.filter((s) => !s.ok), true);
+  const sites = state.sources.filter((s) => s.on).map((s) => s.name).join(", ");
+  const tryThese = `<p class="fm-try">${t("Try")}: ${EXAMPLES.map((w) => `<button class="chip" data-try="${esc(w)}">${esc(t(w))}</button>`).join("")}</p>`;
+  if (!pop.results.length) {
+    // no site gave a list (offline, all signed out, or the sites changed): still give the page something to do
+    root.innerHTML = `<div class="empty fm-pop-empty"><div class="empty-art">${icon("search")}</div>
+      <h2>${t("Search the model sites")}</h2><p>${t("The sites gave no popular models right now. Search for something instead.")}</p>${tryThese}</div>`;
+  } else {
+    root.innerHTML = `<div class="fm-pop-head"><h2 class="fm-pop-h">${t("Popular right now")}</h2>${tryThese}</div>` +
+      grid(pop.results, 0) +
+      `<p class="hint fm-lead">${t("Results come from {sites}. The licence is shown on every model.", { sites })}</p>`;
+    cards(root, pop.results);
+  }
+  // the sites are English, so a suggestion searches with the English word whatever the page language is
+  $$("[data-try]", root).forEach((b) => b.onclick = () => { $("#fm-q").value = b.dataset.try; search(b.dataset.try); });
 }
 
 function licTag(h) {
@@ -227,7 +276,7 @@ async function sitesDialog() {
     <div class="btn-row" style="margin-top:1rem"><span class="spacer"></span><button class="btn" data-close>${t("Close")}</button></div>`, { wide: true });
   $("[data-close]", m).onclick = closeModal;
   $$("[data-on]", m).forEach((x) => x.onchange = async () => {
-    try { state.sources = (await api(`/api/models/sources/${x.dataset.on}`, { method: "PUT", body: { on: x.checked } })).sources; drawChips(); }
+    try { state.sources = (await api(`/api/models/sources/${x.dataset.on}`, { method: "PUT", body: { on: x.checked } })).sources; state.pop = null; drawChips(); if (!state.q) draw(); }
     catch (e) { toast(e.message, "err"); }
   });
   $$("[data-in]", m).forEach((b) => b.onclick = () => signIn(b.dataset.in, sitesDialog));

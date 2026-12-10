@@ -344,6 +344,12 @@ body.q-dragging .q-bigdrop, body.q-dragging #lib-body { outline: 3px dashed var(
 /* find models (pages/models.js) */
 .fm-chips:not(:empty) { margin-bottom: .8rem; }
 .fm-lead { margin: .4rem 0 0; }
+.fm-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.fm-pop-h { margin: 0; font-size: 1rem; }
+.fm-pop-head + .fm-grid + .fm-lead { margin-top: 1rem; }
+.fm-try { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin: 0; color: var(--ink-3); font-size: .88rem; }
+.fm-pop-empty .fm-try { justify-content: center; margin-top: .8rem; }
+.fm-quiet { margin: 0 0 .8rem; color: var(--ink-3); font-size: .85rem; }
 .fm-suggest { margin: 0 0 .8rem; font-size: 1.02rem; }
 .fm-more { margin-top: 1.4rem; }
 .fm-more > summary { margin-bottom: .8rem; }
