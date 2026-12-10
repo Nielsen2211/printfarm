@@ -56,6 +56,12 @@ What it does today (all merged to `main`):
   Spool icon: `sw()` in `static/filament-common.js` draws an SVG spool seen at an angle (Rasmus picked it from three
   proposals on 2026-12-08; the others are in project files `spole-ikoner/`). The filament cylinder gets thinner as
   the spool empties (`percent`); several colours show as stripes or a gradient. Styles `.sw` in `filament.css`.
+- Icons: our own set of 64 (Rasmus approved it 2026-12-10; proposal sheets in project files `ikoner/`). All in the `P`
+  map in `static/ui.js`: stroke 1.75, rounded, and a soft tint (`class="d"`, 28 % of the text colour) inside the main
+  shape; the printer is a real 3D printer and the spool is seen from the side. `icon()` adds `i-<name>` so CSS can
+  animate one icon. Small motion only on hover/press of buttons and menu links (chevron nudges, plus turns, gear and
+  refresh turn, spool rolls, bell rings) and a pop on toast icons; all inside `prefers-reduced-motion: no-preference`
+  (`style.css`, right after `.i`). Rasmus: animations where it makes sense, "but not too much".
 - Plan page: "Next time you come by" also lists paused printers (e.g. out of filament) and printers with an error
   under "Check printers" (`attention` on each plan round, `app/queue/service.py` `plan`).
 - Cost per print, statistics, maintenance reminders, firmware versions/updates, Bambu error codes explained.
