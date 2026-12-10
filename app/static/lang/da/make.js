@@ -22,4 +22,7 @@ addTranslations("da", {
   "Pick your choices and make it. You see it here in 3D before it goes to the library or the queue.": "Vælg, og lav den. Du ser den her i 3D, før den kommer i biblioteket eller køen.",
   "Print it from Spoolmill: when it is sliced here, each section gets its own setting. Sliced somewhere else, the tower prints with one setting.": "Print den fra Spoolmill: når den slices her, får hver sektion sin egen indstilling. Slicet et andet sted printes hele tårnet med én indstilling.",
   "Saved in the library.": "Gemt i biblioteket.",
+  "Print it from Spoolmill: the printer pauses when the letters start, so you can put the other filament in. Sliced somewhere else, add the pause there.": "Print den fra Spoolmill: printeren holder pause, når bogstaverne begynder, så du kan sætte det andet filament i. Slicet et andet sted skal du selv tilføje pausen der.",
+  "Open the 3MF in OrcaSlicer or Bambu Studio: the plate is on filament 1 and the letters on filament 2. The print queue prints it in one colour.": "Åbn 3MF-filen i OrcaSlicer eller Bambu Studio: pladen er på filament 1 og bogstaverne på filament 2. Printkøen printer den i én farve.",
+  "Download 3MF": "Hent 3MF",
 });

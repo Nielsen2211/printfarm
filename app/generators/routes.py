@@ -72,6 +72,14 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
             raise HTTPException(404, tr("The model is gone. Make it again."))
         return FileResponse(p, media_type="model/stl", filename=svc.jobs[jid]["name"])
 
+    @r.get("/jobs/{jid}/model.3mf")
+    def model_3mf(jid: str):
+        j = svc.jobs.get(jid)
+        p = svc.made_file(jid) if j and j.get("file") else None
+        if not p:
+            raise HTTPException(404, tr("The model is gone. Make it again."))
+        return FileResponse(p, media_type="model/3mf", filename=j["name"])
+
     @r.post("/jobs/{jid}/save", status_code=201)
     def save(jid: str, body: SaveIn):
         try:

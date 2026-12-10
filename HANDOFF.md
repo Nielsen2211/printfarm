@@ -137,6 +137,13 @@ What it does today (all merged to `main`):
   (G10) and slicing without retraction are refused with a reason. Downloaded STL sliced elsewhere prints one setting
   (the page says so). Tests: `tests/test_generators.py` (the fake OrcaSlicer now writes `;LAYER_CHANGE`/`;Z:` and a
   retraction per layer); the CI `gridfinity` job also renders every generator with the real snapshot.
+  Two colours on labels and spool labels (Rasmus asked, 2026-12-10), field "Colours": "Two colours" renders the
+  label twice more with `part="base"` and `part="text"` (the letters fill the cut for cut-in text, so the top is flat)
+  and `threemf.py` writes one 3MF object with two components plus `Metadata/model_settings.config` (plate on
+  filament 1, letters on filament 2; preview is the whole STL). "One nozzle" adds a `pause` tune at the plate's top:
+  `M600`, `PAUSE` (Klipper, `gcode_flavor`) or `M400 U1` (Bambu, `printer_model`). The queue slices with one filament,
+  so a two-part 3MF prints in one colour there; the page says to open it in OrcaSlicer/Bambu Studio. Not yet checked
+  in a real slicer that the parts come in with the right filaments.
   Not yet checked: a real tower printed from real OrcaSlicer G-code (Bambu and Klipper), and how fast the swatch
   renders on a Pi (24 s on the old 2021 OpenSCAD in the sandbox, should be ~1 s with Manifold). Screenshots in
   project files `generatorer/`.
