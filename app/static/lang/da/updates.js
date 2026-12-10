@@ -82,4 +82,5 @@ addTranslations("da", {
   "Printer firmware": "Printerfirmware",
   "Versions of every printer, and how to update them": "Versionen på hver printer, og hvordan de opdateres",
   "Backups, restore and the Spoolmill version": "Backup, gendannelse og Spoolmill-versionen",
+  "Spoolmill takes a backup, downloads the new installer from GitHub, checks it and installs it. It takes a few minutes, and the printers keep printing.": "Spoolmill tager en backup, henter det nye installationsprogram fra GitHub, tjekker det og installerer det. Det tager et par minutter, og printerne printer videre.",
 });

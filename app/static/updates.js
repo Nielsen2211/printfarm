@@ -199,8 +199,10 @@ registerUpdateSource({
     if (more > 0) list.push(t("…and {n} more.", { n: more }));
     const item = { title, list, detail: n.version ? t("You have {v}.", { v: n.version }) : "" };
     if (u.blocked) Object.assign(item, { note: u.blocked, href: "#/system", hrefLabel: t("Open Backup & update") });
-    else if (n.install === "git") Object.assign(item, {
-      note: t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version."),
+    else if (n.one_click) Object.assign(item, {
+      note: n.install === "windows"
+        ? t("Spoolmill takes a backup, downloads the new installer from GitHub, checks it and installs it. It takes a few minutes, and the printers keep printing.")
+        : t("Spoolmill takes a backup first, then restarts. It takes about a minute, and the printers keep printing. If something goes wrong, it stays on the old version."),
       href: "#/system", hrefLabel: t("Read more"),
       action: { label: t("Update now"), primary: true, run: async () => {
         await api("/api/system/update", { method: "POST" });

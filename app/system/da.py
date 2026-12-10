@@ -42,6 +42,17 @@ DA = {
     'Copying to {folder} failed: {error}': 'Kopien til {folder} fejlede: {error}',
     'The folder {folder} does not exist on the server. Plug in the USB stick, or check the path.': 'Mappen {folder} findes ikke på serveren. Sæt USB-nøglen i, eller tjek stien.',
     'Spoolmill is not allowed to write in {folder}.': 'Spoolmill må ikke skrive i {folder}.',
+    'The new version has no Windows installer yet (GitHub builds it in a few minutes after the release). Try again soon.': 'Den nye version har ikke noget Windows-installationsprogram endnu (GitHub bygger det et par minutter efter udgivelsen). Prøv igen om lidt.',
+    'The installer is not on GitHub, so Spoolmill will not run it.': 'Installationsprogrammet ligger ikke på GitHub, så Spoolmill kører det ikke.',
+    'The download is far too big, so Spoolmill stopped it.': 'Filen er alt for stor, så Spoolmill stoppede hentningen.',
+    'The download stopped. Check the internet connection and try again.': 'Hentningen stoppede. Tjek internetforbindelsen og prøv igen.',
+    'GitHub has no checksum for the installer, so Spoolmill will not run it. Download it yourself from the release page.': 'GitHub har ingen kontrolsum for installationsprogrammet, så Spoolmill kører det ikke. Hent det selv fra udgivelsessiden.',
+    'The downloaded file is not a Windows program.': 'Den hentede fil er ikke et Windows-program.',
+    'The downloaded installer does not match the one on GitHub, so it was deleted and not run. Try again.': 'Det hentede installationsprogram passer ikke med det på GitHub, så det blev slettet og ikke kørt. Prøv igen.',
+    'This Spoolmill is too old to update itself. Install the new version by hand once.': 'Denne Spoolmill er for gammel til at opdatere sig selv. Installer den nye version manuelt én gang.',
+    'The installer could not be started: {error}': 'Installationsprogrammet kunne ikke startes: {error}',
+    'The installer stopped with code {code}, so Spoolmill stayed on {v}.': 'Installationsprogrammet stoppede med kode {code}, så Spoolmill blev på {v}.',
+    'The new version did not start, so Spoolmill stayed on {v}.': 'Den nye version startede ikke, så Spoolmill blev på {v}.',
 }
 
 add_translations("da", DA)

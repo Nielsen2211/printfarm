@@ -114,7 +114,6 @@ addTranslations("da", {
   "{n} orders": "{n} ordrer",
   "{n} improvement": "{n} forbedring",
   "{n} improvements": "{n} forbedringer",
-  "Download the newest <b>Spoolmill-Setup.exe</b> and run it.": "Hent den nyeste <b>Spoolmill-Setup.exe</b>, og kør den.",
   "Download the newest <b>Spoolmill .pkg</b> for your Mac and open it.": "Hent den nyeste <b>Spoolmill .pkg</b> til din Mac, og åbn den.",
   "Download the newest <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) or <b>.rpm</b> (Fedora) and open it, or run:": "Hent den nyeste <b>.deb</b> (Debian, Ubuntu, Raspberry Pi OS) eller <b>.rpm</b> (Fedora), og åbn den, eller kør:",
   "or": "eller",
@@ -130,4 +129,9 @@ addTranslations("da", {
   "{size} free": "{size} ledig",
   "More backup settings": "Flere indstillinger for backup",
   "Turn off if backups get too big.": "Slå fra, hvis backups bliver for store.",
+  "Checking the download": "Tjekker det hentede",
+  "Spoolmill takes a backup, downloads the new installer from GitHub, checks it and installs it. It takes a few minutes, and the printers keep printing.": "Spoolmill tager en backup, henter det nye installationsprogram fra GitHub, tjekker det og installerer det. Det tager et par minutter, og printerne printer videre.",
+  "Install them by itself at night": "Installer dem selv om natten",
+  "Updated from {v} {when}.": "Opdateret fra {v} {when}.",
+  "Check that the PC is on. If it keeps failing, restart the PC, or run the newest Spoolmill-Setup.exe from GitHub.": "Tjek at pc'en er tændt. Bliver det ved, så genstart pc'en, eller kør den nyeste Spoolmill-Setup.exe fra GitHub.",
 });

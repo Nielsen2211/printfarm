@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.1.
+and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.1 (Windows self-update merged after it; needs a release).
 
 ## 1. What Spoolmill is
 
@@ -118,6 +118,22 @@ What it does today (all merged to `main`):
   version and "Last checked", checks now with a spinner, then "You have the newest version" or the update card with its
   button. A source in `registerUpdateSource()` may give `check()` (app: `POST /api/system/update/check`, system:
   `POST /api/osupdate/check`); `GET /api/system/notice` returns `checked_at`. Printer firmware has no check of its own.
+- Windows updates itself (branch `windows-self-update`, 2026-12-10, Rasmus asked not to run a new Setup by hand).
+  Windows installs now get "Update now" like git installs (`ONE_CLICK` in `app/system/updater.py`, `one_click` in
+  `GET /api/system` and `/notice`). `Updater.update_windows`: backup -> download `Spoolmill-Setup-<v>.exe` from the
+  latest release (only `https://github.com/`) -> SHA-256 must match the `digest` GitHub keeps for every release asset
+  (fallback: the `.exe.sha256` file the release job now uploads; no checksum = refused, the installer is unsigned) ->
+  `packaging/windows/update.ps1 -Launch` (copied to `<data>\updates\` first) registers the scheduled task
+  "Spoolmill Update" (SYSTEM) and starts it, because the installer kills the Spoolmill process tree. That task runs the
+  Setup with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` (log in `<data>\updates\setup.log`, its own log
+  `<data>\update.log`); the installer stops Spoolmill, replaces files and restarts the task. If it fails it writes
+  `windows-update-result.json` and starts the old Spoolmill again. On start `Updater.finish_pending()` reads the state
+  file (`pending`) and says "Updated from X" or shows the failure; the update page keeps waiting while the old version
+  still answers. No rollback button on Windows (the before-update backup is there). New setting "Install them by
+  itself at night" (`auto_update`, off by default, git + Windows): between 02:00 and 05:00 when a check found a
+  version; a version that failed at night is not retried by itself (`auto_failed`). CI (installers.yml, windows job)
+  now runs the real launch path from Spoolmill's own Python and checks Spoolmill comes back. Tests:
+  `tests/test_windows_update.py`. The first Windows version with this must be installed by hand once.
 - Light/dark switch (branch `theme-toggle`, 2026-12-10, Rasmus asked for an easy way to switch): a sun/moon button in
   the menu bar next to the update icon (desktop sidebar top, phone top bar), one tap flips light <-> dark; Settings → Appearance
   has Light / Dark / Same as device (default). Saved per browser in localStorage `spoolmill.theme`, so a phone and a PC can
@@ -348,27 +364,32 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    Ideas: encrypt off-site copies with a password (printer codes already are; the rest of the data is not),
    multipart upload for S3 backups over 5 GB, and saying in the restore flow that printer codes must be typed again
    on a new computer (the vault key is never in a backup).
-7. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
+7. **Windows self-update on a real PC.** CI checks the mechanism on a GitHub Windows runner, but the full flow
+   (an old version finds a new release, "Update now", the page reloads on the new version) needs two releases with it.
+   After the next release, on Rasmus' Windows PC: press Update now and check that the page goes through the steps and
+   comes back, and try "Install them by itself at night". Watch out for antivirus/SmartScreen blocking the unsigned Setup
+   when it is run by SYSTEM (code signing would help, see 8).
+8. Smaller follow-ups: rename the GitHub repo to `spoolmill` (Rasmus' action; then sweep repo URLs and the ghcr image
    name), code signing for Windows/Mac installers.
-8. **QR follow-ups.** Check on a real phone (iPhone + Android camera app) that a code opens the page and returns after
+9. **QR follow-ups.** Check on a real phone (iPhone + Android camera app) that a code opens the page and returns after
    login, and print a 3D tag on a Bambu with AMS (the 3MF's two parts should get two filaments). Check that a real
    Bambu reports `ams_units` (also AMS Lite and AMS HT) so the slot list is right. Other multi-spool printers are
    guessed from the model name (`MULTI` in `app/scan/routes.py`: MMU, XL, CFS/K2, CANVAS); Moonraker could ask
    Happy Hare/AFC for the real count. When PR 72 adds a "use storage places" setting, show the place tab on the label
    page and the place codes only when it is on (now: only when places exist). Printer ids are SQLite rowids: a
    deleted printer's code shows "Printer not found". Spool labels (`filament-labels.js`) could get the 3D tag too.
-9. Ideas not started: carrier shipping APIs for business (only when he starts selling).
+10. Ideas not started: carrier shipping APIs for business (only when he starts selling).
    Roles follow-ups (PR #50): operators still see some owner-only buttons (edit printer, camera setup, queue settings)
    and get "Your login can't do this. Ask the owner." when they press them; hide them with `isOwner()` from
    `static/role.js` page by page if Rasmus finds it noisy. Possible later: per-person notifications, a log of who did what.
-10. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
+11. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
    site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
    fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
    If a site has changed, fix its class in `app/findmodels/sites.py`. Also open Find models without searching and
    check which sites fill "Popular right now"; for a site under "Not shown", find the request its own front page makes
    (browser dev tools, Network) and put it in that class's `popular()`. Next ideas: Thangs and Cults3D (Cults has an
    official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
-11. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
+12. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
    open-bambu-networking plugin does for OrcaSlicer). It signs commands with Bambu Studio's extracted key, needs the
    printers on the internet, and Bambu sent a cease-and-desist to a project doing the same in May 2026. Researched and
    dropped on 2026-12-08; Spoolmill stays on LAN mode.

@@ -2,7 +2,7 @@
 #   install    start Spoolmill now and every time Windows starts (a scheduled task running as SYSTEM, no window),
 #              and let devices on the home network reach it through Windows Firewall
 #   stop       stop it (used before an update)
-#   uninstall  stop it and remove the task and the firewall rule (your data in C:\ProgramData\Spoolmill stays)
+#   uninstall  stop it and remove the tasks and the firewall rule (your data in C:\ProgramData\Spoolmill stays)
 #   open       open Spoolmill in the browser
 param([Parameter(Mandatory = $true)][ValidateSet('install', 'uninstall', 'stop', 'open')][string]$Action)
 $ErrorActionPreference = 'Continue'
@@ -63,6 +63,7 @@ switch ($Action) {
   'uninstall' {
     Stop-Spoolmill
     Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName 'Spoolmill Update' -Confirm:$false -ErrorAction SilentlyContinue  # update.ps1
     Get-NetFirewallRule -DisplayName 'Spoolmill*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   }
   'open' {
