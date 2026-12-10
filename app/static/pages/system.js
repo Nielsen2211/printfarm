@@ -165,7 +165,7 @@ function versionCard() {
     ${t("Install them by itself at night")}</label>` : "";
   const updated = !info.can_rollback && info.previous_version && info.updated_at && Date.now() / 1000 - info.updated_at < 7 * 86400
     ? `<p class="hint sys-updated">${t("Updated from {v} {when}.", { v: esc(info.previous_version), when: fmtAgo(info.updated_at) })}</p>` : "";
-  return `<section class="card pad-lg"><div class="section-head" style="margin:0 0 1rem"><h2>${t("Version")}</h2><span class="spacer"></span>${auto}</div>${ver}${body}${rollback}${updated}${night}</section>`;
+  return `<section class="card pad-lg"><div class="section-head"><h2>${t("Version")}</h2><span class="spacer"></span>${auto}</div>${ver}${body}${rollback}${updated}${night}</section>`;
 }
 
 function newRelease(u) {
@@ -180,7 +180,7 @@ function backupCard() {
   const s = info.settings, last = info.last_backup;
   const stale = !last || Date.now() / 1000 - last.created_at > 8 * 86400;
   return `<section class="card pad-lg">
-    <div class="section-head" style="margin:0 0 1rem"><h2>${t("Backup")}</h2><span class="spacer"></span>
+    <div class="section-head"><h2>${t("Backup")}</h2><span class="spacer"></span>
       <div class="btn-row"><button class="btn ghost" data-upload>${icon("upload")}${t("Restore from a file")}</button>
       <button class="btn primary" data-backup>${icon("archive")}${t("Back up now")}</button></div></div>
     ${info.last_error ? `<div class="alert warn" style="margin-bottom:1rem">${icon("alert")}<span>${t("The last automatic backup had a problem: {error}", { error: esc(info.last_error) })}</span></div>` : ""}
@@ -204,7 +204,7 @@ function backupCard() {
 
 function backupList() {
   if (!backups.length) return "";
-  return `<section class="panel"><div class="section-head" style="padding:1.2rem 1.4rem .2rem"><h2>${t("Your backups")}</h2>
+  return `<section class="panel"><div class="section-head"><h2>${t("Your backups")}</h2>
       <span class="meta">${esc(info.data_dir)}/backups</span></div>
     <div class="table-wrap"><table><thead><tr><th>${t("When")}</th><th class="hide-sm">${t("Type")}</th><th class="hide-sm">${t("Contents")}</th><th>${t("Size")}</th><th></th></tr></thead><tbody>
     ${backups.map((b) => `<tr><td><strong>${esc(fmtDate(b.created_at))}</strong><div class="hint">${esc(fmtAgo(b.created_at))}${b.version ? ` · v${esc(b.version)}` : ""}<span class="show-sm"> · ${esc(KIND[b.kind] || b.kind)}</span></div></td>

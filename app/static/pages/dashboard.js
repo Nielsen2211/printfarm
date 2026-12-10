@@ -70,7 +70,7 @@ function render(main) {
         <div class="segmented" role="group" aria-label="${t("View")}">
           <button data-view="cards" title="${t("Large cards")}">${icon("rows")}</button>
           <button data-view="tiles" title="${t("Compact")}">${icon("grid")}</button></div></div>
-      <div id="groups"></div></div>`;
+      <div id="groups" class="pgroups"></div></div>`;
     $$("[data-view]", main).forEach((b) => b.onclick = () => { localStorage.setItem(viewKey, b.dataset.view); draw(); });
     // feature modules (filament, queue, ...) add their own sections below "Waiting for you"
     swapSections(() => renderDashboardSections($("#extras", main)));
@@ -141,9 +141,10 @@ function draw() {
   const multi = groups.size > 1 || (groups.size === 1 && [...groups.keys()][0] !== "");
   const item = v === "tiles" ? printerTile : printerCard;
   const wrap = v === "tiles" ? "tiles" : "pcards";
+  $("#groups").classList.toggle("multi", multi);
   $("#groups").innerHTML = shownList.length ? [...groups.entries()].sort(([a], [b]) => (a === "") - (b === "") || a.localeCompare(b, LOCALE)).map(([g, ps]) => {
     const n = ps.filter((p) => p.needs).length;
-    return `<section style="margin-bottom:1.4rem">${multi ? `<div class="section-head" style="margin-top:.4rem"><h3>${icon("pin")} ${esc(g || t("No placement"))}</h3>
+    return `<section class="pgroup">${multi ? `<div class="section-head"><h3>${icon("pin")} ${esc(g || t("No placement"))}</h3>
       <span class="meta">${ps.length} ${ps.length === 1 ? t("printer") : t("printers")}${n ? ` · ${n} ${t("waiting")}` : ""}</span></div>` : ""}
       <div class="${wrap}">${ps.sort(byName).map(item).join("")}</div></section>`;
   }).join("") : `<div class="panel">${emptyState({ art: "search", title: t("No printers here"), actions: `<button class="btn" id="reset">${t("Show all")}</button>` })}</div>`;

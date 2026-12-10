@@ -141,7 +141,7 @@ export function mountOsCard(el) {
     }
     const auto = s.supported ? `<label class="sys-inline"><span class="switch"><input type="checkbox" data-os-auto ${s.auto_check ? "checked" : ""}><span></span></span>
       ${t("Look every day")}</label>` : "";
-    el.innerHTML = `<section class="card pad-lg"><div class="section-head" style="margin:0 0 1rem"><h2>${t("System updates")}</h2><span class="spacer"></span>${auto}</div>${head}${body}</section>`;
+    el.innerHTML = `<section class="card pad-lg"><div class="section-head"><h2>${t("System updates")}</h2><span class="spacer"></span>${auto}</div>${head}${body}</section>`;
     bind();
   }
 

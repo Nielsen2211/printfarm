@@ -15,7 +15,7 @@ registerPage({
   render(main) {
     main.innerHTML = pageHead(t("Plan"), t("When to come by the printers.")) + `
       <div class="card pad-lg q-next" id="pl-next"><span class="spinner"></span></div>
-      <div class="card q-tl-card"><div class="section-head" style="margin-top:0"><h2>${t("The next hours")}</h2><span class="spacer"></span>
+      <div class="card q-tl-card"><div class="section-head"><h2>${t("The next hours")}</h2><span class="spacer"></span>
         <span class="segmented" id="pl-h">${[12, 24, 48].map((h) => `<button data-h="${h}" aria-pressed="${h === hours}">${t("{n} h", { n: h })}</button>`).join("")}</span></div>
         <div class="q-tl" id="pl-tl"></div>
         <div class="q-legend"><span><i class="q-l-now"></i>${t("Printing now")}</span><span><i class="q-l-plan"></i>${t("Planned from the queue")}</span>

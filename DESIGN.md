@@ -8,6 +8,9 @@ Everything lives in `app/static/style.css` (tokens and components), `app/static/
 - Nothing may stick out to the right on a phone: flex and grid children that hold text need `min-width: 0`; use
   `minmax(0, 1fr)` instead of `1fr` in grids.
 - Keep one even gap between sections (1.2rem on the overview). Never let two cards touch.
+- A `.section-head` is a title bar: put a `.panel`, `.card`, `.pcards`, `.tiles`, `.cam-strip` or `.pgroups` right after it
+  (those get a body), or make it the first child of a `.card`/`.panel` (it then fills the top edge). Don't wrap the content
+  in an extra plain `div`, and don't give the head an inline margin or padding: both break the spacing.
 - Units go through `t()` too (`t("h")` is "t" in Danish), never a hard-coded Danish letter.
 
 ## Look: Grafit

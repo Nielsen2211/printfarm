@@ -148,6 +148,14 @@ What it does today (all merged to `main`):
   loading (any `.empty` with only a spinner), plain toasts bottom right, a 0.16 s fade on page change (`motion.js`).
   `app/static/polish.css`. DESIGN.md "Polish" lists the AI-design tells to avoid. Also fixed: the action button on printer
   cards no longer sticks out of the card. Screenshots in project files `premium-polish/`.
+- Spacing under title bars (branch `printer-spacing`, 2026-12-10, Rasmus: "spaceing"): on the overview the printer
+  cards sat right under the "Your printers" bar and out at its edge, because the cards are in `#groups` (one more wrapper)
+  so the Grafit rule `.section-head + .pcards` never matched. Now `#groups` is `.pgroups` and gets a panel body (padding
+  .85rem, `--bar-bg`); with placements (`.pgroups.multi`) "Your printers" is a bar on its own and each placement is a bar +
+  body. Same fix for the camera strip on the overview. A `.section-head` that is the first child of a `.card` or `.panel`
+  now fills the card's top edge (Plan "The next hours", Backup & update, API, My login) instead of floating inside the
+  padding; inline `style="margin…/padding…"` on those heads was removed (they beat the CSS). Card gap .6 -> .75rem; the
+  count on an active filter chip is readable. All in `grafit.css`. Before/after in project files `afstande/`.
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
