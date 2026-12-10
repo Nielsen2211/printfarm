@@ -10,7 +10,7 @@
    no-preference (style.css also turns all motion off for reduce).
    ===================================================================== */
 :root { --float: 0 1px 2px rgba(18, 20, 28, .08), 0 10px 28px -12px rgba(18, 20, 28, .3); }
-@media (prefers-color-scheme: dark) { :root { --float: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 30px -12px rgba(0, 0, 0, .7); } }
+:root[data-theme="dark"] { --float: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 30px -12px rgba(0, 0, 0, .7); }
 
 /* ---- surfaces stay flat (Grafit); only things that float get a shadow ---- */
 .card.hover, .tile, button.stat { transition: border-color .15s, background-color .15s; }

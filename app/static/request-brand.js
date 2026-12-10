@@ -42,12 +42,12 @@ const varsCss = (v) => Object.entries(v).map(([k, x]) => `${k}:${x}`).join(";");
 export function brandCss(hex) {
   const light = accentVars(hex), dark = accentVars(hex, true);
   if (!light) return "";
-  return `:root{${varsCss(light)}}@media (prefers-color-scheme: dark){:root{${varsCss(dark)}}}`;
+  return `:root{${varsCss(light)}}:root[data-theme="dark"]{${varsCss(dark)}}`;
 }
 
 /** Inline style for a preview box, in the colour scheme the print room sees now. */
 export function brandStyle(hex) {
-  const v = accentVars(hex, matchMedia("(prefers-color-scheme: dark)").matches);
+  const v = accentVars(hex, document.documentElement.dataset.theme === "dark");
   return v ? varsCss(v) : "";
 }
 

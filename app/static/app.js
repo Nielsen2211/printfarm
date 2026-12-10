@@ -10,6 +10,7 @@ import { maybeStartTour, startTour } from "./tour.js";
 import { initUpdates } from "./updates.js";
 import { initMenu } from "./menu.js";
 import { loadBrand, setBrand } from "./brand.js";
+import { initThemeButton } from "./theme.js";
 import "./pages/index.js";
 
 document.documentElement.lang = lang;
@@ -22,6 +23,7 @@ $("#lang-btn").onclick = () => chooseLanguage(other);
 $("#help-btn").title = t("Show me around");
 $("#help-btn").setAttribute("aria-label", t("Show me around"));
 $("#help-btn").onclick = () => startTour();
+initThemeButton($("#theme-btn"));
 
 initMenu();
 $("#scrim").onclick = closePrinter;

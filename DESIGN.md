@@ -61,7 +61,11 @@ glass blur, count-up "hero" numbers, looping shimmer or breathing animations, bo
 | `--r-sm`, `--r`, `--r-lg`, `--r-btn` | radii 4 / 6 / 8 px, buttons 4 px |
 | `--shadow-sm`, `--shadow`, `--shadow-lg` | elevation |
 
-Dark mode is automatic (`prefers-color-scheme`); only use the tokens and it works.
+Dark mode follows the device unless the user picks light or dark (sun/moon button in the menu bar, or Settings →
+Appearance; saved per browser). `static/theme-boot.js` runs in `<head>` and sets `<html data-theme="light|dark">`; the CSS only
+looks at that attribute. Only use the tokens and it works. A dark-only rule is written `[data-theme="dark"] .x { … }`
+(or `:root[data-theme="dark"]` for tokens), never `@media (prefers-color-scheme: dark)`, or the button can't switch it.
+Code that needs to know the mode reads `document.documentElement.dataset.theme` and listens for the `themechange` event.
 
 **Status colours:** put `st-<status>` on an element and use `var(--sc)` / `var(--sbg)` inside it. Statuses: `printing`, `preparing`, `clear_plate`, `finished`, `success`, `ready`, `idle`, `paused`, `failed`, `error`, `cancelled`, `offline`.
 

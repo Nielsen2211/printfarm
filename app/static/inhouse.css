@@ -187,11 +187,9 @@ body[data-page="inhouse-print"] main { padding: 1.5rem; }
 .logo.rq-has-logo { min-width: 32px; max-width: 130px; }
 .login-logo.rq-has-logo { min-width: 64px; max-width: 240px; height: 64px; }
 .rq-has-logo img { display: block; height: 100%; width: auto; max-width: 100%; min-width: 0; object-fit: contain; }
-@media (prefers-color-scheme: dark) {
-  /* Most logos are made for white paper: give them a white tile on a dark page. */
-  .logo.rq-has-logo, .login-logo.rq-has-logo { background: #fff !important; padding: 3px 6px; }
-  .login-logo.rq-has-logo { padding: 8px 12px; }
-}
+/* Most logos are made for white paper: give them a white tile on a dark page. */
+[data-theme="dark"] :is(.logo, .login-logo).rq-has-logo { background: #fff !important; padding: 3px 6px; }
+[data-theme="dark"] .login-logo.rq-has-logo { padding: 8px 12px; }
 
 .ih-brand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.6rem; align-items: start; }
 .ih-brand-logo { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }

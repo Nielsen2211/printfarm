@@ -1,6 +1,7 @@
 import { registerPage, go } from "../router.js";
 import { $, $$, act, api, confirmModal, esc, icon, pageHead } from "../ui.js";
 import { bindLanguagePicker, languagePicker, t } from "../i18n.js";
+import { bindThemePicker, themePicker } from "../theme.js";
 import { AUDIENCES, audienceOf } from "../setup.js";
 import { moduleOn, printersList, reloadSettings, store } from "../store.js";
 import { auth } from "../auth.js";
@@ -22,6 +23,9 @@ registerPage({
       <section class="card pad-lg"><div class="row" style="flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2>${t("Language")}</h2>
         <p class="muted" style="margin:.3rem 0 0">${t("English is the main language. Phone notifications use the language you pick here.")}</p></div>
         ${languagePicker()}</div>
+        <div class="row" style="flex-wrap:wrap;margin-top:1.1rem"><div style="flex:1;min-width:220px"><h2>${t("Appearance")}</h2>
+        <p class="muted" style="margin:.3rem 0 0">${t("Light or dark. The sun/moon button at the top switches too. Saved in this browser only.")}</p></div>
+        ${themePicker()}</div>
         <div class="row" style="flex-wrap:wrap;margin-top:1.1rem"><div style="flex:1;min-width:220px"><h2><label for="currency">${t("Currency")}</label></h2>
         <p class="muted" style="margin:.3rem 0 0">${t("Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.")}</p></div>
         <div class="field" style="min-width:240px">${currencySelect("currency", s.currency)}</div></div></section>
@@ -72,6 +76,7 @@ registerPage({
       </div>
     </div>`;
     bindLanguagePicker(main);
+    bindThemePicker(main);
     mountLogoField($("#logo-field", main));
     mountWifiCard($("#wifi-card", main));
     mountPrinterNetCard($("#pn-card", main));
