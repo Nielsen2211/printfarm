@@ -9,6 +9,7 @@ import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast }
 import { moduleOn, onMessage, store, subscribe } from "../store.js";
 import { EVENT_LABEL } from "./notify.js";
 import { closeModal, openModal } from "../modal.js";
+import { printerThumb } from "../pictures.js";
 
 EVENT_LABEL.firmware_available = [t("Firmware update available"), t("When a printer has newer firmware.")];
 EVENT_LABEL.firmware_updated = [t("Firmware update finished"), t("When Spoolmill has updated a printer, or the update failed.")];
@@ -107,7 +108,7 @@ function noteRow(p) {
 
 function printerRows(p) {
   const act = actionCell(p);
-  const head = `<tr class="fw-ph"><td colspan="3"><strong>${esc(p.name)}</strong>
+  const head = `<tr class="fw-ph"><td colspan="3">${printerThumb(p.printer_id)}<strong>${esc(p.name)}</strong>
     <span class="faint">${esc([BRAND[p.kind] || p.kind, p.model].filter(Boolean).join(" · "))}</span>
     ${act ? `<span class="fw-act-m">${act}</span>` : ""}</td>
     <td class="fw-act">${act}</td></tr>`;

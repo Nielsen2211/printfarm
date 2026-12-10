@@ -6,6 +6,7 @@ import { $, api, esc, fmtDur, icon, pageHead, emptyState } from "../ui.js";
 import { t, LOCALE } from "../i18n.js";
 import { modalOpen } from "../modal.js";
 import { openJob, outcomeOf, jobSeconds } from "../job-ui.js";
+import { printerWithThumb } from "../pictures.js";
 
 const PAGE = 100;
 const RESULTS = [["", t("All")], ["success", t("Finished")], ["failed", t("Failed")], ["cancelled", t("Stopped")], ["running", t("Still printing")]];
@@ -104,7 +105,7 @@ function draw() {
       const [st, ic, label] = outcomeOf(r);
       const when = new Date(r.started_at * 1000).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       return `<tr class="link" data-job="${r.id}" tabindex="0"><td><strong>${esc(r.name || "–")}</strong><div class="hint"><span class="show-sm">${esc(r.printer_name)} · ${when}</span></div>${r.note ? `<div class="hint">${esc(r.note)}</div>` : ""}</td>
-        <td class="hide-sm">${esc(r.printer_name)}</td>
+        <td class="hide-sm">${printerWithThumb(r.printer_id, r.printer_name)}</td>
         <td class="num hide-sm">${when}</td>
         <td class="num">${fmtDur(jobSeconds(r))}</td>
         <td><span class="badge st-${st}">${icon(ic)}${label}${r.outcome === "failed" && r.progress ? `<span class="hide-sm">${t("at {p}%", { p: Math.round(r.progress) })}</span>` : ""}</span></td></tr>`;

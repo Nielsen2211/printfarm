@@ -6,6 +6,7 @@ import { esc, api, act, fmtDur, icon } from "./ui.js";
 import { openModal, closeModal, fmtG, fmtMoney, fmtNum } from "./modal.js";
 import { openPrinter } from "./printer-ui.js";
 import { canRun } from "./role.js";
+import { printerThumb } from "./pictures.js";
 
 export const REASON_LABEL = {
   adhesion: t("Came loose from the plate"), spaghetti: t("Spaghetti / broke"), clog: t("Clogged nozzle"),
@@ -44,7 +45,7 @@ export async function openJob(id, { onSaved } = {}) {
     <p><span class="badge st-${st}">${icon(ic)}${label}${j.outcome === "failed" && j.progress ? ` ${t("at {p}%", { p: Math.round(j.progress) })}` : ""}</span></p>
     ${j.error && !running ? `<div class="alert" style="margin-bottom:.8rem">${esc(t(j.error))}</div>` : ""}
     <dl class="kv">
-      <dt>${t("Printer")}</dt><dd><button type="button" class="btn sm ghost" data-printer>${esc(j.printer_name)}${icon("chevron")}</button></dd>
+      <dt>${t("Printer")}</dt><dd><button type="button" class="btn sm ghost" data-printer>${printerThumb(j.printer_id)}${esc(j.printer_name)}${icon("chevron")}</button></dd>
       <dt>${t("Started")}</dt><dd>${when(j.started_at)}</dd>
       ${j.ended_at ? `<dt>${t("Ended")}</dt><dd>${when(j.ended_at)}</dd>` : ""}
       <dt>${running ? t("Running for") : t("Print time")}</dt><dd>${fmtDur(jobSeconds(j))}</dd>

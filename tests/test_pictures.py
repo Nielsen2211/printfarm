@@ -92,11 +92,53 @@ def test_fetch_tries_sources_in_order():
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
-            return await fetch.fetch_model_picture(catalog.BY_KEY["bambu-p1s"], True, c)
+            m = catalog.Model("x-p1s", "Shop", "P1S", r"p1s", (("shop", "https://shop.test", "p1s"),), "P1S Combo",
+                              (("search", "https://shop.test", "P1S Combo"),))
+            return await fetch.fetch_model_picture(m, True, c)
 
     data, ctype, url = asyncio.run(go())
     assert data == PNG and ctype == "image/png" and url == "https://img.test/combo.png"
     assert "suggest.json" in calls[0]  # the combo search was tried first, gave nothing
+
+
+def test_pinned_picture_comes_first_and_page_is_the_fallback():
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(str(req.url))
+        if req.url.host == "portal.bblmw.com":
+            return httpx.Response(404)  # the pinned file moved
+        if req.url.path == "/en/p1":
+            return httpx.Response(200, text='<meta property="og:image" content="https://img.test/p1s.png">')
+        if req.url.path == "/p1s.png":
+            return httpx.Response(200, content=PNG)
+        return httpx.Response(404)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await fetch.fetch_model_picture(catalog.BY_KEY["bambu-p1s"], False, c)
+
+    data, _, url = asyncio.run(go())
+    assert data == PNG and url == "https://img.test/p1s.png"
+    assert calls[0].startswith("https://portal.bblmw.com/nav/product/P1S.png")
+
+
+def test_every_model_has_a_source_and_unique_key():
+    assert len(catalog.BY_KEY) == len(catalog.MODELS)
+    for m in catalog.MODELS:
+        assert m.sources, m.key
+        for src in m.sources:
+            assert src[0] in ("shop", "search", "page", "image"), (m.key, src)
+            assert all(x.startswith("https://") for x in src[1:2]), (m.key, src)
+
+
+@pytest.mark.parametrize("text,key", [
+    ("Bambu Lab H2D Pro", "bambu-h2d-pro"), ("H2D", "bambu-h2d"), ("A2L", "bambu-a2l"), ("X2D", "bambu-x2d"),
+    ("Prusa CORE One L", "prusa-core-one-l"), ("Creality K2 Pro", "creality-k2-pro"), ("K2", "creality-k2"),
+    ("Neptune 4 Pro", "elegoo-neptune4-pro"), ("Kobra 3 Max", "anycubic-kobra-3-max"), ("Kobra 3", "anycubic-kobra-3"),
+])
+def test_newer_models_match(text, key):
+    assert catalog.match(text, "simulator").key == key
 
 
 def test_download_follows_page_to_its_picture():

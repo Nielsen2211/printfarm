@@ -7,6 +7,7 @@ import { registerPage, go } from "../router.js";
 import { t } from "../i18n.js";
 import { $, $$, api, esc, icon, pageHead, toast } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
+import { brandLogo, logoFile } from "../brand-mark.js";
 import { canRun, isOwner } from "../role.js";
 
 const KEY = "spoolmill.models";
@@ -103,7 +104,7 @@ function draw() {
 const grid = (list, from) => `<div class="q-lib-grid fm-grid">${list.map((h, i) => `<div class="q-lib-card" role="button" tabindex="0" data-i="${from + i}">
     <div class="pic">${img(h.thumbnail)}</div>
     <div class="body"><strong title="${esc(h.name)}">${esc(h.name)}</strong>
-      <div class="q-meta"><span>${esc(site(h.source).name)}</span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
+      <div class="q-meta"><span class="pmodel">${brandLogo(site(h.source).name, "sm")}<span>${esc(site(h.source).name)}</span></span>${h.author ? `<span class="fm-by">${esc(h.author)}</span>` : ""}</div>
       <div class="q-tags">${licTag(h)}</div></div></div>`).join("")}</div>`;
 
 function cards(root, list) {
@@ -266,7 +267,7 @@ function addBtn(m, label, cls, fn) {
 async function sitesDialog() {
   await loadSources();
   const row = (s) => `<div class="toggle-row fm-site">
-      <span class="ti">${icon(s.login ? "shield" : "box")}</span>
+      ${logoFile(s.name) ? brandLogo(s.name, "lg") : `<span class="ti">${icon(s.login ? "shield" : "box")}</span>`}
       <span class="fm-site-t"><strong>${esc(s.name)}</strong><small>${esc(s.site)} · ${esc(siteNote(s))}</small></span>
       ${s.login ? (s.signed_in ? `<button class="btn sm ghost" data-out="${s.id}">${t("Sign out")}</button>` : `<button class="btn sm" data-in="${s.id}">${s.login === "token" ? t("Add key") : t("Sign in")}</button>`) : ""}
       <label class="switch" title="${t("Search this site")}"><input type="checkbox" data-on="${s.id}" ${s.on ? "checked" : ""}><span></span></label></div>`;

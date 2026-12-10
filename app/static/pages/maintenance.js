@@ -8,6 +8,7 @@ import { $, $$, act, api, confirmModal, emptyState, esc, icon, pageHead, toast }
 import { onMessage, store, subscribe } from "../store.js";
 import { closeModal, openModal } from "../modal.js";
 import { EVENT_LABEL } from "./notify.js";
+import { printerThumb } from "../pictures.js";
 
 EVENT_LABEL.maintenance_due = [t("Maintenance due"), t("When a printer needs cleaning, oil or a check.")];
 
@@ -237,7 +238,7 @@ function printerRow(p) {
   const label = p.mode ? t("In maintenance") : p.due ? (p.due === 1 ? t("1 task due") : t("{n} tasks due", { n: p.due }))
     : p.soon ? t("Soon") : t("All good");
   const nx = p.task_list[0];
-  return `<tr class="link" data-goto="${p.printer_id}"><td><strong>${esc(p.name)}</strong>${p.model ? ` <span class="faint">${esc(p.model)}</span>` : ""}
+  return `<tr class="link" data-goto="${p.printer_id}"><td><span class="pwith">${printerThumb(p.printer_id, "sm")}<span><strong>${esc(p.name)}</strong>${p.model ? ` <span class="faint">${esc(p.model)}</span>` : ""}</span></span>
       ${p.mode && p.mode_note ? `<div class="hint">${esc(p.mode_note)}</div>` : ""}</td>
     <td class="hide-sm">${nx ? `${esc(t(nx.name))} <span class="faint">· ${esc(whenText(nx))}</span>` : `<span class="faint">${t("No reminders for this printer.")}</span>`}</td>
     <td class="num hide-sm">${num(p.hours_total)}</td>

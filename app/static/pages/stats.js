@@ -7,6 +7,7 @@ import { onMessage } from "../store.js";
 import { fmtG, fmtMoney, fmtNum } from "../modal.js";
 
 import { REASON_LABEL, openJob } from "../job-ui.js";
+import { printerThumb, printerWithThumb } from "../pictures.js";
 
 export { REASON_LABEL };
 const PERIODS = [[7, t("7 days")], [30, t("30 days")], [90, t("90 days")], [365, t("1 year")]];
@@ -144,7 +145,7 @@ function printers() {
   if (!rows.length) return `<p class="hint">–</p>`;
   const anyWait = rows.some((p) => p.waits);
   return `<table><thead><tr><th>${t("Printer")}</th><th>${t("Print")}</th><th class="hide-sm">${t("Success")}</th><th class="hide-sm">${t("Hours")}</th>${anyWait ? `<th class="hide-sm">${t("Waited")}</th>` : ""}<th>${t("Utilisation")}</th></tr></thead><tbody>
-    ${rows.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td class="num">${p.jobs}${p.failed ? ` <span class="badge st-failed">${p.failed === 1 ? t("1 failure") : t("{n} failures", { n: p.failed })}</span>` : ""}</td>
+    ${rows.map((p) => `<tr><td><span class="pwith">${printerThumb(p.printer_id)}<strong>${esc(p.name)}</strong></span></td><td class="num">${p.jobs}${p.failed ? ` <span class="badge st-failed">${p.failed === 1 ? t("1 failure") : t("{n} failures", { n: p.failed })}</span>` : ""}</td>
       <td class="num hide-sm">${p.success_rate == null ? "–" : fmtNum(p.success_rate, 0) + "%"}</td><td class="num hide-sm">${fmtNum(p.hours, 0)}</td>
       ${anyWait ? `<td class="num hide-sm" style="white-space:nowrap" title="${t("Average time from finished until the plate was cleared")}">${p.avg_wait_min == null ? "–" : fmtDur(p.avg_wait_min * 60)}</td>` : ""}
       <td style="min-width:120px;white-space:nowrap">${useBar(p)}</td></tr>`).join("")}</tbody></table>
@@ -185,7 +186,7 @@ function jobTable() {
     ${list.map((j) => {
       const o = OUTCOME[j.outcome];
       const when = new Date(j.started_at * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" });
-      return `<tr class="link" data-job="${j.id}"><td><strong>${esc(j.name || "–")}</strong><div class="hint"><span class="show-sm">${esc(j.printer_name)} · ${when}</span></div>${j.note ? `<div class="hint">${esc(j.note)}</div>` : ""}</td><td class="hide-sm">${esc(j.printer_name)}</td>
+      return `<tr class="link" data-job="${j.id}"><td><strong>${esc(j.name || "–")}</strong><div class="hint"><span class="show-sm">${esc(j.printer_name)} · ${when}</span></div>${j.note ? `<div class="hint">${esc(j.note)}</div>` : ""}</td><td class="hide-sm">${printerWithThumb(j.printer_id, j.printer_name)}</td>
         <td class="num hide-sm">${when}</td>
         <td class="num hide-sm">${fmtDur(j.hours * 3600)}</td><td class="num hide-sm">${j.usage_known ? fmtG(j.grams) : `<span class="hint">${t("unknown")}</span>`}</td>
         <td class="num">${fmtMoney(j.cost, cur())}</td>

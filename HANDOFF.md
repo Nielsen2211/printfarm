@@ -131,6 +131,27 @@ What it does today (all merged to `main`):
   adding theirs. Files, sources and licences: `app/static/brand-logos/README.md`; `logo` / `mono` / `wideLogo` on each
   type in `KIND_INFO`. Logos sit on a light 44 px tile with 7 px padding in both modes (Creality's wordmark on a
   2:1 tile) so their own colours stay readable and nothing touches the edge.
+- Printer pictures and brand logos everywhere (branch `printer-pictures-everywhere`, 2026-12-10, Rasmus asked to use
+  the makers' own logos and product photos "as much as possible", front view, no "Sale"/award badges, cut close).
+  The maker's photo now also shows in the printer list, "Waiting for you" (with the need icon in the corner), the
+  queue (pinned printer tag, "printing on" badge, the "Print now" picker), history, statistics, the print detail,
+  maintenance and firmware: `printerThumb()` / `printerWithThumb()` in `static/pictures.js` (sizes xs 28 px, sm).
+  The maker's logo sits before the model (printer list, card, window), a spool's brand (Filament) and a model site's
+  name (Find models): `brandLogo()` in `static/brand-mark.js`; only brands in `LOGOS` there (files + licences in
+  `static/brand-logos/README.md`; new: Flashforge, Printables, Thingiverse from Simple Icons CC0; MakerWorld uses
+  Bambu Lab's, Makeronline Anycubic's). Prusa, Polymaker, eSun etc. have no logo we may use and show the name only.
+  The catalog (`app/printerpics/catalog.py`) now starts each model with a hand-picked image address (`("image", url)`),
+  then the old shop/page sources as fallback. Reason: Bambu's store left Shopify in 2026 (`/products/x.js` is 404,
+  us.store redirects to eu.store behind Cloudflare), so Bambu pictures were not downloading at all. Bambu uses the
+  clean front shots from bambulab.com's menu (`portal.bblmw.com/nav/product/*.png`, 320-480 px) with the
+  bambulab.com product page as fallback. New models: A2L, H2D Pro, X2D, P3C, H3C, CORE One L, K2 Pro, Ender-5 Max,
+  Neptune 4 Pro/Plus/Max, Kobra 3 Max. Known compromises: Creality only shows printers at an angle; Prusa's CORE One
+  shots all carry a "Sale" badge right now, so CORE One uses the CORE One L front shot; Prusa XL and MK3S+ still use
+  the product page og:image (may have a badge). `fetch.trim` cuts tighter (3 % margin) and uses the alpha channel for
+  cut-out PNGs. The sandbox can't reach the shops: the addresses were checked in the browser on Rasmus' PC.
+  Not verified on a real install: that each pinned address downloads (check Printers on his Pi; a printer stuck on
+  "Fetching the picture" means its address moved; pick a new front shot and update the catalog).
+  Screenshots in project files `printerbilleder/`.
 - Currency (branch `brand-currency`): one app-wide currency, an ISO code in the setting `currency` (`app/currency.py`,
   `static/money.js`). Picked under Settings (Language card) and as a summary line in the setup guide (not a quick step;
   a new install guesses it from the browser region/time zone). Filament settings and Business settings show the same select.

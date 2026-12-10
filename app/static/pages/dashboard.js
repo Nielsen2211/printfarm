@@ -6,6 +6,7 @@ import { renderDashboardSections } from "../extensions.js";
 import { mountGettingStarted } from "../getting-started.js";
 import { bindPrinterActions, canClear, clearBtn, errorText, finishedBtns, printerCard, printerTile, shown } from "../printer-ui.js";
 import { canRun, isOwner } from "../role.js";
+import { printerThumb } from "../pictures.js";
 
 const FILTERS = [
   ["all", "All", () => true],
@@ -110,7 +111,7 @@ function draw() {
       <span class="meta">${todo.length}</span><span class="spacer"></span>
       ${todo.filter(canClear).length > 1 ? `<button class="btn sm" id="clear-all">${icon("check")}${t("All plates are cleared")}</button>` : ""}</div>
     <div class="panel todo">${todo.slice(0, farm ? 12 : 6).map((p) => `<div class="todo-item st-${shown(p)}">
-      <span class="ti">${icon(NEEDS[p.needs].icon)}</span>
+      ${p.picture?.url ? `<span class="todo-pic">${printerThumb(p, "sm")}<span class="ti">${icon(NEEDS[p.needs].icon)}</span></span>` : `<span class="ti">${icon(NEEDS[p.needs].icon)}</span>`}
       <div class="txt" data-open="${p.id}" tabindex="0"><strong>${esc(p.name)} · ${esc(NEEDS[p.needs].label)}</strong>
         <span>${esc(p.state.job_name ? `${p.state.job_name} · ` : "")}${esc(p.state.error && (p.needs === "error" || p.needs === "paused") ? errorText(p.state) : NEEDS[p.needs].help)}</span></div>
       ${canClear(p) ? clearBtn(p, "") : p.needs === "ask_finished" && canRun() ? `<div class="btn-row">${finishedBtns(p, "")}</div>` : p.needs === "paused" && canRun() ? `<button class="btn primary" data-resume="${p.id}">${icon("play")}${t("Resume")}</button>`

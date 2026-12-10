@@ -215,6 +215,8 @@ async def candidates(model: Model, combo: bool, client: httpx.AsyncClient | None
                     r = await _get(client, src[1])
                     if (u := og_image(r.text, str(r.url))):
                         out.append(u)
+                elif src[0] == "image":
+                    out.append(src[1])
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 log.info("picture list for %s from %s failed: %s", model.key, src, e)
     finally:
@@ -252,16 +254,20 @@ def trim(data: bytes, ctype: str) -> tuple[bytes, str]:
         if getattr(im, "is_animated", False):
             return data, ctype
         rgb = im.convert("RGB")
-        bg = Image.new("RGB", rgb.size, rgb.getpixel((0, 0)))
-        diff = ImageChops.difference(rgb, bg).convert("L").point(lambda v: 255 if v > 18 else 0)
-        box = diff.getbbox()
+        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+            # a cut-out product shot: the printer is whatever isn't see-through
+            box = im.convert("RGBA").getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+        else:
+            bg = Image.new("RGB", rgb.size, rgb.getpixel((0, 0)))
+            diff = ImageChops.difference(rgb, bg).convert("L").point(lambda v: 255 if v > 18 else 0)
+            box = diff.getbbox()
         if not box:
             return data, ctype
         w, h = rgb.size
         bw, bh = box[2] - box[0], box[3] - box[1]
         if bw * bh > 0.85 * w * h:
             return data, ctype  # nothing worth cutting
-        pad = int(max(bw, bh) * 0.06)
+        pad = int(max(bw, bh) * 0.03)  # tight: the printer should fill even a 28 px tile
         side = max(bw, bh) + 2 * pad  # square, centred
         cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
         crop = (max(0, cx - side // 2), max(0, cy - side // 2), min(w, cx + side // 2), min(h, cy + side // 2))

@@ -6,6 +6,7 @@ import { $, act, api, confirmModal, deferWhileTouching, emptyState, esc, fmtDur,
 import { printersList } from "../store.js";
 import { slicerOn } from "../slicer.js";
 import { PRIORITY, counter, facts, fmtAt, fmtGrams, isNow, live, openModal, segmented, thumb, wireCounters, wireSegmented } from "../queue-common.js";
+import { printerThumb } from "../pictures.js";
 
 registerPage({
   id: "queue", title: "Print queue", icon: "layers", order: 20, module: "queue",
@@ -102,7 +103,7 @@ function itemCard(i) {
   if (i.priority === 1) tags.push(`<span class="badge st-paused">${esc(PRIORITY[1])}</span>`);
   if (i.priority === -1) tags.push(`<span class="tag">${esc(PRIORITY[-1])}</span>`);
   if (i.held) tags.push(`<span class="badge st-paused">${icon("pause")}${t("On hold")}</span>`);
-  if (i.printer_name) tags.push(`<span class="tag">${icon("printer")}${esc(i.printer_name)}</span>`);
+  if (i.printer_name) tags.push(`<span class="tag tag-pic">${printerThumb(i.printer_id)}${esc(i.printer_name)}</span>`);
   if (i.group) tags.push(`<span class="tag">${icon("pin")}${esc(i.group)}</span>`);
   if (i.has_model && (i.filaments || []).filter((f) => f.type).length <= 1) tags.push(`<span class="tag" title="${t("Printers of another model slice it for themselves first.")}">${icon("layers")}${t("Other models slice it")}</span>`);
   if (i.needs_slicing) tags.push(`<span class="tag" title="${t("It is sliced for the printer that gets it.")}">${icon("layers")}${t("Sliced at start")}</span>`);
@@ -115,7 +116,7 @@ function itemCard(i) {
   const prog = i.copies > 1 || i.done ? `<div class="q-progress"><div class="q-bar"><i class="d" style="width:${pDone}%"></i><i class="r" style="width:${pRun}%"></i></div>
     <span>${i.done} ${t("of")} ${i.copies} ${t("done")}${i.failed ? ` · ${i.failed} ${t("failed")}` : ""}</span></div>` : "";
   const slicing = (i.preparing || []).map((r) => `<span class="badge st-preparing">${icon("layers")}${t("Slicing for {printer}", { printer: esc(r.printer_name) })}</span>`);
-  const runs = i.runs.length || slicing.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing">${icon("play")}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}${slicing.join("")}</div>` : "";
+  const runs = i.runs.length || slicing.length ? `<div class="q-runs">${i.runs.map((r) => `<span class="badge st-printing badge-pic">${printerThumb(r.printer_id)}${esc(r.printer_name)}${r.progress != null ? ` · ${Math.round(r.progress)}%` : ""}${r.remaining_s ? ` · ${fmtDur(r.remaining_s)}` : ""}</span>`).join("")}${slicing.join("")}</div>` : "";
   const calm = CALM.includes(i.waiting);
   const wait = i.blocked ? `<div class="q-wait bad">${icon("alert")}<span><strong>${t("Can't be printed")}.</strong> ${esc(i.blocked)}</span></div>`
     : i.waiting && i.remaining ? `<div class="q-wait ${calm ? "" : "warn"}">${calm ? "" : icon("alert")}${esc(i.waiting)}</div>` : "";
@@ -326,7 +327,7 @@ export async function printNowDialog(it, file = null) {
   const { el, close } = openModal(`<h2>${t("Print {name} now", { name: it ? it.name : file.name })}</h2>
     <p>${t("Choose a free printer. The print starts right away.")}</p>
     <div class="q-printer-pick">${printers.map((p) => { const why = reason(p); return `<button data-id="${p.id}" ${why ? "disabled" : ""}>
-      <strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Ready")}${p.model ? ` · ${esc(p.model)}` : ""}${fits?.get(p.id)?.slices ? ` · ${t("Sliced first")}` : ""}`}</small></button>`; }).join("")
+      ${printerThumb(p, "sm")}<span class="grow"><strong>${esc(p.name)}</strong><small>${why ? esc(why) : `${t("Ready")}${p.model ? ` · ${esc(p.model)}` : ""}${fits?.get(p.id)?.slices ? ` · ${t("Sliced first")}` : ""}`}</small></span></button>`; }).join("")
       || `<p class="hint">${t("You don't have any printers yet.")}</p>`}</div>`, { wide: true });
   el.querySelectorAll(".q-printer-pick button:not(:disabled)").forEach((b) => b.onclick = async () => {
     const pid = +b.dataset.id;
