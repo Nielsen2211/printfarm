@@ -13,3 +13,22 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q
+  # The Gridfinity generator with the real OpenSCAD: installs it the way the app's button does (newest snapshot
+  # from files.openscad.org, checksum checked) and makes a bin and a baseplate. x86_64 and ARM64 (as on a Pi).
+  gridfinity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pytest
+      # the same system libraries install.sh, the Pi image and the Docker image already add for OrcaSlicer
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $(python -m app.slicer packages apt)
+      - name: Install OpenSCAD like the app does
+        run: echo "SPOOLMILL_OPENSCAD=$(python -m app.gridfinity install "$RUNNER_TEMP/data")" >> "$GITHUB_ENV"
+      - run: python -m pytest -q -s tests/test_gridfinity.py -k live

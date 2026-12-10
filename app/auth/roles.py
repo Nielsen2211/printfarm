@@ -29,6 +29,7 @@ OPERATOR_WRITES = [re.compile(p) for p in (
     r"^/api/queue/(items(/\d+(/start)?)?|order|clear-done|dispatch)$",
     r"^/api/library/",
     r"^/api/models/fetch$",
+    r"^/api/gridfinity/(make|jobs/\w+/save)$",
     r"^/api/slicer/(jobs|profiles)(/|$)",
     r"^/api/filament/spools(/|$)",
     r"^/api/filament/jobs/\d+/usage$",

@@ -22,6 +22,7 @@ import "./notify.js";
 import "./queue.js";
 import "./library.js";
 import "./models.js";
+import "./gridfinity.js";
 import "./plan.js";
 import "../queue-setup.js";
 import "../queue-extras.js";

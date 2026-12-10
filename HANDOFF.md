@@ -100,6 +100,23 @@ What it does today (all merged to `main`):
   `-popularity`, `-likes_count`; MakerWorld `search-service/select/design/nav?navKey=Trending`, then `design2` with
   `orderBy=hotScore`; Thingiverse official `/popular` (needs the key); Makeronline and Nexprint an empty-keyword search.
   When no site answers, the page shows "Search the model sites" with the same chips.
+- Gridfinity generator (page "Gridfinity", with the queue module; branch `gridfinity`, 2026-12-10). Rasmus wanted to make
+  Gridfinity bins and baseplates in the app with an existing project, not our own geometry. He picked **Gridfinity Rebuilt**
+  (kennetek/gridfinity-rebuilt-openscad, MIT) run by **OpenSCAD** over cq-gridfinity (CadQuery is 1.1-1.7 GB on disk).
+  The .scad files are vendored unchanged in `app/gridfinity/vendor/` (commit in its README); `params.py` turns checked
+  choices (numbers and true/false only) into `-D` customizer variables. Bin: width/depth in 42 mm units, height in 7 mm
+  units, rooms across/front-to-back (0 = solid), label tab, scoop, stacking lip, magnet/screw/refined holes. Baseplate:
+  grid size or "Fill a drawer" in mm, thin/weighted/skeleton/screw-together, magnet holes. Rebuilt needs a newer OpenSCAD
+  than the stable 2021.01 (it can't parse the files), so `engine.py` installs the newest **development snapshot** from
+  files.openscad.org with one click, like OrcaSlicer: picks the newest file for the computer from the folder listing,
+  checks it against the `.sha256` file next to it (none = refused), unpacks AppImage/zip/dmg into `<data>/gridfinity/openscad`.
+  It also uses a path the owner types or an OpenSCAD on the computer from 2024 or newer, and adds `--backend=manifold`
+  and binary STL when `--help` lists them. One part is made at a time (`nice`), kept a day in `<data>/gridfinity/made`
+  (the same choices again are instant), shown in 3D with `plateView`, then "Save to library" (folder and tag Gridfinity)
+  or "Add to queue". API `/api/gridfinity/...`; operators may make and save, only owners install. CI job `gridfinity`
+  (tests.yml) installs the real snapshot on x86_64 and ARM64 and renders a bin and a baseplate
+  (`python -m app.gridfinity install <dir>`). Not tried on a real Pi, Windows or Mac yet; the snapshot file names for
+  Windows (`-x86-64.zip`) and Mac (`.dmg`) come from other projects' scripts, not from our own run.
 - Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
   Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
