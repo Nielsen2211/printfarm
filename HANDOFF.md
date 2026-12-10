@@ -118,13 +118,12 @@ What it does today (all merged to `main`):
   version and "Last checked", checks now with a spinner, then "You have the newest version" or the update card with its
   button. A source in `registerUpdateSource()` may give `check()` (app: `POST /api/system/update/check`, system:
   `POST /api/osupdate/check`); `GET /api/system/notice` returns `checked_at`. Printer firmware has no check of its own.
-- Premium polish (branch `premium-polish`, 2026-12-10): Rasmus kept Grafit and wanted "more of the nice things, still
-  minimal". `app/static/polish.css` (loaded last) adds soft depth, status lines and a glow on printing printers, lit
-  progress, status edges on "Waiting for you", skeleton loading (any `.empty` with only a spinner), ringed empty states,
-  new toasts (bottom right, time line), blurred dialog backdrops, and a soft page change with KPI numbers counting up
-  (`app/static/motion.js`, called from `router.js`). All motion respects prefers-reduced-motion. Details in DESIGN.md
-  "Polish". Also fixed: the action button on printer cards no longer sticks out of the card (temps shrink instead).
-  Proposals and screenshots are in project files `premium-polish/`.
+- Polish (PR #87, then branch `less-ai-look`, 2026-12-10): Rasmus found the first premium version (glows, coloured
+  stripes, running lights, count-up) "nice but too AI", so it was cut back to details that carry information: flat
+  surfaces, shadow only on toasts/dialogs/drawer, an accent border on printing cards, tabular numbers, skeleton lines for
+  loading (any `.empty` with only a spinner), plain toasts bottom right, a 0.16 s fade on page change (`motion.js`).
+  `app/static/polish.css`. DESIGN.md "Polish" lists the AI-design tells to avoid. Also fixed: the action button on printer
+  cards no longer sticks out of the card. Screenshots in project files `premium-polish/`.
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
