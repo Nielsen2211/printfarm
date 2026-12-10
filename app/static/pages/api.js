@@ -108,7 +108,7 @@ registerPage({
           <button class="btn sm primary" data-copy="${esc(fresh.key)}">${icon("copy")}${t("Copy")}</button></div>
           <p class="hint">${t("The examples below now use this key.")}</p></section>` : ""}
         <section class="panel">
-          <div class="section-head" style="padding:1.1rem 1.4rem .4rem"><h2>${t("API keys")}</h2><span class="spacer"></span>
+          <div class="section-head"><h2>${t("API keys")}</h2><span class="spacer"></span>
             <button class="btn sm primary" id="newkey">${icon("plus")}${t("New key")}</button></div>
           ${keys.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Name")}</th><th>${t("Key")}</th><th>${t("Can")}</th>
             <th>${t("Last used")}</th><th></th></tr></thead><tbody>${keys.map((k) => `<tr>
@@ -129,7 +129,7 @@ registerPage({
             <button class="btn sm" data-copy-code>${icon("copy")}${t("Copy")}</button></div>
         </section>
         <section class="panel">
-          <div class="section-head" style="padding:1.1rem 1.4rem .4rem"><h2>${t("What it can do")}</h2><span class="spacer"></span>
+          <div class="section-head"><h2>${t("What it can do")}</h2><span class="spacer"></span>
             <a class="btn sm ghost" href="/api/v1/openapi.json" target="_blank" rel="noopener">${icon("download")}OpenAPI</a></div>
           <div class="table-wrap"><table class="api-endpoints"><tbody>${ENDPOINTS.map(([m, p, d]) => `<tr>
             <td><span class="tag ${m === "GET" ? "" : "accent"}">${m}</span></td><td><code>${esc(p)}</code></td><td>${esc(t(d))}</td></tr>`).join("")}
