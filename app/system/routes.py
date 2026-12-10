@@ -229,6 +229,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
             "install": svc.updater.kind,
             "releases_url": RELEASES_URL,
             "update": up if up and up.get("available") else None,
+            "checked_at": (up or {}).get("checked_at"),
             "backup_error": svc.prefs.get("last_error") or next((m for m in (fn() for fn in svc.notices) if m), None),
             "restored": svc.restored,
         }
