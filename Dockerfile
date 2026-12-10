@@ -13,6 +13,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# OpenSCAD for Gridfinity and Make: the development snapshot from OpenSCAD's own apt repository (openscad.org/downloads),
+# amd64 and arm64. Best effort: if the repository is down, the Gridfinity page can still fetch its own copy (x86_64).
+RUN mkdir -p /etc/apt/keyrings && python -c "import urllib.request; open('/etc/apt/keyrings/openscad-nightly.asc', 'wb').write(urllib.request.urlopen('https://download.opensuse.org/repositories/home:t-paul/Debian_13/Release.key', timeout=60).read())" \
+    && echo "deb [signed-by=/etc/apt/keyrings/openscad-nightly.asc] https://download.opensuse.org/repositories/home:/t-paul/Debian_13/ /" > /etc/apt/sources.list.d/openscad-nightly.list \
+    && for i in 1 2 3; do apt-get update -qq && apt-get install -y -qq --no-install-recommends openscad-nightly && break; sleep 30; done \
+    ; rm -rf /var/lib/apt/lists/* ; command -v openscad-nightly || echo "OpenSCAD not installed in the image"
 COPY app ./app
 COPY run.py .
 

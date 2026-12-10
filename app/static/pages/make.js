@@ -216,6 +216,12 @@ function fillFrom(s) {
 function drawOut() {
   const box = $("#gf-out");
   if (!box) return;
+  if (S.list.openscad.installed && S.list.openscad.problem) {
+    box.innerHTML = `<div class="alert warn">${icon("alert")}<span>${esc(S.list.openscad.problem)}</span></div>
+      <div class="btn-row end"><a class="btn" href="#/gridfinity">${icon("settings")}${t("OpenSCAD settings")}</a></div>`;
+    summary();
+    return;
+  }
   if (!S.list.openscad.installed) {
     box.innerHTML = `<div class="gf-idle"><p>${t("The models are made with OpenSCAD, a free 3D program. It isn't installed on this computer yet.")}</p>
       <a class="btn primary" href="#/gridfinity">${icon("download")}${t("Install OpenSCAD")}</a>

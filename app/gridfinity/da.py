@@ -45,6 +45,17 @@ DA = {
     "OpenSCAD stopped: {error}": "OpenSCAD stoppede: {error}",
     "OpenSCAD couldn't make the model (code {code})": "OpenSCAD kunne ikke lave modellen (kode {code})",
     "OpenSCAD couldn't make the model: {e}": "OpenSCAD kunne ikke lave modellen: {e}",
+    "OpenSCAD can't start on this computer: {error}": "OpenSCAD kan ikke starte på denne computer: {error}",
+    "the program wasn't found": "programmet blev ikke fundet",
+    "OpenSCAD couldn't make the model (code {code}): {error}": "OpenSCAD kunne ikke lave modellen (kode {code}): {error}",
+    "OpenSCAD isn't offered as a download for this computer. Run this once in a terminal on it, and "
+    "Spoolmill's installer adds it: sudo {cmd}":
+        "OpenSCAD findes ikke som download til denne computer. Kør dette én gang i en terminal på den, så "
+        "tilføjer Spoolmills installer det: sudo {cmd}",
+    "OpenSCAD isn't offered as a download for this computer. Install the package openscad-nightly from "
+    "OpenSCAD's apt repository (see openscad.org/downloads).":
+        "OpenSCAD findes ikke som download til denne computer. Installer pakken openscad-nightly fra "
+        "OpenSCADs apt-kilde (se openscad.org/downloads).",
     "There is no program at that path": "Der er intet program på den sti",
     # making and saving
     "A part is being made. Wait for it to finish.": "Der bliver lavet en del. Vent til den er færdig.",

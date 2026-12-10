@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,34 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt pytest
       # the same system libraries install.sh, the Pi image and the Docker image already add for OrcaSlicer
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $(python -m app.slicer packages apt)
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $(python -m app.slicer packages apt)
       - name: Install OpenSCAD like the app does
-        run: echo "SPOOLMILL_OPENSCAD=$(python -m app.gridfinity install "$RUNNER_TEMP/data")" >> "$GITHUB_ENV"
-      - run: python -m pytest -q -s tests/test_gridfinity.py tests/test_generators.py -k live
+        shell: bash
+        run: |
+          P="$(python -m app.gridfinity install "$RUNNER_TEMP/data")"
+          test -n "$P"
+          echo "SPOOLMILL_OPENSCAD=$P" >> "$GITHUB_ENV"
+      - shell: bash
+        run: python -m pytest -q -s tests/test_gridfinity.py tests/test_generators.py -k live
+  # Linux, as on a Raspberry Pi, Debian or Ubuntu: the root helper installs openscad-nightly from OpenSCAD's apt
+  # repository (what install.sh and the "Install OpenSCAD" button do), then a bin and a baseplate are made.
+  gridfinity-apt:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04-arm, image: "debian:trixie-slim", pi: "1"}     # Raspberry Pi OS 13 (Raspbian_13)
+          - {os: ubuntu-24.04-arm, image: "debian:bookworm-slim", pi: "1"}   # Raspberry Pi OS 12 (Raspbian_12)
+          - {os: ubuntu-latest, image: "debian:trixie-slim", pi: ""}         # Debian 13, also the Docker image
+          - {os: ubuntu-latest, image: "ubuntu:24.04", pi: ""}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-venv ca-certificates >/dev/null
+      - if: matrix.pi == '1'
+        run: echo "Raspberry Pi reference 2026-12-10" > /etc/rpi-issue
+      - run: python3 -I packaging/osupdate/printfarm-osupdate openscad
+      - run: python3 -m venv /v && /v/bin/pip install -q -r requirements.txt pytest
+      - run: SPOOLMILL_OPENSCAD="$(command -v openscad-nightly)" /v/bin/python -m pytest -q -s tests/test_gridfinity.py tests/test_generators.py -k live
