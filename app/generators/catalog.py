@@ -121,7 +121,7 @@ class Generator:
     def view(self) -> dict:
         return {"id": self.id, "group": self.group, "title": tr(self.title), "lead": tr(self.lead), "icon": self.icon,
                 "credit": self.credit, "fields": [f.view() for f in self.fields], "defaults": self.defaults(),
-                "tower": self.tune is not None}
+                "tower": self.group == "calibration"}
 
 
 REGISTRY: dict[str, Generator] = {}
@@ -236,6 +236,10 @@ LABEL_FIELDS = [
         ("auto", "As usual for this use"), ("none", "None (glue or tape)"), ("screws", "Screw holes at the sides"),
         ("hang", "Hole at the top"), ("magnet", "Magnet pocket in the back (6 × 2 mm)")],
           show={"use": ["plate", "shelf", "free"]}),
+    Field("colors", "choice", "Colours", "one", options=[
+        ("one", "One colour"), ("two", "Two colours: letters in another filament (AMS, multi-tool)"),
+        ("change", "Two colours with one nozzle: pause to change filament under the letters")],
+          hint="Two colours makes a 3MF with the plate and the letters as two parts."),
     Field("rim", "bool", "Raised edge", False),
     Field("align", "choice", "Text alignment", "center", options=[("center", "Centred"), ("left", "Left")]),
 ]
@@ -259,6 +263,25 @@ def _label_params(p: dict) -> dict:
             "style": p["style"], "depth": 0.6, "rim_mm": 1.0 if p["rim"] else 0, "align": p["align"]}
 
 
+def _colours(p: dict, thickness: float, out: dict) -> dict:
+    """Two colours: the plate and the letters as two parts, or a pause where the letters start."""
+    if p["colors"] == "two":
+        out["two"] = True
+        out["name"] = out["name"][:-4] + ".3mf"
+    elif p["colors"] == "change":
+        if p["style"] != "raised":
+            raise ParamError("A filament change with one nozzle needs raised letters.")
+    return out
+
+
+def label_tune(p: dict) -> dict | None:
+    """The pause for a filament change on top of the plate, when asked for."""
+    if p.get("colors") != "change":
+        return None
+    t = _label_params(p)["thickness"] if "use" in p else 1.4
+    return {"kind": "pause", "base": t, "section": 1, "values": [0]}
+
+
 def _label_build(p: dict) -> dict:
     q_ = _label_params(p)
     lines = [p["line1"], p["line2"]] + ([p["line3"]] if p["use"] != "gridfinity" else [])
@@ -266,8 +289,9 @@ def _label_build(p: dict) -> dict:
         raise ParamError("Write the text for the label.")
     if q_["holes"] == "screws" and q_["width"] < 40:
         raise ParamError("Screw holes need a label at least 40 mm wide.")
-    return {"defines": label_defines(q_, lines), "name": safe_name(tr("Label"), p["line1"] or p["line2"]) + ".stl",
-            "size": [q_["width"], q_["height"], round(q_["thickness"] + (0.6 if p["style"] == "raised" else 0), 1)]}
+    return _colours(p, q_["thickness"], {
+        "defines": label_defines(q_, lines), "name": safe_name(tr("Label"), p["line1"] or p["line2"]) + ".stl",
+        "size": [q_["width"], q_["height"], round(q_["thickness"] + (0.6 if p["style"] == "raised" or p["rim"] else 0), 1)]})
 
 
 register(Generator(
@@ -275,7 +299,7 @@ register(Generator(
     lead="Name plates, shelf labels and labels for Gridfinity bins, with raised or cut-in text.",
     scad="spoolmill/label.scad",
     credit={"name": "Spoolmill label", "by": "Spoolmill", "url": "", "license": "AGPL-3.0"},
-    fields=LABEL_FIELDS, build=_label_build))
+    fields=LABEL_FIELDS, build=_label_build, tune=label_tune))
 
 
 # ---------------------------------------------------------------- spool label
@@ -287,6 +311,10 @@ SPOOL_FIELDS = [
         ("70x24", "70 × 24 mm (side of the spool)"), ("50x20", "50 × 20 mm (small spools)"),
         ("90x30", "90 × 30 mm (big spools, boxes)")]),
     Field("style", "choice", "Letters", "raised", options=[("raised", "Raised"), ("cut", "Cut in")]),
+    Field("colors", "choice", "Colours", "one", options=[
+        ("one", "One colour"), ("two", "Two colours: letters in another filament (AMS, multi-tool)"),
+        ("change", "Two colours with one nozzle: pause to change filament under the letters")],
+          hint="Two colours makes a 3MF with the plate and the letters as two parts."),
     Field("rim", "bool", "Raised edge", True),
 ]
 
@@ -298,8 +326,9 @@ def _spool_build(p: dict) -> dict:
         raise ParamError("Pick a spool or write the text for the label.")
     q_ = {"width": w, "height": h, "thickness": 1.4, "corner": 3, "holes": "none", "hole_d": 3.4,
           "style": p["style"], "depth": 0.6, "rim_mm": 1.0 if p["rim"] else 0, "align": "center"}
-    return {"defines": label_defines(q_, lines), "name": safe_name(tr("Spool label"), p["line1"], p["line2"]) + ".stl",
-            "size": [w, h, 2.0 if p["style"] == "raised" else 1.4]}
+    return _colours(p, 1.4, {
+        "defines": label_defines(q_, lines), "name": safe_name(tr("Spool label"), p["line1"], p["line2"]) + ".stl",
+        "size": [w, h, 2.0 if p["style"] == "raised" or p["rim"] else 1.4]})
 
 
 register(Generator(
@@ -307,7 +336,7 @@ register(Generator(
     lead="A label for the side of a spool with brand, material, colour and temperatures from your stock.",
     scad="spoolmill/label.scad",
     credit={"name": "Spoolmill label", "by": "Spoolmill", "url": "", "license": "AGPL-3.0"},
-    fields=SPOOL_FIELDS, build=_spool_build))
+    fields=SPOOL_FIELDS, build=_spool_build, tune=label_tune))
 
 
 # ---------------------------------------------------------------- filament swatch

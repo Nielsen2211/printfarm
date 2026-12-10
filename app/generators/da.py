@@ -71,6 +71,13 @@ DA = {
     "Step": "Trin",
     "Text on the side": "Tekst på siden",
     "Direct drive: about 0.2 to 2 mm. Bowden: about 2 to 7 mm.": "Direct drive: ca. 0,2 til 2 mm. Bowden: ca. 2 til 7 mm.",
+    "Colours": "Farver",
+    "One colour": "Én farve",
+    "Two colours: letters in another filament (AMS, multi-tool)": "To farver: bogstaver i et andet filament (AMS, flere dyser)",
+    "Two colours with one nozzle: pause to change filament under the letters": "To farver med én dyse: pause og skift filament ved bogstaverne",
+    "Two colours makes a 3MF with the plate and the letters as two parts.": "To farver giver en 3MF med pladen og bogstaverne som to dele.",
+    "A filament change with one nozzle needs raised letters.": "Skift af filament med én dyse kræver hævede bogstaver.",
+    "Plate": "Plade",
     # file names
     "Swatch": "Prøve",
     "Retraction tower": "Retraction-tårn",

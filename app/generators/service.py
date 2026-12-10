@@ -14,6 +14,7 @@ from pathlib import Path
 from ..gridfinity.engine import Engine, OpenScadError
 from ..i18n import tr
 from . import catalog as C
+from . import threemf
 
 log = logging.getLogger(__name__)
 
@@ -60,11 +61,16 @@ class GeneratorService:
         path = self.work / f"{key}.stl"
         job = {"id": uuid.uuid4().hex[:12], "generator": g.id, "params": p, "name": built["name"],
                "size_mm": built["size"], "tune": g.tune(p) if g.tune else None, "state": "running", "error": "",
-               "started": time.time(), "seconds": 0.0, "bytes": 0, "path": str(path)}
+               "started": time.time(), "seconds": 0.0, "bytes": 0, "path": str(path),
+               "ext": ".3mf" if built.get("two") else ".stl"}
+        if built.get("two"):
+            job["file"] = str(path.with_suffix(".3mf"))
         self.jobs[job["id"]] = job
-        if path.exists() and path.stat().st_size > 0:            # made the same model before: no need to wait
-            job.update(state="done", bytes=path.stat().st_size)
+        out = Path(job.get("file") or path)
+        if out.exists() and out.stat().st_size > 0 and path.exists():   # made the same model before: no need to wait
+            job.update(state="done", bytes=out.stat().st_size)
             path.touch()
+            out.touch()
             return self.view(job)
         asyncio.create_task(self._run(job, g, built["defines"], path))
         return self.view(job)
@@ -75,8 +81,19 @@ class GeneratorService:
         tmp.unlink(missing_ok=True)
         try:
             await self.engine.render(g.path, defines, tmp)
+            if job.get("file"):            # two colours: the plate and the letters as two parts of one 3MF
+                parts = []
+                for part, label in (("base", tr("Plate")), ("text", tr("Letters"))):
+                    pf = path.with_name(f"{path.stem}-{part}.part.stl")
+                    await self.engine.render(g.path, {**defines, "part": C.q(part)}, pf)
+                    parts.append((label, pf))
+                try:
+                    await asyncio.to_thread(threemf.write, Path(job["file"]), job["name"][:-4], parts)
+                finally:
+                    for _, pf in parts:
+                        pf.unlink(missing_ok=True)
             tmp.replace(path)
-            job.update(state="done", bytes=path.stat().st_size)
+            job.update(state="done", bytes=Path(job.get("file") or path).stat().st_size)
         except OpenScadError as e:
             job.update(state="failed", error=str(e))
         except Exception as e:     # noqa: BLE001 - the page must hear that it ended
@@ -86,6 +103,14 @@ class GeneratorService:
             tmp.unlink(missing_ok=True)
             job["seconds"] = round(time.time() - job["started"], 1)
             self._broadcast({"type": "generators.update", "job": self.view(job)})
+
+    def made_file(self, jid: str) -> Path | None:
+        """What is saved and downloaded: the STL, or the 3MF for two colours."""
+        p = self.stl(jid)
+        if p and self.jobs[jid].get("file"):
+            f = Path(self.jobs[jid]["file"])
+            return f if f.exists() else None
+        return p
 
     def stl(self, jid: str) -> Path | None:
         job = self.jobs.get(jid)
@@ -100,7 +125,7 @@ class GeneratorService:
             if j["state"] != "running" and j["started"] < cutoff:
                 del self.jobs[jid]
         if self.work.is_dir():
-            for f in self.work.glob("*.stl"):
+            for f in [*self.work.glob("*.stl"), *self.work.glob("*.3mf")]:
                 try:
                     if f.stat().st_mtime < cutoff:
                         f.unlink()
@@ -111,14 +136,14 @@ class GeneratorService:
         """Put a made model in the library (a folder per kind), and in the queue when asked."""
         if not self.library:
             raise OpenScadError(tr("Turn on the print queue to keep models in the library."))
-        src = self.stl(jid)
+        src = self.made_file(jid)
         if not src:
             raise OpenScadError(tr("The model is gone. Make it again."))
         job = self.jobs[jid]
         g = C.get(job["generator"])
         tmpdir = Path(tempfile.mkdtemp(dir=self.library.root))
         try:
-            tmp = tmpdir / "model.stl"
+            tmp = tmpdir / f"model{job.get('ext', '.stl')}"
             shutil.copyfile(src, tmp)
             v = self.library.add(tmp, job["name"], tr(FOLDERS.get(g.group, "Made")))
         finally:
@@ -128,7 +153,7 @@ class GeneratorService:
             fields = {"origin": {"generator": {"id": g.id, "params": job["params"]}, "name": job["name"],
                                  "at": time.time()}}
             if job.get("tune"):
-                fields["tower"] = job["tune"]       # read by the slicer (app/generators/tune.py)
+                fields["tower"] = job["tune"]       # read by the slicer (app/generators/tune.py): towers, pauses
             self.library.annotate(v["id"], **fields)
         queued = None
         if to_queue:

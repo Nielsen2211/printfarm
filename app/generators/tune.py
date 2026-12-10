@@ -7,6 +7,8 @@ library entry carries a ``tune`` description; when the slicer made G-code from i
 - ``temp``: ``M104 S<value>`` where a section starts; the slicer's own later M104 lines inside the tower get the
   section's value too (OrcaSlicer sets the normal temperature again at layer 2).
 - ``flow``: every extruding move in a section pushes ``value`` % of the filament the slicer planned.
+- ``pause``: one pause for a filament change at the first layer above ``base`` (labels with letters in another
+  colour on a printer with one nozzle): ``M600``, ``PAUSE`` on Klipper, ``M400 U1`` on Bambu Lab printers.
 - ``retract``: every retraction in a section pulls back ``value`` mm instead of the slicer's length; the next
   un-retract pushes back exactly what was pulled, so no filament goes missing.
 
@@ -24,7 +26,7 @@ from pathlib import Path
 
 from ..i18n import tr
 
-KINDS = ("temp", "flow", "retract")
+KINDS = ("temp", "flow", "retract", "pause")
 MARK = "; Spoolmill tower"
 
 _Z = re.compile(r"^;\s*(?:Z|Z_HEIGHT):\s*([0-9.]+)")
@@ -76,7 +78,18 @@ def _fmt_value(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else _num(v)
 
 
-def process(lines: list[str], spec: dict, retract_len: float | None = None) -> tuple[list[str], int]:
+def pause_command(text: str) -> str:
+    """How this G-code's printer pauses for a filament change."""
+    head = text[:200_000]
+    if re.search(r"^;\s*gcode_flavor\s*=\s*klipper", head, re.M | re.I):
+        return "PAUSE"
+    if re.search(r"^;\s*printer_model\s*=\s*Bambu Lab", head, re.M) or "; BambuStudio" in head:
+        return "M400 U1"
+    return "M600"
+
+
+def process(lines: list[str], spec: dict, retract_len: float | None = None,
+            pause: str = "M600") -> tuple[list[str], int]:
     """Change the lines (without line ends). Returns the new lines and how many sections were reached."""
     kind, values = spec["kind"], spec["values"]
     out: list[str] = []
@@ -101,7 +114,10 @@ def process(lines: list[str], spec: dict, retract_len: float | None = None) -> t
             new = section_of(z, spec) if layers > 1 else None
             if new is not None and new != section:
                 reached.add(new)
-                if kind == "temp":
+                if kind == "pause":
+                    if new == 0:
+                        out.append(f"{pause} {MARK}: change the filament for the letters")
+                elif kind == "temp":
                     out.append(f"M104 S{_fmt_value(values[new])} {MARK}: section {new + 1}")
                 else:
                     out.append(f"{MARK}: section {new + 1}, {kind} {_fmt_value(values[new])}")
@@ -186,7 +202,7 @@ def apply_text(text: str, spec: dict) -> str:
         raise TuneError(tr("Turn on retraction in the slicer settings: the retraction tower needs it."))
     if spec["kind"] == "retract" and re.search(r"^\s*G10\b", text, re.M):
         raise TuneError(tr("This printer uses firmware retraction (G10). Set the length on the printer instead."))
-    lines, reached = process(text.split("\n"), spec, rl)
+    lines, reached = process(text.split("\n"), spec, rl, pause_command(text))
     if not reached:
         raise TuneError(tr("The tower's sections weren't found in the G-code."))
     return "\n".join(lines)

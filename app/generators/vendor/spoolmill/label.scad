@@ -38,6 +38,8 @@ align = "center";
 side_room = 0;
 top_room = 0;
 font = "Liberation Sans:style=Bold";
+// Which part to make: "all", or for two colours "base" (plate) and "text" (letters and raised edge)
+part = "all";
 
 $fn = 48;
 eps = 0.01;
@@ -67,7 +69,7 @@ module holes2d() {
         translate([0, height / 2 - top_room / 2 - 0.5]) circle(d = hole_d);
 }
 
-module label() {
+module plate() {
     difference() {
         linear_extrude(thickness) difference() { plate2d(); holes2d(); }
         if (style == "cut" && n > 0)
@@ -75,10 +77,35 @@ module label() {
         if (holes == "magnet")
             translate([0, 0, -eps]) cylinder(d = magnet_d, h = min(magnet_h, thickness - 0.6) + eps);
     }
-    if (style == "raised" && n > 0)
-        translate([0, 0, thickness - eps]) linear_extrude(text_depth + eps) text2d();
+}
+
+// the letters (raised on top, or filling the cut so the top is flat) and the raised edge
+module letters() {
+    if (n > 0) {
+        if (style == "raised")
+            translate([0, 0, thickness]) linear_extrude(text_depth) text2d();
+        else
+            translate([0, 0, thickness - text_depth]) linear_extrude(text_depth) text2d();
+    }
     if (rim > 0)
-        translate([0, 0, thickness - eps]) linear_extrude(text_depth + eps)
+        translate([0, 0, thickness]) linear_extrude(text_depth)
+            difference() { plate2d(); offset(delta = -rim) plate2d(); }
+}
+
+module label() {
+    if (part == "base") plate();
+    else if (part == "text") letters();
+    else {
+        plate();
+        if (style == "raised" || rim > 0) translate([0, 0, -eps]) letters_raised_only();
+    }
+}
+
+module letters_raised_only() {
+    if (style == "raised" && n > 0)
+        translate([0, 0, thickness]) linear_extrude(text_depth + eps) text2d();
+    if (rim > 0)
+        translate([0, 0, thickness]) linear_extrude(text_depth + eps)
             difference() { plate2d(); offset(delta = -rim) plate2d(); }
 }
 

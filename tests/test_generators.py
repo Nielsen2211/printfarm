@@ -271,3 +271,65 @@ def test_live_generators(tmp_path):
         asyncio.run(eng.render(g.path, g.build(p)["defines"], out))
         print(g.id, round(time.time() - t, 1), "s", out.stat().st_size, "bytes")
         assert out.stat().st_size > 5_000
+    g = C.get("label")
+    d = g.build(g.clean({"line1": "Hylde 1", "colors": "two", "rim": True}))["defines"]
+    for part in ("base", "text"):
+        out = tmp_path / f"label-{part}.stl"
+        asyncio.run(eng.render(g.path, {**d, "part": C.q(part)}, out))
+        assert out.stat().st_size > 2_000
+
+
+# ---------------------------------------------------------------- two colours
+def test_pause_for_a_filament_change_per_printer():
+    spec = {"kind": "pause", "base": 1.0, "section": 1, "values": [0]}
+    out = tune.apply_text(layers(8), spec).splitlines()
+    pauses = [l for l in out if "Spoolmill tower" in l]
+    assert len(pauses) == 1 and pauses[0].startswith("M600 ")
+    assert out[out.index(pauses[0]) - 1] == ";Z:1.2"            # the first layer above the plate
+    klipper = tune.apply_text("; gcode_flavor = klipper\n" + layers(8), spec)
+    assert "\nPAUSE ; Spoolmill" in klipper
+    bambu = tune.apply_text("; printer_model = Bambu Lab P1S\n" + layers(8), spec)
+    assert "\nM400 U1 ; Spoolmill" in bambu
+
+
+def test_label_colours():
+    g = C.get("label")
+    assert g.tune(g.clean({})) is None
+    assert g.tune(g.clean({"colors": "change"})) == {"kind": "pause", "base": 2.0, "section": 1, "values": [0]}
+    with pytest.raises(C.ParamError):
+        g.build(g.clean({"colors": "change", "style": "cut"}))
+    two = g.build(g.clean({"colors": "two", "style": "cut"}))
+    assert two["two"] and two["name"].endswith(".3mf")
+
+
+def test_two_colour_label_is_one_3mf_with_two_parts(env, tmp_path):
+    app, c, tmp = env
+    exe = fake_openscad(tmp / "bin")
+    c.put("/api/gridfinity/path", json={"path": str(exe)})
+    job = wait(c, c.post("/api/generators/make", json={"generator": "label",
+                                                       "params": {"line1": "Hylde 1", "colors": "two"}}).json()["id"])
+    assert job["state"] == "done" and job["ext"] == ".3mf", job
+    log = (tmp / "bin" / "fake_openscad.py.log").read_text()
+    assert 'part="base"' in log and 'part="text"' in log
+    r = c.get(f"/api/generators/jobs/{job['id']}/model.3mf")
+    assert r.status_code == 200
+    p = tmp_path / "x.3mf"
+    p.write_bytes(r.content)
+    with zipfile.ZipFile(p) as z:
+        model = z.read("3D/3dmodel.model").decode()
+        cfg = z.read("Metadata/model_settings.config").decode()
+    assert model.count("<component objectid=") == 2
+    assert 'key="extruder" value="2"' in cfg
+    saved = c.post(f"/api/generators/jobs/{job['id']}/save", json={}).json()
+    assert saved["file"]["name"].startswith("Label Hylde 1")
+    assert app.state.library.get(saved["file"]["id"])["ext"] == ".3mf"
+
+
+def test_3mf_from_stl(tmp_path):
+    from app.generators import threemf
+    stl = tmp_path / "c.stl"
+    stl.write_bytes(cube_stl(10))
+    threemf.write(tmp_path / "o.3mf", 'A "label"', [("Plate", stl), ("Letters", stl)])
+    with zipfile.ZipFile(tmp_path / "o.3mf") as z:
+        m = z.read("3D/3dmodel.model").decode()
+    assert m.count("<vertex ") == 16 and m.count("<triangle ") == 24 and "name='A \"label\"'" in m

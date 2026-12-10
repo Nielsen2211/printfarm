@@ -234,16 +234,21 @@ function drawOut() {
     box.innerHTML = `<div class="alert warn">${icon("alert")}<span>${esc(job.error)}</span></div>
       <div class="btn-row end"><button class="btn" id="mk-make">${icon("refresh")}${t("Try again")}</button></div>`;
   } else {
-    const tower = job.tune ? `<div class="alert info">${icon("info")}<span>${t("Print it from Spoolmill: when it is sliced here, each section gets its own setting. Sliced somewhere else, the tower prints with one setting.")}</span></div>` : "";
+    const note = job.tune?.kind === "pause" ? t("Print it from Spoolmill: the printer pauses when the letters start, so you can put the other filament in. Sliced somewhere else, add the pause there.")
+      : job.tune ? t("Print it from Spoolmill: when it is sliced here, each section gets its own setting. Sliced somewhere else, the tower prints with one setting.")
+      : job.ext === ".3mf" ? t("Open the 3MF in OrcaSlicer or Bambu Studio: the plate is on filament 1 and the letters on filament 2. The print queue prints it in one colour.")
+      : "";
+    const tower = note ? `<div class="alert info">${icon("info")}<span>${note}</span></div>` : "";
+    const ext = job.ext || ".stl";
     box.innerHTML = `<div class="gf-view" id="gf-view"></div>${tower}
       <p class="hint gf-made">${esc(job.name)} · ${(job.bytes / 1048576).toFixed(1)} MB${job.seconds ? ` · ${t("made in {s} s", { s: Math.round(job.seconds) })}` : ""}</p>
       <div class="btn-row end gf-acts">
-        <a class="btn ghost" href="/api/generators/jobs/${job.id}/model.stl" download="${esc(job.name)}">${icon("download")}${t("Download STL")}</a>
+        <a class="btn ghost" href="/api/generators/jobs/${job.id}/model${ext}" download="${esc(job.name)}">${icon("download")}${ext === ".3mf" ? t("Download 3MF") : t("Download STL")}</a>
         ${canRun() ? `<button class="btn" id="mk-lib">${icon("folder")}${t("Save to library")}</button>
         <button class="btn primary" id="mk-queue">${icon("layers")}${t("Add to queue")}</button>` : ""}</div>`;
     // a small plate around the model, so a 36 mm label isn't a speck on a 256 mm bed
     const side = Math.max(60, Math.ceil(Math.max(job.size_mm[0], job.size_mm[1]) * 1.3 / 10) * 10);
-    plateView($("#gf-view"), { url: `/api/generators/jobs/${job.id}/model.stl`, name: job.name, bed: [0, 0, side, side, 0] })
+    plateView($("#gf-view"), { url: `/api/generators/jobs/${job.id}/model.stl`, name: "preview.stl", bed: [0, 0, side, side, 0] })
       .catch(() => { const v = $("#gf-view"); if (v) v.innerHTML = `<p class="hint">${t("The 3D view couldn't open. The file is fine; download it to look at it.")}</p>`; });
     if ($("#mk-lib")) $("#mk-lib").onclick = () => save(false);
     if ($("#mk-queue")) $("#mk-queue").onclick = () => save(true);
