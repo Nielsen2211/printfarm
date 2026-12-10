@@ -110,6 +110,10 @@ What it does today (all merged to `main`):
   Update UI: the update button glows and pulses when there is an update (`updates.css`), and the update runs in a full-screen
   view with steps, a progress bar, a restart timer and an automatic reload (`pages/system.js`, `.upd-screen` in `system.css`).
   Both respect prefers-reduced-motion.
+  The Updates dialog has "Check for updates" under its title (PR #86, 2026-12-10, Rasmus asked for it): it shows the
+  version and "Last checked", checks now with a spinner, then "You have the newest version" or the update card with its
+  button. A source in `registerUpdateSource()` may give `check()` (app: `POST /api/system/update/check`, system:
+  `POST /api/osupdate/check`); `GET /api/system/notice` returns `checked_at`. Printer firmware has no check of its own.
 - Brand logos on "Add printer → Choose the printer type myself" (branch `brand-logos`, 2026-12-08): Bambu Lab, Elegoo,
   Creality, Anycubic from Simple Icons (CC0), Klipper's own mark (GPL-3.0, from its repo), OctoPrint's official logo
   (AGPL-3.0, its trademark rules followed: unaltered, "registered trademark" line linked to octoprint.org). Prusa has
