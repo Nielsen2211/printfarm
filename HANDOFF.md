@@ -136,7 +136,8 @@ What it does today (all merged to `main`):
   The maker's photo now also shows in the printer list, "Waiting for you" (with the need icon in the corner), the
   queue (pinned printer tag, "printing on" badge, the "Print now" picker), history, statistics, the print detail,
   maintenance and firmware: `printerThumb()` / `printerWithThumb()` in `static/pictures.js` (sizes xs 28 px, sm).
-  The maker's logo sits before the model (printer list, card, window), a spool's brand (Filament) and a model site's
+  The maker's logo sits before the model (printer list, card, window) only when that printer shows no photo (Rasmus:
+  next to the photo it is too much, the brand is in the model text), and before a spool's brand (Filament) and a model site's
   name (Find models): `brandLogo()` in `static/brand-mark.js`; only brands in `LOGOS` there (files + licences in
   `static/brand-logos/README.md`; new: Flashforge, Printables, Thingiverse from Simple Icons CC0; MakerWorld uses
   Bambu Lab's, Makeronline Anycubic's). Prusa, Polymaker, eSun etc. have no logo we may use and show the name only.
