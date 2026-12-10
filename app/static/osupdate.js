@@ -56,12 +56,16 @@ function waitForReboot() {
 }
 
 // ---------------------------------------------------------------- the update icon
+let osSupported = false;
 registerUpdateSource({
   id: "system", order: 20, icon: "chip",
   title: () => t("System updates"),
   messages: ["osupdate.update"],
+  // "Check for updates" in the dialog: only where system updates work here (Linux with the helper)
+  check: async () => { if (osSupported) await api("/api/osupdate/check", { method: "POST" }); },
   async load() {
     const s = await api("/api/osupdate");
+    osSupported = !!s.supported;
     if (!s.supported) return { count: 0 };
     const items = [];
     if (s.running) {

@@ -39,7 +39,7 @@ addTranslations("da", {
   "You have the newest version.": "Du har den nyeste version.",
   "Checked {when}.": "Tjekket {when}.",
   "Check again": "Tjek igen",
-  "Check for updates": "Søg efter opdateringer",
+  "Check for updates": "Tjek for opdateringer",
   "Updated {when}. Something not working?": "Opdateret {when}. Virker noget ikke?",
   "Go back to {v}": "Gå tilbage til {v}",
   "Look for new versions by itself": "Søg selv efter nye versioner",

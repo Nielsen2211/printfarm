@@ -223,3 +223,12 @@ def test_notice_tells_the_icon_what_kind_of_install(tmp_path):
     with TestClient(create_app(tmp_path / "data")) as c:
         n = c.get("/api/system/notice").json()
         assert n["version"] and n["install"] in ("git", "docker", "manual", "package", "windows", "macos")
+
+
+def test_notice_says_when_spoolmill_last_looked_for_a_new_version(tmp_path):
+    # "Check for updates" in the update dialog shows "Last checked ...", even when nothing new was found.
+    with TestClient(create_app(tmp_path / "data")) as c:
+        assert c.get("/api/system/notice").json()["checked_at"] is None
+        c.app.state.system.updater.last_check = {"checked_at": 1765360000.0, "available": False}
+        n = c.get("/api/system/notice").json()
+        assert n["checked_at"] == 1765360000.0 and n["update"] is None

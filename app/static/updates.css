@@ -34,6 +34,14 @@
 #upd-dialog .upd-head > div { flex: 1; }
 #upd-dialog .upd-head h2 { margin: .1rem 0 .2rem; }
 #upd-dialog .upd-head p { margin: 0; }
+.upd-check { display: flex; align-items: center; gap: .8rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); }
+.upd-check-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; color: var(--ink-2); font-size: .9rem; }
+.upd-check-text strong { color: var(--ink); }
+.upd-check-text > .i { flex: none; }
+.upd-check.ok .upd-check-text > .i { color: var(--done); }
+.upd-check.err .upd-check-text > .i { color: var(--failed); }
+.upd-check .btn { flex: none; }
+@media (max-width: 560px) { .upd-check { flex-direction: column; align-items: stretch; } }
 .upd-logo { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--hero); color: #fff; flex: none; }
 .upd-src { border: 1px solid var(--line); border-radius: var(--r); margin-top: .9rem; overflow: hidden; }
 .upd-src h3 { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; margin: 0; background: var(--bg-2); font-size: .95rem; }
