@@ -33,9 +33,11 @@ export function printerWithThumb(pOrId, name) {
   return `<span class="pwith">${printerThumb(p || pOrId)}<span>${esc(name ?? p?.name ?? "")}</span></span>`;
 }
 
-/** The maker's logo next to the model name (only for brands whose logo we may show, see brand-logos/README.md). */
+/** The maker's logo next to the model name, only when no photo of the printer is shown (brands we may show: brand-logos/README.md). */
 const KIND_BRAND = { bambu: "Bambu Lab", elegoo: "Elegoo", creality: "Creality", anycubic: "Anycubic" };
 export function printerBrand(p) {
+  // Rasmus (2026-12-10): next to the printer's own photo the logo is too much (the brand is in the model text)
+  if (p?.picture?.url) return "";
   return brandLogo(p?.picture?.brand || KIND_BRAND[p?.kind]);
 }
 
