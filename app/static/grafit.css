@@ -85,6 +85,10 @@ td { padding: .55rem 1rem; }
 .pcard .mid { padding: .75rem; min-height: 0; }
 .pcard .state-art { width: 48px; height: 48px; border-radius: var(--r-sm); }
 .pcard .foot { margin: 0 .75rem .2rem; padding: .5rem 0; min-height: 0; font-size: .8rem; }
+/* temps shrink (with an ellipsis) so the action button always fits inside the card */
+.pcard .foot .temps { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .foot .spacer { display: none; }
+.pcard .foot .btn { flex: none; }
 .tile { border-radius: var(--r); }
 .tile:hover { transform: none; }
 

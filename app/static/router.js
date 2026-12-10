@@ -20,6 +20,7 @@ import { moduleOn, store } from "./store.js";
 import { t } from "./i18n.js";
 import { closeModal } from "./modal.js";
 import { isOwner } from "./role.js";
+import { pageEnter } from "./motion.js";
 
 const pages = [];
 let cleanup = null, shownPage = null;
@@ -70,6 +71,7 @@ export function render() {
   const main = $("#main");
   main.innerHTML = "";
   cleanup = c.page.render(main, c.params) || null;
+  pageEnter(main);
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }

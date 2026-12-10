@@ -14,12 +14,31 @@ Everything lives in `app/static/style.css` (tokens and components), `app/static/
 
 Since 2026-12-08 the app uses the **Grafit** theme, picked by Rasmus so Spoolmill feels in the family of slicers and farm
 managers: neutral graphite, a dark sidebar in both modes, compact panels, section heads as title bars on the panel under them,
-printer cards with a title bar (name + status), thin square progress bars, radii 4-8 px, no shadows, and one cyan signal colour
-(`--accent`). Colours are tokens in `style.css`; component tuning is in `grafit.css`, which loads after every other stylesheet.
+printer cards with a title bar (name + status), thin square progress bars, radii 4-8 px, only faint shadows, and one cyan signal colour
+(`--accent`). Colours are tokens in `style.css`; component tuning is in `grafit.css`, and `polish.css` (premium details, see below) loads last.
 Base size: `:root` font-size is 15 px (raised from 14 px on 2026-12-10 because Rasmus found the UI a bit small). Size things in
 rem so they follow it.
 Don't bring back gradients, glows or big rounded cards. Pick a colour only from the tokens. Earlier proposals (not chosen) and
 the preview scripts are in the project files folder `designtemaer/`.
+
+### Polish (premium details, 2026-12-10)
+
+Rasmus kept Grafit and asked for "more of the nice things, still minimal". `polish.css` adds only depth, light and motion,
+never new colours or layout:
+
+- Depth: `--lift-1` / `--lift-2` shadows and a light top edge (`--sheen`) on cards, panels, KPI tiles and printer cards;
+  title bars get a faint top sheen (`--bar-sheen`). Hover lifts a card 2 px.
+- Status: every printer card that needs you has a 2 px line in its status colour on top; a printing card glows softly in
+  its colour, a light runs along that line and over progress bars, and the progress ring glows. "Waiting for you" rows
+  have a status edge on the left. Glows are only for live status, never for decoration.
+- Buttons: a light top edge and a faint fall of light on filled buttons, press scale .97, a soft focus ring.
+- Loading: a `.empty` that holds only a `.spinner` is drawn as shimmering skeleton lines (CSS only, `:has()`), so keep
+  using `<div class="empty"><span class="spinner"></span></div>` as the placeholder. `.skel` is a single skeleton line.
+- Empty states: the icon sits in soft rings and floats slowly. Toasts: bottom right, a panel with a coloured icon and a
+  line that shows how long the toast stays. Dialogs and the printer window blur what is behind them.
+- Page change: `motion.js` (`pageEnter`, called by the router) slides the new page in and counts whole KPI numbers up.
+  Live redraws don't call it.
+- Every animation is inside `prefers-reduced-motion: no-preference`. Keep new effects as quiet as these.
 
 ## Tone
 
