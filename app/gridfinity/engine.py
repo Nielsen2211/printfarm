@@ -33,7 +33,7 @@ from pathlib import Path
 import httpx
 
 from ..i18n import tr
-from ..slicer.engine import appimage_offset, system_key
+from ..slicer.engine import LINUX_PACKAGES, appimage_offset, system_key
 
 log = logging.getLogger(__name__)
 
@@ -338,7 +338,12 @@ def explain(output: str, code: int | None) -> str:
     low = output.lower()
     if "error while loading shared libraries" in low:
         m = re.search(r"loading shared libraries: (\S+?):", output)
-        return tr("OpenSCAD is missing a system library ({lib}).", lib=m.group(1) if m else "?")
+        lib = m.group(1) if m else "?"
+        pkg = LINUX_PACKAGES.get(lib)
+        if pkg:
+            return tr("OpenSCAD is missing a system library ({lib}). On Raspberry Pi OS, Debian or Ubuntu, run: "
+                      "sudo apt install {pkg}", lib=lib, pkg=pkg)
+        return tr("OpenSCAD is missing a system library ({lib}).", lib=lib)
     if "parser error" in low:
         return tr("This OpenSCAD is too old for Gridfinity Rebuilt. Let Spoolmill install its own copy instead.")
     for line in reversed(output.splitlines()):

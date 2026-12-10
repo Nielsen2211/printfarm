@@ -38,6 +38,8 @@ DA = {
     "OpenSCAD isn't installed yet": "OpenSCAD er ikke installeret endnu",
     "OpenSCAD took too long and was stopped": "OpenSCAD var for længe om det og blev stoppet",
     "OpenSCAD is missing a system library ({lib}).": "OpenSCAD mangler et systembibliotek ({lib}).",
+    "OpenSCAD is missing a system library ({lib}). On Raspberry Pi OS, Debian or Ubuntu, run: sudo apt install {pkg}":
+        "OpenSCAD mangler et systembibliotek ({lib}). På Raspberry Pi OS, Debian eller Ubuntu skal du køre: sudo apt install {pkg}",
     "This OpenSCAD is too old for Gridfinity Rebuilt. Let Spoolmill install its own copy instead.":
         "Denne OpenSCAD er for gammel til Gridfinity Rebuilt. Lad Spoolmill installere sin egen i stedet.",
     "OpenSCAD stopped: {error}": "OpenSCAD stoppede: {error}",

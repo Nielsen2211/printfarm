@@ -225,3 +225,8 @@ def test_live_openscad(tmp_path):
         asyncio.run(eng.render(P.scad_file(kind), P.defines(kind, p), out))
         print(kind, round(time.time() - t, 1), "s", out.stat().st_size, "bytes")
         assert out.stat().st_size > 10_000
+
+
+def test_missing_library_names_the_package():
+    msg = E.explain("openscad: error while loading shared libraries: libEGL.so.1: cannot open shared object file", 127)
+    assert "libEGL.so.1" in msg and "sudo apt install libegl1" in msg
