@@ -16,6 +16,8 @@ Since 2026-12-08 the app uses the **Grafit** theme, picked by Rasmus so Spoolmil
 managers: neutral graphite, a dark sidebar in both modes, compact panels, section heads as title bars on the panel under them,
 printer cards with a title bar (name + status), thin square progress bars, radii 4-8 px, no shadows, and one cyan signal colour
 (`--accent`). Colours are tokens in `style.css`; component tuning is in `grafit.css`, which loads after every other stylesheet.
+Base size: `:root` font-size is 15 px (raised from 14 px on 2026-12-10 because Rasmus found the UI a bit small). Size things in
+rem so they follow it.
 Don't bring back gradients, glows or big rounded cards. Pick a colour only from the tokens. Earlier proposals (not chosen) and
 the preview scripts are in the project files folder `designtemaer/`.
 

@@ -44,7 +44,7 @@
   --dim-soft: rgba(12, 14, 20, .3);   /* behind the printer window */
 
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
   color: var(--ink);
   background: var(--bg);
@@ -110,7 +110,7 @@ small { font-size: .82em; color: var(--ink-3); }
 .i.xl { width: 2.4em; height: 2.4em; }
 
 /* ---- layout ---- */
-.layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: 1.1rem .8rem .8rem; display: flex; flex-direction: column; gap: .2rem; background: var(--panel); border-right: 1px solid var(--line); min-width: 0; }
 .side-top { display: flex; align-items: center; gap: .4rem; padding: 0 0 1.1rem .35rem; min-width: 0; }
 .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: .65rem; font-weight: 750; font-size: 1.02rem; line-height: 1.2; text-decoration: none; color: var(--ink); }
@@ -165,7 +165,7 @@ small { font-size: .82em; color: var(--ink-3); }
 .lang-btn { border: 1px solid var(--line); background: transparent; color: var(--ink-3); font: inherit; font-size: .75rem; padding: .15rem .5rem; border-radius: 999px; cursor: pointer; }
 .lang-btn:hover { color: var(--ink); border-color: var(--line-2); }
 .wz-lang { display: flex; justify-content: center; margin-bottom: 1.4rem; }
-main { padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 5rem; min-width: 0; outline: none; max-width: 1480px; width: 100%; }
+main { padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 5rem; min-width: 0; outline: none; max-width: 1560px; width: 100%; }
 body.bare .layout { grid-template-columns: minmax(0, 1fr); }
 main:focus, main:focus-visible { outline: none; }
 body.bare .sidebar { display: none; }

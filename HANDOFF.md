@@ -95,6 +95,10 @@ What it does today (all merged to `main`):
 - Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
   Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
+  Size (2026-12-10): Rasmus found the UI a little too small, so the base font in `:root` (`style.css`) went from 14 px to
+  15 px (+7 %; almost everything is in rem, so text, buttons and spacing follow), the sidebar from 236 to 252 px and
+  `main` max-width from 1480 to 1560 px. He wanted only a little bigger: don't scale it up further without asking.
+  Before/after screenshots in project files `storre-ui/`.
   App icons (`static/pwa/*.png`) were re-rendered from the SVGs with the cyan nozzle. Proposals + preview scripts are in the
   project files folder `designtemaer/` (not in the repo).
   `/static` files are sent with `Cache-Control: no-cache` (+ ETag, so unchanged files are a 304; `FreshStaticFiles` in
