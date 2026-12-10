@@ -112,7 +112,7 @@ def test_snapshot_listing_picks_the_newest_for_each_computer():
       OpenSCAD-2026.12.05.ai9-aarch64.AppImage OpenSCAD-2026.11.30-x86-64.zip OpenSCAD-2026.12.04-x86-64.zip
       OpenSCAD-2026.12.04-x86-64-Installer.exe OpenSCAD-2026.12.03.dmg OpenSCAD-2026.12.05-x86_64.AppImage.sha256"""
     assert E.newest(listing, ("linux", "x86_64")) == "OpenSCAD-2026.12.05.ai9-x86_64.AppImage"
-    assert E.newest(listing, ("linux", "aarch64")) == "OpenSCAD-2026.12.05.ai9-aarch64.AppImage"
+    assert E.newest(listing, ("linux", "aarch64")) is None     # no current ARM snapshot: the apt package instead
     assert E.newest(listing, ("windows", "x86_64")) == "OpenSCAD-2026.12.04-x86-64.zip"
     assert E.newest(listing, ("darwin", "any")) == "OpenSCAD-2026.12.03.dmg"
     assert E.newest(listing, ("linux", "riscv64")) is None
@@ -135,6 +135,7 @@ def test_old_openscad_on_the_computer_is_not_used(tmp_path, monkeypatch):
 
 def test_install_checks_the_checksum_and_unpacks(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "system_key", lambda: ("windows", "x86_64"))
+    monkeypatch.setenv("PATH", str(tmp_path / "nopath"))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("openscad-2026.12.05/openscad.com", "MZ")
@@ -155,6 +156,7 @@ def test_install_checks_the_checksum_and_unpacks(tmp_path, monkeypatch):
 
     eng = E.Engine(tmp_path / "data")
     eng.version_of = lambda exe: "2026.12.05"
+    eng.problem = lambda inst, fresh=False: ""
     sums["sha"] = "0" * 64
     with pytest.raises(E.OpenScadError):
         asyncio.run(eng.install(httpx.AsyncClient(transport=httpx.MockTransport(site))))
@@ -230,3 +232,70 @@ def test_live_openscad(tmp_path):
 def test_missing_library_names_the_package():
     msg = E.explain("openscad: error while loading shared libraries: libEGL.so.1: cannot open shared object file", 127)
     assert "libEGL.so.1" in msg and "sudo apt install libegl1" in msg
+
+
+
+# ---------------------------------------------------------------- Linux: apt through the root helper, and clear errors
+HELPER = r"""
+import json, os, sys
+cmd = sys.argv[1]
+log = os.environ["FAKE_HELPER_LOG"]
+open(log, "a").write(cmd + "\n")
+if cmd == "openscad":
+    if os.environ.get("FAKE_HELPER_OLD"):
+        print(json.dumps({"error": "unknown_command", "detail": ""})); sys.exit(1)
+    bindir = os.environ["FAKE_HELPER_BIN"]
+    os.makedirs(bindir, exist_ok=True)
+    exe = os.path.join(bindir, "openscad-nightly")
+    open(exe, "w").write("#!/bin/sh\nexec \"%s\" \"%s\" \"$@\"\n" % (sys.executable, os.environ["FAKE_SCAD"]))
+    os.chmod(exe, 0o755)
+    print(json.dumps({"installed": True, "path": exe}))
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="shell scripts")
+def test_linux_installs_the_apt_package_through_the_helper(tmp_path, monkeypatch):
+    fake_openscad(tmp_path / "scad")
+    helper = tmp_path / "helper.py"
+    helper.write_text(HELPER)
+    monkeypatch.setenv("SPOOLMILL_OSUPDATE_HELPER", str(helper))
+    monkeypatch.setenv("FAKE_HELPER_LOG", str(tmp_path / "helper.log"))
+    monkeypatch.setenv("FAKE_HELPER_BIN", str(tmp_path / "bin"))
+    monkeypatch.setenv("FAKE_SCAD", str(tmp_path / "scad" / "fake_openscad.py"))
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(E, "system_key", lambda: ("linux", "aarch64"))
+    eng = E.Engine(tmp_path / "data")
+    asyncio.run(eng.install())
+    inst = eng.find()
+    assert inst.kind == "path" and inst.exe.endswith("openscad-nightly") and eng.status()["problem"] == ""
+    assert (tmp_path / "helper.log").read_text() == "openscad\n"
+    # an old helper (before this command) on ARM: say exactly what to run
+    monkeypatch.setenv("FAKE_HELPER_OLD", "1")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    eng = E.Engine(tmp_path / "data2")
+    with pytest.raises(E.OpenScadError) as e:
+        asyncio.run(eng.install())
+    assert "install.sh" in str(e.value) and "sudo" in str(e.value)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="shell scripts")
+def test_an_openscad_that_cant_start_says_why_before_making(env):
+    _, c, tmp = env
+    broken = tmp / "broken" / "openscad"
+    broken.parent.mkdir()
+    broken.write_text("#!/bin/sh\necho 'openscad: error while loading shared libraries: libharfbuzz.so.0: "
+                      "cannot open shared object file: No such file or directory' >&2\nexit 127\n")
+    broken.chmod(0o755)
+    c.put("/api/gridfinity/path", json={"path": str(broken)})
+    st = c.get("/api/gridfinity/status").json()
+    assert st["installed"] and "libharfbuzz.so.0" in st["problem"]
+    r = c.post("/api/gridfinity/make", json={"kind": "bin", "params": {}})
+    job = wait(c, r.json()["id"]) if r.status_code == 202 else r.json()
+    assert "libharfbuzz.so.0" in (job.get("error") or job.get("detail"))
+
+
+def test_exit_127_is_never_just_a_number():
+    assert "kode" not in E.explain("", 127) and "127" not in E.explain("", 127)
+    msg = E.explain("nice: '/x/AppRun': No such file or directory", 127)
+    assert "can't start" in msg and "/x/AppRun" in msg
+    assert "Some warning" in E.explain("ECHO: 1\nSome warning\nECHO: 2", 1)

@@ -46,7 +46,8 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         st = svc.engine.status()
         busy = svc.busy()
         return {"generators": [g.view() for g in C.REGISTRY.values()],
-                "openscad": {"installed": st.get("installed"), "version": st.get("version", "")},
+                "openscad": {"installed": st.get("installed"), "version": st.get("version", ""),
+                             "problem": st.get("problem", "")},
                 "busy": svc.view(busy) if busy else None}
 
     @r.post("/make", status_code=202)

@@ -260,6 +260,16 @@ if [ -f "$OSUP_SRC" ] && [ "$(uname -s)" = Linux ] && [ "$SERVICE" = 1 ] && { co
   fi
 fi
 
+# OpenSCAD for Gridfinity and Make: the development snapshot from OpenSCAD's own apt repository (package
+# openscad-nightly), installed by the helper above. Never stops the install; the Gridfinity page can do it later.
+if [ -x /usr/local/sbin/printfarm-osupdate ] && command -v apt-get >/dev/null && [ "${NO_OPENSCAD:-0}" != 1 ]; then
+  if command -v openscad-nightly >/dev/null || $SUDO /usr/local/sbin/printfarm-osupdate openscad >/dev/null 2>&1; then
+    ok "OpenSCAD ready (Gridfinity and Make)"
+  else
+    echo "  OpenSCAD wasn't installed now. Install it later in the app: Gridfinity → Install OpenSCAD."
+  fi
+fi
+
 # Setup menu (spoolmill-setup, also for SSH) and the Wi-Fi helper behind it and behind Settings → Wi-Fi
 if [ -f "$DIR/packaging/setup/spoolmill-setup" ] && [ "$(uname -s)" = Linux ]; then
   $SUDO install -o root -g root -m 0755 "$DIR/packaging/setup/spoolmill-setup" /usr/local/bin/spoolmill-setup

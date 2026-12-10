@@ -42,7 +42,6 @@ _DATE = r"(\d{4}\.\d{2}\.\d{2})"
 # (system, machine) -> file name pattern in the snapshot folder; group 1 is the date
 PATTERNS = {
     ("linux", "x86_64"): re.compile(rf"OpenSCAD-{_DATE}(?:\.ai\d+)?-x86_64\.AppImage"),
-    ("linux", "aarch64"): re.compile(rf"OpenSCAD-{_DATE}(?:\.ai\d+)?-aarch64\.AppImage"),
     ("windows", "x86_64"): re.compile(rf"OpenSCAD-{_DATE}-x86-64\.zip"),
     ("darwin", "any"): re.compile(rf"OpenSCAD-{_DATE}\.dmg"),
 }
@@ -59,7 +58,7 @@ def check_platform() -> tuple[bool, str]:
     key = system_key()
     if key[0] == "linux" and key[1] in ("armv7l", "armv6l", "armhf", "i686", "i386"):
         return False, tr("OpenSCAD needs a 64-bit system. On a Raspberry Pi, install the 64-bit Raspberry Pi OS.")
-    if key not in PATTERNS:
+    if key not in PATTERNS and key != ("linux", "aarch64"):     # ARM Linux: the apt package (see _install_apt)
         return False, tr("OpenSCAD has no version for this computer ({system}).", system=f"{key[0]} {key[1]}")
     return True, ""
 
@@ -103,6 +102,7 @@ class Engine:
         self._found_at = 0.0
         self._versions: dict[str, str] = {}
         self._flags: dict[str, list[str]] = {}
+        self._problems: dict[str, tuple[str, float]] = {}
         self.install_state: dict = {"running": False, "step": "", "percent": 0, "error": ""}
         self._lock = asyncio.Lock()
 
@@ -153,7 +153,8 @@ class Engine:
         custom = (self._setting("gridfinity.openscad", "") or "").strip()
         if custom and Path(custom).is_file():
             found = Install("custom", custom, self.version_of(custom))
-        found = found or self._own() or self._system()
+        # an OpenSCAD the system's package manager keeps up to date (openscad-nightly) beats our own download
+        found = found or self._system() or self._own()
         self._found, self._found_at = found, time.monotonic()
         return found
 
@@ -175,8 +176,28 @@ class Engine:
             "version": inst.version if inst else "", "where": inst.exe if inst else "",
             "can_install": ok, "reason": reason, "download_mb": DOWNLOAD_MB.get(system_key()),
             "too_old": "" if inst else self.old_system_version(),
+            "problem": self.problem(inst) if inst else "",
             "install": dict(self.install_state),
         }
+
+    def problem(self, inst: Install, fresh: bool = False) -> str:
+        """Why this OpenSCAD can't run here (missing library, wrong processor, ...), or "" when it starts."""
+        hit = self._problems.get(inst.exe)
+        if hit and not fresh and time.monotonic() - hit[1] < 60:
+            return hit[0]
+        text, code = "", 0
+        try:
+            r = subprocess.run([inst.exe, "--version"], capture_output=True, text=True, timeout=60, env=_env(inst.env))
+            text, code = (r.stdout or "") + (r.stderr or ""), r.returncode
+        except OSError as e:
+            text, code = str(e), 127
+        except subprocess.SubprocessError as e:
+            text, code = str(e), -1
+        why = explain(text, code) if code else ""
+        if why:
+            log.warning("OpenSCAD %s can't start (%s): %s", inst.exe, code, text[-1000:])
+        self._problems[inst.exe] = (why, time.monotonic())
+        return why
 
     # ------------------------------------------------------------ installing
     async def install(self, client: httpx.AsyncClient | None = None):
@@ -193,36 +214,17 @@ class Engine:
                 ok, reason = check_platform()
                 if not ok:
                     raise OpenScadError(reason)
-                r = await client.get(SNAPSHOTS)
-                if r.status_code != 200:
-                    raise OpenScadError(tr("Couldn't reach openscad.org (HTTP {code})", code=r.status_code))
-                name = newest(r.text, system_key())
-                if not name:
-                    raise OpenScadError(tr("openscad.org has no OpenSCAD for this computer right now"))
-                r = await client.get(SNAPSHOTS + name + ".sha256")
-                sha = parse_sha256(r.text) if r.status_code == 200 else None
-                if not sha:
-                    raise OpenScadError(tr("openscad.org gave no checksum for the download, so it wasn't installed"))
-                self.root.mkdir(parents=True, exist_ok=True)
-                tmp = Path(tempfile.mkdtemp(prefix="openscad-", dir=self.root))
-                try:
-                    file = tmp / name
-                    await self._download(client, SNAPSHOTS + name, file, sha)
-                    st.update(step="unpack", percent=100)
-                    new = tmp / "openscad"
-                    await asyncio.to_thread(self._unpack, file, new, PATTERNS[system_key()].match(name).group(1))
-                    file.unlink(missing_ok=True)
-                    old = self.root / "openscad-old"
-                    shutil.rmtree(old, ignore_errors=True)
-                    if self.own_dir.exists():
-                        self.own_dir.rename(old)
-                    new.rename(self.own_dir)
-                    shutil.rmtree(old, ignore_errors=True)
-                finally:
-                    shutil.rmtree(tmp, ignore_errors=True)
+                if not (system_key()[0] == "linux" and await self._install_apt()):
+                    await self._install_download(client)
                 self._flags.clear()
-                if not self.find(fresh=True):
+                self._versions.clear()
+                self._problems.clear()
+                inst = self.find(fresh=True)
+                if not inst:
                     raise OpenScadError(tr("The download didn't contain OpenSCAD"))
+                why = await asyncio.to_thread(self.problem, inst, True)
+                if why:
+                    raise OpenScadError(why)
                 st.update(step="done")
             except OpenScadError as e:
                 st.update(error=str(e))
@@ -235,6 +237,56 @@ class Engine:
                 st["running"] = False
                 if own:
                     await client.aclose()
+
+    async def _install_apt(self) -> bool:
+        """Linux: install the package openscad-nightly from OpenSCAD's apt repository through Spoolmill's root
+        helper (packaging/osupdate). False when this computer has no helper that can (old install, not apt)."""
+        from ..osupdate import helper as H
+        if not H.command():
+            return False
+        self.install_state.update(step="apt", percent=0)
+        try:
+            await H.call("openscad", timeout=2400)
+        except H.HelperError as e:
+            if e.code in ("no_helper", "no_sudo", "unknown_command", "no_apt", "arch", "unsupported_os"):
+                log.info("OpenSCAD: no apt install through the helper (%s %s)", e.code, e.detail)
+                return False
+            raise OpenScadError(tr("Couldn't install OpenSCAD: {e}", e=e.detail or e.code)) from e
+        return True
+
+    async def _install_download(self, client: httpx.AsyncClient):
+        """The newest official snapshot for this computer from files.openscad.org, SHA-256 checked, unpacked."""
+        st = self.install_state
+        st.update(step="download", percent=0)
+        if system_key() == ("linux", "aarch64"):
+            raise OpenScadError(no_download_text())
+        r = await client.get(SNAPSHOTS)
+        if r.status_code != 200:
+            raise OpenScadError(tr("Couldn't reach openscad.org (HTTP {code})", code=r.status_code))
+        name = newest(r.text, system_key())
+        if not name:
+            raise OpenScadError(tr("openscad.org has no OpenSCAD for this computer right now"))
+        r = await client.get(SNAPSHOTS + name + ".sha256")
+        sha = parse_sha256(r.text) if r.status_code == 200 else None
+        if not sha:
+            raise OpenScadError(tr("openscad.org gave no checksum for the download, so it wasn't installed"))
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix="openscad-", dir=self.root))
+        try:
+            file = tmp / name
+            await self._download(client, SNAPSHOTS + name, file, sha)
+            st.update(step="unpack", percent=100)
+            new = tmp / "openscad"
+            await asyncio.to_thread(self._unpack, file, new, PATTERNS[system_key()].match(name).group(1))
+            file.unlink(missing_ok=True)
+            old = self.root / "openscad-old"
+            shutil.rmtree(old, ignore_errors=True)
+            if self.own_dir.exists():
+                self.own_dir.rename(old)
+            new.rename(self.own_dir)
+            shutil.rmtree(old, ignore_errors=True)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     async def _download(self, client: httpx.AsyncClient, url: str, dest: Path, sha: str):
         h = hashlib.sha256()
@@ -308,6 +360,9 @@ class Engine:
         inst = self.find()
         if not inst:
             raise OpenScadError(tr("OpenSCAD isn't installed yet"))
+        why = await asyncio.to_thread(self.problem, inst)
+        if why:
+            raise OpenScadError(why)
         args = [inst.exe, *await asyncio.to_thread(self.flags, inst), "-o", str(out)]
         for k, v in defines.items():
             args += ["-D", f"{k}={v}"]
@@ -330,6 +385,8 @@ class Engine:
             raise
         tail = (text or b"").decode("utf-8", "replace")[-6000:]
         if proc.returncode or not out.exists() or out.stat().st_size < 100:
+            log.warning("OpenSCAD failed (code %s) on %s: %s", proc.returncode, scad.name, tail[-2000:])
+            self._problems.pop(inst.exe, None)
             raise OpenScadError(explain(tail, proc.returncode))
         return tail
 
@@ -344,12 +401,43 @@ def explain(output: str, code: int | None) -> str:
             return tr("OpenSCAD is missing a system library ({lib}). On Raspberry Pi OS, Debian or Ubuntu, run: "
                       "sudo apt install {pkg}", lib=lib, pkg=pkg)
         return tr("OpenSCAD is missing a system library ({lib}).", lib=lib)
+    if code == 127 or "no such file or directory" in low or "exec format error" in low:
+        return tr("OpenSCAD can't start on this computer: {error}", error=_last_line(output) or tr("the program wasn't found"))
     if "parser error" in low:
         return tr("This OpenSCAD is too old for Gridfinity Rebuilt. Let Spoolmill install its own copy instead.")
     for line in reversed(output.splitlines()):
         if line.startswith("ERROR"):
             return tr("OpenSCAD stopped: {error}", error=line[:300])
+    line = _last_line(output)
+    if line:
+        return tr("OpenSCAD couldn't make the model (code {code}): {error}", code=code, error=line)
     return tr("OpenSCAD couldn't make the model (code {code})", code=code)
+
+
+def _last_line(output: str) -> str:
+    """The last line that says something (not OpenSCAD's ECHO/progress lines)."""
+    for line in reversed((output or "").splitlines()):
+        line = line.strip()
+        if line and not line.startswith(("ECHO", "TRACE", "Geometries", "Rendering", "Total rendering", "Top level",
+                                         "Vertices", "Halfedges", "Edges", "Facets", "Volumes", "Simple", "Status",
+                                         "Genus", "   ")):
+            return line[:300]
+    return ""
+
+
+def install_script() -> Path | None:
+    """install.sh of this Spoolmill folder (git installs and the Raspberry Pi image), when there is one."""
+    p = Path(__file__).resolve().parents[2] / "install.sh"
+    return p if p.is_file() else None
+
+
+def no_download_text() -> str:
+    script = install_script()
+    if script:
+        return tr("OpenSCAD isn't offered as a download for this computer. Run this once in a terminal on it, and "
+                  "Spoolmill's installer adds it: sudo {cmd}", cmd=str(script))
+    return tr("OpenSCAD isn't offered as a download for this computer. Install the package openscad-nightly from "
+              "OpenSCAD's apt repository (see openscad.org/downloads).")
 
 
 def _env(extra: dict) -> dict:

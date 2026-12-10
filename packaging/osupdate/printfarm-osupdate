@@ -10,6 +10,8 @@ unit, so restarting Spoolmill never interrupts a half-installed package.
   printfarm-osupdate install < json    {"eeprom": bool}: start installing in the background (JSON {"started": true})
   printfarm-osupdate progress          how the install is going (JSON)
   printfarm-osupdate reboot            restart the computer
+  printfarm-osupdate openscad          install OpenSCAD (development snapshot, package openscad-nightly) from
+                                       OpenSCAD's own apt repository, for Gridfinity and Make (JSON {"installed": ...})
 
 Installed by install.sh as /usr/local/sbin/printfarm-osupdate (root-owned) with a sudoers rule for the Spoolmill user
 that allows exactly this program. It takes no package names or options from its caller: only the switch above.
@@ -24,7 +26,7 @@ import subprocess
 import sys
 import time
 
-VERSION = 1
+VERSION = 2
 STATE_DIR = os.environ.get("OSUPDATE_STATE_DIR", "/var/lib/printfarm-osupdate")
 STATE = os.path.join(STATE_DIR, "state.json")
 LOG = os.path.join(STATE_DIR, "install.log")
@@ -181,7 +183,7 @@ def running() -> bool:
 def status() -> dict:
     return {"version": VERSION, "manager": manager(), "eeprom": bool(shutil.which("rpi-eeprom-update")),
             "model": model(), "os": os_name(), "running": running(), "reboot_required": reboot_flag(),
-            "systemd": os.path.isdir("/run/systemd/system")}
+            "systemd": os.path.isdir("/run/systemd/system"), "openscad": True}
 
 
 def check() -> dict:
@@ -343,6 +345,114 @@ def reboot() -> dict:
     return {"rebooting": True}
 
 
+# ---------------------------------------------------------------------------------------------- OpenSCAD
+# OpenSCAD's development snapshots as apt packages, from the repository the OpenSCAD project points to on
+# openscad.org/downloads (openSUSE Build Service, home:t-paul). Gridfinity Rebuilt needs a newer OpenSCAD than the
+# distributions ship, and the snapshot AppImages miss system libraries on a plain system (and don't exist for ARM).
+OBS = "https://download.opensuse.org/repositories/home:/t-paul/"
+# The same files straight from openSUSE's own server, without the mirror redirect: used when a mirror is
+# half-synced (its .deb no longer matches the index, "File has unexpected size ... Mirror sync in progress?").
+OBS_ORIGIN = "https://downloadcontent.opensuse.org/repositories/home:/t-paul/"
+OPENSCAD_KEY = "/etc/apt/keyrings/openscad-nightly.asc"
+OPENSCAD_LIST = "/etc/apt/sources.list.d/openscad-nightly.list"
+
+
+def os_release() -> dict:
+    out = {}
+    try:
+        with open("/etc/os-release") as f:
+            for ln in f:
+                if "=" in ln:
+                    k, v = ln.rstrip("\n").split("=", 1)
+                    out[k] = v.strip().strip('"')
+    except OSError:
+        pass
+    return out
+
+
+def openscad_repos(rel: dict, raspberry: bool) -> list[str]:
+    """The repository folders to try for this system, best first, e.g. ["Raspbian_13", "Debian_13"].
+
+    Raspberry Pi OS (64-bit) is Debian underneath, so Debian's build is the fallback when the Raspbian
+    folder is broken for a while (it happens: a half-synced mirror). Empty: not offered."""
+    ids = [rel.get("ID", "")] + rel.get("ID_LIKE", "").split()
+    ver = rel.get("VERSION_ID", "")
+    if (raspberry or "raspbian" in ids) and ver in ("12", "13"):
+        return [f"Raspbian_{ver}", f"Debian_{ver}"]
+    if ids[0] == "debian" and ver in ("12", "13"):
+        return [f"Debian_{ver}"]
+    if ids[0] == "ubuntu" and re.fullmatch(r"\d\d\.\d\d", ver):
+        return [f"xUbuntu_{ver}"]
+    return []
+
+
+def apt_error(r) -> str:
+    """The line that says what went wrong in apt's output (it ends with a generic hint)."""
+    lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+    for ln in lines:
+        if ln.startswith(("E: Failed to fetch", "Err:")) or "unexpected size" in ln or "Hash Sum mismatch" in ln:
+            return ln[:300]
+    return (lines or [""])[-1][:300]
+
+
+def openscad_from(repo: str, base: str = OBS) -> str:
+    """Add the repository and install openscad-nightly from it: "" when it worked, else apt's error."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(base.replace("/home:/", "/home:") + repo + "/Release.key", timeout=60) as r:
+            key = r.read(200_000)
+    except OSError as e:
+        return f"{repo}: {str(e)[:300]}"
+    if b"BEGIN PGP PUBLIC KEY BLOCK" not in key:
+        return f"{repo}: no key"
+    os.makedirs(os.path.dirname(OPENSCAD_KEY), mode=0o755, exist_ok=True)
+    with open(OPENSCAD_KEY, "wb") as f:
+        f.write(key)
+    os.chmod(OPENSCAD_KEY, 0o644)
+    with open(OPENSCAD_LIST, "w") as f:
+        f.write(f"deb [signed-by={OPENSCAD_KEY}] {base}{repo}/ /\n")
+    err = ""
+    for attempt in range(3):     # the mirrors are sometimes half-synced for a minute: try again
+        if attempt:
+            time.sleep(30)
+            run(["apt-get", "clean"], timeout=120)
+        r = run(["apt-get", "update", "-q", *APT_OPTS], timeout=900)
+        if r.returncode == 0:
+            r = run(["apt-get", "install", "-y", "-q", "--no-install-recommends", *APT_OPTS, "openscad-nightly"],
+                    timeout=1800)
+            if r.returncode == 0:
+                return ""
+        err = apt_error(r)
+    return f"{repo} ({base.split('/')[2]}): {err}"
+
+
+def openscad() -> dict:
+    if manager() != "apt":
+        raise Fail("no_apt")
+    arch = run(["dpkg", "--print-architecture"], timeout=30).stdout.strip()
+    if arch not in ("amd64", "arm64"):
+        raise Fail("arch", arch)
+    raspberry = os.path.exists("/etc/rpi-issue") or "raspberry" in model().lower()
+    repos = openscad_repos(os_release(), raspberry)
+    if not repos:
+        raise Fail("unsupported_os", os_name())
+    errors = []
+    for repo, base in [(r, b) for b in (OBS, OBS_ORIGIN) for r in repos]:
+        err = openscad_from(repo, base)
+        if not err:
+            break
+        errors.append(err)
+    else:
+        try:
+            os.remove(OPENSCAD_LIST)     # don't leave a broken source behind: it would break every apt update
+        except OSError:
+            pass
+        run(["apt-get", "update", "-q", *APT_OPTS], timeout=900)
+        raise Fail("install_failed", " | ".join(errors)[:600])
+    path = shutil.which("openscad-nightly") or "/usr/bin/openscad-nightly"
+    return {"installed": True, "path": path, "repo": repo}
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "status"
     if cmd == "run-install":
@@ -364,6 +474,8 @@ def main(argv: list[str]) -> int:
             out = progress()
         elif cmd == "reboot":
             out = reboot()
+        elif cmd == "openscad":
+            out = openscad()
         else:
             raise Fail("unknown_command")
         print(json.dumps(out))

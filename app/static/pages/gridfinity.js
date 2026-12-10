@@ -160,7 +160,7 @@ function drawOut() {
   if (!box) return;
   const st = S.st;
   const big = `<div class="alert warn" id="gf-big" hidden>${icon("alert")}<span>${t("This is bigger than most print beds (about 25 cm). Make it as two or more smaller pieces.")}</span></div>`;
-  if (!st.installed) { drawInstall(box); return; }
+  if (!st.installed || (st.problem && !S.job)) { drawInstall(box); return; }
   const job = S.job;
   if (!job) {
     box.innerHTML = `${big}<div class="gf-idle"><p>${t("Pick the size and make it. You see it here in 3D before it goes to the library or the queue.")}</p>
@@ -230,15 +230,28 @@ async function save(queue) {
 function drawInstall(box) {
   const st = S.st, ins = st.install || {};
   if (ins.running) {
-    const label = ins.step === "unpack" ? t("Unpacking …") : t("Downloading OpenSCAD … {p}%", { p: ins.percent || 0 });
-    box.innerHTML = `<div class="gf-idle"><p>${label}</p><div class="bar"><i style="width:${ins.step === "unpack" ? 100 : ins.percent || 2}%"></i></div></div>`;
+    if (ins.step === "apt") {
+      box.innerHTML = `<div class="gf-idle"><p><span class="spinner"></span> ${t("Installing OpenSCAD …")}</p>
+        <p class="hint">${t("It comes as a package from OpenSCAD's own source. This takes a minute or two.")}</p></div>`;
+    } else {
+      const label = ins.step === "unpack" ? t("Unpacking …") : t("Downloading OpenSCAD … {p}%", { p: ins.percent || 0 });
+      box.innerHTML = `<div class="gf-idle"><p>${label}</p><div class="bar"><i style="width:${ins.step === "unpack" ? 100 : ins.percent || 2}%"></i></div></div>`;
+    }
     clearTimeout(pollTimer);
     pollTimer = setTimeout(async () => {
       if (!$("#gf-out")) return;
       try { S.st = await api("/api/gridfinity/status"); } catch { /* try again */ }
-      if (S.st.installed) toast(t("OpenSCAD is installed"), "ok");
+      if (S.st.installed && !S.st.problem && !S.st.install?.running) toast(t("OpenSCAD is installed"), "ok");
       drawOut();
     }, 1000);
+    return;
+  }
+  if (st.installed && st.problem) {
+    box.innerHTML = `<div class="gf-idle"><div class="alert warn">${icon("alert")}<span>${esc(st.problem)}</span></div>
+      ${isOwner() && st.can_install ? `<button class="btn primary" id="gf-install">${icon("download")}${t("Install OpenSCAD again")}</button>` : ""}
+      ${!isOwner() ? `<p class="hint">${t("Ask the owner of Spoolmill to install it.")}</p>` : ""}</div>`;
+    const b = $("#gf-install");
+    if (b) b.onclick = async () => { const r = await act(() => api("/api/gridfinity/install", { method: "POST" })); if (r) { S.st = { ...S.st, ...r }; drawOut(); } };
     return;
   }
   const old = st.too_old ? `<p class="hint">${t("This computer has OpenSCAD {v}, which is too old for these models.", { v: esc(st.too_old) })}</p>` : "";

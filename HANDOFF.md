@@ -113,10 +113,21 @@ What it does today (all merged to `main`):
   It also uses a path the owner types or an OpenSCAD on the computer from 2024 or newer, and adds `--backend=manifold`
   and binary STL when `--help` lists them. One part is made at a time (`nice`), kept a day in `<data>/gridfinity/made`
   (the same choices again are instant), shown in 3D with `plateView`, then "Save to library" (folder and tag Gridfinity)
-  or "Add to queue". API `/api/gridfinity/...`; operators may make and save, only owners install. CI job `gridfinity`
-  (tests.yml) installs the real snapshot on x86_64 and ARM64 and renders a bin and a baseplate
-  (`python -m app.gridfinity install <dir>`). Not tried on a real Pi, Windows or Mac yet; the snapshot file names for
-  Windows (`-x86-64.zip`) and Mac (`.dmg`) come from other projects' scripts, not from our own run.
+  or "Add to queue". API `/api/gridfinity/...`; operators may make and save, only owners install.
+  **Where OpenSCAD comes from (fixed 2026-12-10 after Rasmus got "kode 127"):** files.openscad.org has *no current
+  ARM64 snapshot* (only 2021/2023 AppImages), and the x86_64 AppImage is not self-contained (on a plain Debian it
+  stops with "libharfbuzz.so.0 ... not found", exit 127). So on **Linux** (Pi, Debian, Ubuntu, both arches) OpenSCAD is
+  the apt package **`openscad-nightly`** from OpenSCAD's own repository (openSUSE Build Service `home:t-paul`,
+  `Raspbian_12/13`, `Debian_12/13`, `xUbuntu_<ver>`; a Pi falls back to the Debian folder when the Raspbian one is half-synced, and a failed install removes the source again; key in `/etc/apt/keyrings/openscad-nightly.asc`). The root helper
+  `printfarm-osupdate openscad` (VERSION 2) adds the repository and installs it (3 tries: the mirrors are sometimes
+  mid-sync); install.sh runs it (so the Pi image has it), the Dockerfile does the same with `Debian_13`, and the
+  "Install OpenSCAD" button calls it through sudo. Without a new helper: x86_64 falls back to the AppImage download,
+  ARM says to run `sudo <folder>/install.sh` once (safe to run again). **Windows** (zip) and **Mac** (dmg) still
+  download the snapshot; both checked in CI. Found programs are probed with `--version` (`Engine.problem()`, shown on
+  the page and in Make before you press Make), and every failure says why (missing library + apt package, "can't
+  start", or OpenSCAD's last line), never just a code. CI: job `gridfinity` (snapshot on Linux x86, Windows, Mac) and
+  `gridfinity-apt` (the helper in Debian 12/13, Raspberry Pi OS 12/13 and Ubuntu 24.04 containers, x86 and ARM), both
+  render a bin and a baseplate and the Make live tests. Still not tried on Rasmus' real Pi.
 - Make (page "Make" / "Lav selv", `#/make`, queue module; branch `generators`, 2026-12-10). More generators on the
   Gridfinity OpenSCAD engine, all from existing open source models: **Label** (name plate, shelf edge, Gridfinity bin
   tab sized 42 x units - 6 mm x 11 mm, or own size; raised/cut-in text, screw/hang holes or a magnet pocket, raised
