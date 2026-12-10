@@ -118,6 +118,14 @@ What it does today (all merged to `main`):
   version and "Last checked", checks now with a spinner, then "You have the newest version" or the update card with its
   button. A source in `registerUpdateSource()` may give `check()` (app: `POST /api/system/update/check`, system:
   `POST /api/osupdate/check`); `GET /api/system/notice` returns `checked_at`. Printer firmware has no check of its own.
+- Light/dark switch (branch `theme-toggle`, 2026-12-10, Rasmus asked for an easy way to switch): a sun/moon button in
+  the menu bar next to the update icon (desktop sidebar top, phone top bar), one tap flips light <-> dark; Settings → Appearance
+  has Light / Dark / Same as device (default). Saved per browser in localStorage `spoolmill.theme`, so a phone and a PC can
+  differ. `static/theme-boot.js` (plain script in `<head>` of index.html and request.html, so a dark choice never flashes
+  light) sets `<html data-theme="light|dark">`; every former `@media (prefers-color-scheme: dark)` rule is now
+  `[data-theme="dark"] …` (style, polish, grafit, pictures, inhouse CSS, request-brand.js). `static/theme.js` has the button
+  and picker. Not switched: `pwa/offline.html` and the inhouse "not available" page still follow the device; an open 3D
+  view keeps its colours until reopened. Screenshots in project files `tema-knap/`.
 - Polish (PR #87, then branch `less-ai-look`, 2026-12-10): Rasmus found the first premium version (glows, coloured
   stripes, running lights, count-up) "nice but too AI", so it was cut back to details that carry information: flat
   surfaces, shadow only on toasts/dialogs/drawer, an accent border on printing cards, tabular numbers, skeleton lines for

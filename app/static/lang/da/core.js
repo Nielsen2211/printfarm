@@ -657,4 +657,12 @@ export default {
   "Every price in Spoolmill: spools, cost per print, statistics, orders and invoices.": "Alle priser i Spoolmill: ruller, pris pr. print, statistik, ordrer og fakturaer.",
   "Which currency do you use?": "Hvilken valuta bruger du?",
   "For every price in Spoolmill: spools, cost per print, statistics and invoices.": "Til alle priser i Spoolmill: ruller, pris pr. print, statistik og fakturaer.",
+  // light/dark mode (theme.js, Settings)
+  "Switch to light mode": "Skift til lyst tema",
+  "Switch to dark mode": "Skift til mørkt tema",
+  "Appearance": "Udseende",
+  "Light": "Lyst",
+  "Dark": "Mørkt",
+  "Same as device": "Som enheden",
+  "Light or dark. The sun/moon button at the top switches too. Saved in this browser only.": "Lyst eller mørkt. Sol/måne-knappen øverst skifter også. Gemmes kun i denne browser.",
 };

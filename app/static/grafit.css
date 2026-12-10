@@ -104,7 +104,7 @@ td { padding: .55rem 1rem; }
 .choice .brand-mono { padding: 0; background: #ed6b21; border-color: transparent; color: #fff; font-weight: 800; font-size: 1.35rem; letter-spacing: -.02em; }
 .brand-tm { font-size: .78rem; margin: .8rem 0 0; }
 .brand-tm a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-@media (prefers-color-scheme: dark) { .choice .brand-logo:not(.brand-mono) { background: #eceef0; border-color: transparent; } }
+[data-theme="dark"] .choice .brand-logo:not(.brand-mono) { background: #eceef0; border-color: transparent; }
 
 /* the update button sits in the dark sidebar */
 .sidebar .upd-btn { color: var(--side-ink-2); }
@@ -112,3 +112,14 @@ td { padding: .55rem 1rem; }
 .sidebar .upd-btn.has { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
 .sidebar .upd-btn.has:hover { background: var(--accent); color: var(--accent-ink); }
 .sidebar .upd-dot { border-color: var(--side-bg); }
+
+/* light/dark button next to the update icon (theme.js); the menu bar is dark in both modes */
+.theme-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: var(--side-ink-2); cursor: pointer; }
+.sidebar .theme-btn:hover { background: var(--side-hover); color: var(--side-ink); }
+.theme-btn .i { display: block; width: 19px; height: 19px; }
+@media (max-width: 760px) { .theme-btn { width: 40px; height: 40px; border-radius: 11px; } .theme-btn .i { width: 21px; height: 21px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .theme-btn:is(:hover, :focus-visible) .i-sun { transform: rotate(45deg); }
+  .theme-btn:is(:hover, :focus-visible) .i-moon { transform: rotate(-18deg); }
+}

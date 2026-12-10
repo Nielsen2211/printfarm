@@ -27,10 +27,8 @@
   .pic-big .ppic-lg { width: 160px; height: 160px; margin: 0 auto; }
   .ppic-lg { width: 84px; height: 84px; }
 }
-@media (prefers-color-scheme: dark) {
-  .ppic { background: linear-gradient(180deg, #f4f5f8, #e3e6ee); border-color: transparent; }
-  .ppic-none { background: var(--bg-2); }
-}
+[data-theme="dark"] .ppic { background: linear-gradient(180deg, #f4f5f8, #e3e6ee); border-color: transparent; }
+[data-theme="dark"] .ppic-none { background: var(--bg-2); }
 .pic-opts .grow { flex: 1; min-width: 0; }
 
 /* Small pictures in lists (printerThumb in pictures.js): printer list, queue, history, statistics, maintenance,
@@ -66,7 +64,7 @@ table .pwith .ppic-sm { width: 40px; height: 40px; }
 .blogo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .blogo.lg { width: 26px; height: 26px; padding: 3px; border-radius: 6px; }
 .blogo.lg.wide { width: 52px; }
-@media (prefers-color-scheme: dark) { .blogo { background: #eceef0; border-color: transparent; } }
+[data-theme="dark"] .blogo { background: #eceef0; border-color: transparent; }
 .pmodel > span:last-child { min-width: 0; }
 @media (max-width: 560px) { .pwith .pmodel > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30vw; }
   table .pwith .ppic-sm { width: 34px; height: 34px; } table .pwith { gap: .45rem; } }

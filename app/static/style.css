@@ -51,22 +51,21 @@
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1e1f22; --bg-2: #2b2d31; --panel: #26282c; --ink: #e8e9eb; --ink-2: #a6abb2; --ink-3: #737881;
-    --line: #35383d; --line-2: #45484e; --bar-bg: #2e3035;
-    --side-bg: #18191b; --side-line: #0f1011; --side-ink: #eceef0; --side-ink-2: #9ca1a8; --side-hover: #2a2c30;
-    --accent: #22b2e3; --accent-2: #3cc0ec; --accent-ink: #0d1a20; --accent-soft: #163543;
-    --hero: #1597c4;
-    --printing: #22b2e3; --printing-bg: #163543;
-    --done: #5cc26e;     --done-bg: #1b3322;
-    --ready: #a6abb2;    --ready-bg: #26282c;
-    --paused: #f0a83a;   --paused-bg: #3a2c14;
-    --failed: #f06a5e;   --failed-bg: #3e1e1b;
-    --offline: #737881;  --offline-bg: #2b2d31;
-    --shadow-sm: none; --shadow: none; --shadow-lg: 0 24px 60px -20px rgba(0,0,0,.7);
-    --dim: rgba(0, 0, 0, .66); --dim-soft: rgba(0, 0, 0, .5);
-  }
+/* Dark mode: theme-boot.js sets <html data-theme> from the device or the sun/moon button. */
+:root[data-theme="dark"] {
+  --bg: #1e1f22; --bg-2: #2b2d31; --panel: #26282c; --ink: #e8e9eb; --ink-2: #a6abb2; --ink-3: #737881;
+  --line: #35383d; --line-2: #45484e; --bar-bg: #2e3035;
+  --side-bg: #18191b; --side-line: #0f1011; --side-ink: #eceef0; --side-ink-2: #9ca1a8; --side-hover: #2a2c30;
+  --accent: #22b2e3; --accent-2: #3cc0ec; --accent-ink: #0d1a20; --accent-soft: #163543;
+  --hero: #1597c4;
+  --printing: #22b2e3; --printing-bg: #163543;
+  --done: #5cc26e;     --done-bg: #1b3322;
+  --ready: #a6abb2;    --ready-bg: #26282c;
+  --paused: #f0a83a;   --paused-bg: #3a2c14;
+  --failed: #f06a5e;   --failed-bg: #3e1e1b;
+  --offline: #737881;  --offline-bg: #2b2d31;
+  --shadow-sm: none; --shadow: none; --shadow-lg: 0 24px 60px -20px rgba(0,0,0,.7);
+  --dim: rgba(0, 0, 0, .66); --dim-soft: rgba(0, 0, 0, .5);
 }
 
 * { box-sizing: border-box; }
@@ -125,7 +124,7 @@ small { font-size: .82em; color: var(--ink-3); }
 .logo .i { width: 18px; height: 18px; stroke-width: 2.2; }
 /* The app's logo (static/brand.js): Spoolmill's flat mark, or the company's own logo once one is set. */
 :root { --mark-bg: #1c1e21; --mark-fg: #ffffff; --mark-nz: #19a8d8; }
-@media (prefers-color-scheme: dark) { :root { --mark-bg: #eceef0; --mark-fg: #1c1e21; --mark-nz: #1597c4; } }
+:root[data-theme="dark"] { --mark-bg: #eceef0; --mark-fg: #1c1e21; --mark-nz: #1597c4; }
 /* the sidebar is dark in both modes, so the mark is light on it */
 .sidebar { --mark-bg: #eceef0; --mark-fg: #1c1e21; --mark-nz: #1597c4; }
 .pf-mark { display: block; width: 100%; height: 100%; }
@@ -135,7 +134,8 @@ small { font-size: .82em; color: var(--ink-3); }
 .app-logo.has-img.wide { max-width: 168px; }
 .app-logo img { display: block; height: 100%; min-height: 0; width: auto; max-width: 100%; object-fit: contain; }
 .brand:has(.app-logo.wide) > span:not(.app-logo) { display: none; }
-@media (prefers-color-scheme: dark) { .app-logo.has-img { background: #fff; border-radius: 8px; padding: 4px 8px; } .app-logo.lg.has-img, .app-logo.md.has-img { padding: 8px 14px; border-radius: 12px; } }
+[data-theme="dark"] .app-logo.has-img { background: #fff; border-radius: 8px; padding: 4px 8px; }
+[data-theme="dark"] :is(.app-logo.lg, .app-logo.md).has-img { padding: 8px 14px; border-radius: 12px; }
 .app-logo.lg { width: 72px; height: 72px; margin: 0 auto 1.5rem; }
 .app-logo.md { width: 56px; height: 56px; margin: .2rem auto 1rem; }
 .app-logo.lg.has-img { width: auto; height: 64px; max-width: 280px; }
