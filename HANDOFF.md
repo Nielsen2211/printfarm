@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-08, version 0.5.1.
+and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.1.
 
 ## 1. What Spoolmill is
 
@@ -92,6 +92,14 @@ What it does today (all merged to `main`):
   app key; Nexprint is search only. Each site is a small `ModelSource` in `app/findmodels/sites.py`, registered with
   `register_source()`; the sites are unofficial endpoints (as the OrcaSlicer model-search plugin uses), so a site can
   break at any time and then shows a one-line note instead of results.
+  Before a search the page shows "Popular right now" (branch `model-popular`, 2026-12-10, Rasmus found the empty page
+  dull): up to 12 trending models per enabled site, mixed, plus "Try: Benchy, Gridfinity, ..." chips that search the
+  English word. `ModelSource.popular()` (optional; a site without it is listed under a quiet "Not shown" line),
+  `GET /api/models/popular?sources=`, good answers kept 30 min (`POPULAR_FOR`). Endpoints, all unverified on the real
+  sites (the sandbox can't reach them): Printables GraphQL `morePrints(ordering: "-likes_count_7_days")`, then
+  `-popularity`, `-likes_count`; MakerWorld `search-service/select/design/nav?navKey=Trending`, then `design2` with
+  `orderBy=hotScore`; Thingiverse official `/popular` (needs the key); Makeronline and Nexprint an empty-keyword search.
+  When no site answers, the page shows "Search the model sites" with the same chips.
 - Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
   Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".
@@ -315,7 +323,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 10. **Find models on the real internet** (branch `model-search`). The cloud sandbox can't reach the sites, so every
    site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
    fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
-   If a site has changed, fix its class in `app/findmodels/sites.py`. Next ideas: Thangs and Cults3D (Cults has an
+   If a site has changed, fix its class in `app/findmodels/sites.py`. Also open Find models without searching and
+   check which sites fill "Popular right now"; for a site under "Not shown", find the request its own front page makes
+   (browser dev tools, Network) and put it in that class's `popular()`. Next ideas: Thangs and Cults3D (Cults has an
    official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
 11. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community
    open-bambu-networking plugin does for OrcaSlicer). It signs commands with Bambu Studio's extracted key, needs the

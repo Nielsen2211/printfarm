@@ -86,6 +86,10 @@ def create_router(app: FastAPI) -> APIRouter:
         only = [s for s in sources.split(",") if s] or None
         return await finder.search(q, only)
 
+    @r.get("/popular")
+    async def popular(sources: str = ""):
+        return await finder.popular([s for s in sources.split(",") if s] or None)
+
     @r.get("/thumb")
     async def thumb(src: str, u: str = Query(..., max_length=2000)):
         try:

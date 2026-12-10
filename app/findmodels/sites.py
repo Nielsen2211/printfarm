@@ -3,6 +3,8 @@
 None of these sites has a partnership with Spoolmill. Printables, MakerWorld, Makeronline and Nexprint are asked the
 same things their own web pages ask; Thingiverse has an official API that needs a key. Any of them can change or
 close these without notice, so every call fails softly: one site failing never stops the others.
+The popular lists (``popular()``) try the forms the sites' own front pages use, one after the other, and give up
+quietly: the page then shows the other sites' lists and a one-line note.
 Endpoints as measured by the MIT-licensed OrcaSlicer-Model-Search-Plugin (github.com/tommasobbianchi), autumn 2026.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ CC_URL = {
     "CC BY-NC-ND": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
 }
 LIMIT = 30
+POPULAR = 12          # models per site on the page before a search
 
 
 def _hit(source, id, name, *, author="", thumbnail="", url="", license="", downloads=None, likes=None) -> Hit:
@@ -49,6 +52,9 @@ class Printables(ModelSource):
               " items { id name slug image { filePath } license { name } user { publicUsername } } } }")
     FILES = "query Files($id: ID!) { print(id: $id) { stls { id name } } }"
     DETAIL = "query Detail($id: ID!) { print(id: $id) { summary images { filePath } } }"
+    POPULAR_Q = ("query Popular($limit: Int!, $ordering: String) { morePrints(limit: $limit, ordering: $ordering) {"
+                 " items { id name slug image { filePath } license { name } user { publicUsername } } } }")
+    ORDERINGS = ("-likes_count_7_days", "-popularity", "-likes_count")   # trending first, then all-time popular
     LINK = ("mutation Link($id: ID!, $printId: ID!) { getDownloadLink(id: $id, printId: $printId, fileType: stl,"
             " source: model_detail) { ok output { link } } }")
 
@@ -62,8 +68,26 @@ class Printables(ModelSource):
 
     async def search(self, client, query, account):
         data = await self._gql(client, self.SEARCH, {"query": query, "limit": LIMIT})
+        return self._hits((data.get("searchPrints2") or {}).get("items"))
+
+    async def popular(self, client, account):
+        err = None
+        for ordering in self.ORDERINGS:
+            try:
+                data = await self._gql(client, self.POPULAR_Q, {"limit": POPULAR, "ordering": ordering})
+            except SourceError as e:
+                err = e
+                continue
+            hits = self._hits((data.get("morePrints") or {}).get("items"))
+            if hits:
+                return hits
+        if err:
+            raise err
+        return []
+
+    def _hits(self, items):
         out = []
-        for it in ((data.get("searchPrints2") or {}).get("items") or []):
+        for it in items or []:
             path = (it.get("image") or {}).get("filePath") or ""
             out.append(_hit(self.id, it.get("id"), it.get("name"),
                             author=(it.get("user") or {}).get("publicUsername", ""),
@@ -109,8 +133,33 @@ class MakerWorld(ModelSource):
     async def search(self, client, query, account):
         r = await client.get(f"{self.API}/search-service/select/design2",
                              params={"keyword": query, "limit": str(LIMIT)}, headers=self._h())
+        return self._hits(need_json(r, self.name).get("hits"))
+
+    async def popular(self, client, account):
+        # the "Trending" tab of makerworld.com, else the search sorted by how hot a model is
+        tries = [(f"{self.API}/search-service/select/design/nav",
+                  {"navKey": "Trending", "offset": "0", "limit": str(POPULAR)}),
+                 (f"{self.API}/search-service/select/design2",
+                  {"keyword": "", "orderBy": "hotScore", "limit": str(POPULAR)})]
+        err = None
+        for url, params in tries:
+            try:
+                body = need_json(await client.get(url, params=params, headers=self._h()), self.name)
+            except SourceError as e:
+                err = e
+                continue
+            hits = self._hits(body.get("hits") if isinstance(body, dict) else None)
+            if hits:
+                return hits[:POPULAR]
+        if err:
+            raise err
+        return []
+
+    def _hits(self, items):
         out = []
-        for it in (need_json(r, self.name).get("hits") or []):
+        for it in items or []:
+            if not isinstance(it, dict) or not it.get("id"):
+                continue
             lic = it.get("license") or ""
             out.append(_hit(self.id, it.get("id"), it.get("title"),
                             author=(it.get("designCreator") or {}).get("name", ""), thumbnail=it.get("cover", ""),
@@ -184,9 +233,20 @@ class Thingiverse(ModelSource):
         r = await client.get(f"{self.API}/search/{quote(query)}", params={"type": "things", "per_page": LIMIT},
                              headers=self._h(account))
         body = need_json(r, self.name)
-        hits = body.get("hits") if isinstance(body, dict) else body
+        return self._hits(body.get("hits") if isinstance(body, dict) else body)
+
+    async def popular(self, client, account):
+        if not account:
+            raise NeedsLogin("Add your {site} key to search it.", site=self.name)
+        r = await client.get(f"{self.API}/popular", params={"per_page": POPULAR}, headers=self._h(account))
+        body = need_json(r, self.name)
+        return self._hits(body.get("hits") if isinstance(body, dict) else body)[:POPULAR]
+
+    def _hits(self, items):
         out = []
-        for it in hits or []:
+        for it in items or []:
+            if not isinstance(it, dict):
+                continue
             out.append(_hit(self.id, it.get("id"), it.get("name"), author=(it.get("creator") or {}).get("name", ""),
                             thumbnail=it.get("preview_image") or it.get("thumbnail", ""),
                             url=it.get("public_url") or f"https://www.thingiverse.com/thing:{it.get('id')}",
@@ -238,9 +298,17 @@ class Makeronline(ModelSource):
             out.append(base)
         return out
 
-    async def search(self, client, query, account):
+    async def popular(self, client, account):
+        # an empty search is the site's own front list; its "hot" order first, else the order it picks itself
+        for order in ("hot", ""):
+            hits = await self.search(client, "", account, size=POPULAR, order=order)
+            if hits:
+                return hits[:POPULAR]
+        return []
+
+    async def search(self, client, query, account, size=LIMIT, order=""):
         r = await client.post(f"{self.BASE}/api/search/model", json={
-            "keyword": query, "page": 1, "page_size": LIMIT, "order": "", "search": 1, "weight": 1, "print_type": 0,
+            "keyword": query, "page": 1, "page_size": size, "order": order, "search": 1, "weight": 1, "print_type": 0,
             "category_id": "", "color": "", "license": "", "award": "", "exclusive": "", "is_free": ""},
             headers={"User-Agent": BROWSER_UA})
         body = need_json(r, self.name)
@@ -313,9 +381,12 @@ class Nexprint(ModelSource):
     can_download = False
     BASE = "https://www.nexprint.com"
 
-    async def search(self, client, query, account):
+    async def popular(self, client, account):
+        return (await self.search(client, "", account, size=POPULAR))[:POPULAR]
+
+    async def search(self, client, query, account, size=LIMIT):
         r = await client.get(f"{self.BASE}/gateway/api/v1/model-library-server/model-base-info/search",
-                             params={"keyword": query, "pageNo": "1", "pageSize": str(LIMIT)},
+                             params={"keyword": query, "pageNo": "1", "pageSize": str(size)},
                              headers={"User-Agent": BROWSER_UA})
         body = need_json(r, self.name)
         if body.get("code") != 0:
