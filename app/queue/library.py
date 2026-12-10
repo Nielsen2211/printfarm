@@ -462,6 +462,14 @@ class Library:
         meta.update(fields)
         self.db.execute("UPDATE library_files SET meta = ? WHERE id = ?", (json.dumps(meta), fid))
 
+    def meta(self, fid: int) -> dict:
+        """A file's whole metadata (empty for an unknown file)."""
+        r = self.db.one("SELECT meta FROM library_files WHERE id = ?", (fid,))
+        try:
+            return json.loads(r["meta"] or "{}") if r else {}
+        except ValueError:
+            return {}
+
     def add_key(self, fid: int, key: str, keep: int = 20):
         """Remember that ``fid`` is the result of slicing with ``key`` (meta ``auto_keys``, see app/slicer/autoslice.py)."""
         r = self.db.one("SELECT meta FROM library_files WHERE id = ?", (fid,))

@@ -14,6 +14,7 @@ from ..i18n import tr
 from . import profiles as P
 from . import engine as E
 from . import tuning as T
+from ..generators import tune
 from .engine import Engine, SlicerError, explain_exit, result_json
 from .models import check_place, cube_stl, place_mesh
 
@@ -376,6 +377,13 @@ class SliceService:
             if not results:
                 log.warning("OrcaSlicer made no file: %s", text[-2000:])
                 raise SlicerError(tr("OrcaSlicer finished but made no file"))
+            tower = tune.clean(self.library.meta(f["id"]).get("tower"))
+            if tower:                      # a calibration tower: each section gets its own value
+                for result in results:
+                    try:
+                        await asyncio.to_thread(tune.apply, result, tower)
+                    except tune.TuneError as e:
+                        raise SlicerError(str(e)) from None
             ids = []
             for result in results:
                 v = await asyncio.to_thread(self.library.add, result, result.name, j["folder"])

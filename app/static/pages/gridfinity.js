@@ -17,10 +17,11 @@ try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}"), { job: nul
 const remember = () => localStorage.setItem(KEY, JSON.stringify({ kind: S.kind, bin: S.bin, baseplate: S.baseplate }));
 
 registerPage({
-  id: "gridfinity", title: "Gridfinity", icon: "grid", order: 24, module: "queue",
+  id: "gridfinity", title: "Gridfinity", icon: "grid", order: 24, module: "queue", nav: false, navAs: "make",
   match: /^gridfinity$/,
   render(main) {
-    main.innerHTML = pageHead(t("Gridfinity"), t("Make boxes and baseplates for drawers in the 42 mm Gridfinity grid.")) +
+    main.innerHTML = pageHead(t("Gridfinity"), t("Make boxes and baseplates for drawers in the 42 mm Gridfinity grid."),
+      `<a class="btn ghost" href="#/make">${icon("back")}${t("All generators")}</a>`) +
       `<div id="gf-root"><div class="empty"><span class="spinner"></span></div></div>`;
     let alive = true;
     load().then(() => alive && draw());
