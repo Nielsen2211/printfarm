@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.1 (Windows self-update merged after it; needs a release).
+and `DESIGN.md` (the UI components). Status as of 2026-12-10, version 0.5.2.2 (Windows self-update + spacing fix; needs a release, v0.5.2 is the newest published).
 
 ## 1. What Spoolmill is
 
@@ -338,7 +338,9 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
 
 ## 6. Open and next work (in priority order)
 
-1. **Publish release v0.5.2.** v0.5.0, v0.5.0.1 and v0.5.1 are published. 0.5.2 is the big update after 0.5.1:
+1. **Publish release v0.5.2.2** (Windows updates itself #94, spacing under title bars #95; 0.5.2.1 was never published):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.2.2&target=main&title=Spoolmill%200.5.2.2
+   Older note: **v0.5.2** is published. v0.5.0, v0.5.0.1 and v0.5.1 are published. 0.5.2 is the big update after 0.5.1:
    new icons (#83), popular models in Find models (#84), bigger UI (#85), "Check for updates" button (#86),
    premium polish: depth, live status glow, skeletons, toasts, soft page change (#87). Version bumped in its own PR.
    Rasmus presses Publish at
