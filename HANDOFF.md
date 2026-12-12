@@ -80,6 +80,26 @@ What it does today (all merged to `main`):
 - Remote access: Tailscale guide, one-click public link (Tailscale Funnel or Cloudflare Tunnel, login always required).
 - Business (optional): products, production runs, stock, orders, packing/box maths, labels, price calculator,
   quotes, invoices, credit notes (PDF).
+- Capacity calendar (Business → Calendar, `#/business/calendar`; branch `capacity-calendar`, 2026-12-12, Rasmus asked
+  for realistic delivery dates across all orders together). `app/business/capacity.py` plays every open production run
+  and every open order's missing items forward on the same printers with the queue's own `planner.simulate`, so two
+  runs no longer both say "done Friday". It counts only printers that can print now (offline, paused, error, on hold
+  are listed under "Not counted"; Business setting `capacity_printers` limits it to some printers, empty = all), uses
+  what each one still prints, plates waiting to be cleared, plate changers and the queue's working hours / rounds.
+  Order: what is in the print queue first (queue order, also non-business jobs), then everything else earliest
+  deadline first. Pace per product: median of its last successful plates (queue runs of its business runs, else
+  print jobs matching `file_match`), else the file's estimate, else "minutes per plate", else 2 h. Products that
+  failed plates before get that share extra (max 50 %). Paused runs are not planned. Leftover of runs not tied to an
+  order covers open orders of the same product (the order is ready when the run has made its units).
+  API: `GET /api/business/capacity?days=14` (demands, orders with finish / state ok|risk|late|none|unknown /
+  slack_days, days with plates, units, printer load and deadlines, `at_risk`), and
+  `GET /api/business/capacity/ask?product_id=&qty=&by=` ("Can we make it?": free stock first, then the date after
+  everything else and if it went first, which deliveries that would make late, and how many are ready by `by`).
+  The run cards, the overview and the order page now show the calendar's date (link to the calendar), and the
+  overview warns when deliveries won't make their deadline. Tests: `tests/test_capacity.py`.
+  Not done: holidays/days off (only the queue's weekly rounds), a per-printer "production only" flag beyond
+  `capacity_printers` (no UI for it yet), and checking against a real farm's numbers. Screenshots in project files
+  `kapacitet/`.
 - In-house production (optional profile): colleagues request parts on `/request` with their own accounts,
   the print room approves, usage per department, QR labels.
 - Install: Pi image (Raspberry Pi Imager manifest), Windows/Mac/Linux installers, `get.sh`, `install.sh`, Docker,

@@ -1,6 +1,7 @@
 """REST API for the business module: /api/business/..."""
 from __future__ import annotations
 
+from datetime import date
 from functools import wraps
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 from dataclasses import replace
 
 from ..settings import MODULES, Module, register_module
+from .capacity import Capacity
 from .service import BusinessError, BusinessService
 from ..i18n import tr
 
@@ -25,6 +27,7 @@ class SettingsIn(BaseModel):
     next_order_number: int | None = Field(None, ge=1)
     order_prefix: str | None = Field(None, max_length=10)
     sender: dict | None = None
+    capacity_printers: list[int] | None = None
 
 
 class ProductIn(BaseModel):
@@ -325,6 +328,23 @@ def register(app: FastAPI, db, manager) -> BusinessService:
     @_errors
     def delete_box(bid: int):
         svc.delete_box(bid)
+
+    # ---- capacity calendar (capacity.py) ----------------------------
+    @r.get("/capacity")
+    def capacity(days: int = 14):
+        return Capacity(svc).calendar(max(1, min(days, 90)))
+
+    @r.get("/capacity/ask")
+    @_errors
+    def capacity_ask(product_id: int, qty: int, by: str | None = None):
+        if qty < 1 or qty > 1_000_000:
+            raise BusinessError(tr("Quantity must be at least 1"), 400)
+        if by:
+            try:
+                date.fromisoformat(by)
+            except ValueError:
+                raise BusinessError(tr("Invalid date"), 400)
+        return Capacity(svc).ask(product_id, qty, by or None)
 
     @r.post("/boxes/plan")
     @_errors

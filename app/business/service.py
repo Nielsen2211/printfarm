@@ -27,6 +27,7 @@ DEFAULT_SETTINGS = {
     "filament_price_per_kg": 180.0,
     "next_order_number": 1001,
     "order_prefix": "",
+    "capacity_printers": [],  # printers the capacity calendar counts; empty = all
     "sender": {"name": "", "address": "", "zip": "", "city": "", "country": "Danmark", "phone": "", "email": ""},
 }
 

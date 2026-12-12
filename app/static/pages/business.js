@@ -8,6 +8,7 @@ import { withSymbol, currencySelect } from "../money.js";
 import { onMessage } from "../store.js";
 import { registerSetupStep } from "../setup.js";
 import { renderCalc, renderDocs, renderDoc, salesOverview, orderInvoiceButton } from "../business-sales.js";
+import { renderCalendar, loadCapacity, runDates, orderDate, statePill, fmtWhen } from "../business-capacity.js";
 
 export const B = { settings: null, path: "", el: null, queue: null, library: undefined, hold: false };
 
@@ -17,6 +18,7 @@ const PAGES = [
   ["quotes", "Quotes & invoices", "edit"],
   ["products", "Products", "box"],
   ["runs", "Production", "layers"],
+  ["calendar", "Calendar", "clock"],
   ["stock", "Stock", "grid"],
   ["orders", "Orders", "edit"],
   ["shipping", "Shipping", "upload"],
@@ -112,6 +114,7 @@ async function renderBusiness(path = "", quiet = false) {
     else if (page === "quotes") await (id && /^\d+$/.test(id) ? renderDoc(main, +id) : renderDocs(main, id));
     else if (page === "products") await (id ? renderProductPage(main, +id) : renderProducts(main));
     else if (page === "runs") await renderRuns(main);
+    else if (page === "calendar") await renderCalendar(main);
     else if (page === "stock") await renderStock(main);
     else if (page === "orders") await (id === "new" ? orderForm(null) : id ? renderOrder(main, +id) : renderOrders(main));
     else if (page === "shipping") await renderShipping(main);
@@ -176,7 +179,9 @@ export const field = (name, label, { type = "text", value = "", hint = "", attrs
 
 // ---------------------------------------------------------------- overview
 async function renderOverview(main) {
-  const [ov, products, boxes] = await Promise.all([api("/api/business/overview"), api("/api/business/products"), api("/api/business/boxes")]);
+  const [ov, products, boxes, cap] = await Promise.all([api("/api/business/overview"), api("/api/business/products"),
+    api("/api/business/boxes"), loadCapacity(1)]);
+  ov.runs = runDates(cap, ov.runs);
   const s = B.settings;
   const steps = [
     [products.length > 0, t("Create your first product"), "#/business/products", t("E.g. a hook or a figure, with how many fit on a plate.")],
@@ -194,6 +199,9 @@ async function renderOverview(main) {
     ${next ? `<a class="biz-nextstep" href="${next[2]}" ${next[2] === "#settings" ? 'data-settings="1"' : ""}>
       <span class="biz-nextstep-n">${t("{n} of {m}", { n: done, m: steps.length })}</span>
       <span><strong>${next[1]}</strong><span class="hint">${next[3]}</span></span>${icon("chevron")}</a>` : ""}
+    ${cap?.at_risk ? `<a class="biz-nextstep cap-risk" href="#/business/calendar">${icon("alert")}
+      <span><strong>${cap.at_risk === 1 ? t("1 delivery won't make its deadline") : t("{n} deliveries won't make their deadline", { n: cap.at_risk })}</strong>
+      <span class="hint">${t("See the capacity calendar.")}</span></span>${icon("chevron")}</a>` : ""}
     <section class="stats biz-gap">
       ${statCard(t("In production"), ov.runs.length, ov.runs.length ? t("{n} pcs missing", { n: num(ov.runs.reduce((a, r) => a + r.remaining, 0)) }) : "", "#/business/runs", "printing", "layers")}
       ${statCard(t("Ready to pack"), ov.to_pack.length, ov.waiting.length ? t("{n} waiting for items", { n: ov.waiting.length }) : "", "#/business/shipping", "success", "box")}
@@ -423,7 +431,8 @@ function adjustForm(p) {
 
 // ---------------------------------------------------------------- production runs
 async function renderRuns(main) {
-  const [runs, ov] = await Promise.all([api("/api/business/runs"), api("/api/business/overview")]);
+  const [all, ov, cap] = await Promise.all([api("/api/business/runs"), api("/api/business/overview"), loadCapacity(1)]);
+  const runs = runDates(cap, all);
   B.queue = ov.queue_available;
   const open = runs.filter((r) => ["active", "paused", "planned"].includes(r.status));
   const closed = runs.filter((r) => !["active", "paused", "planned"].includes(r.status));
@@ -454,7 +463,7 @@ function runCard(r) {
     <div class="bar st-${r.late ? "paused" : r.status === "paused" ? "paused" : "printing"}"><i style="width:${r.progress}%"></i></div>
     <dl class="kv biz-run-kv">
       <dt>${t("Missing")}</dt><dd>${num(r.remaining)} ${t("pcs")} · ${plural(r.plates_left, "plate", "plates")}</dd>
-      ${r.eta ? `<dt>${t("Done approx.")}</dt><dd>${fmtEta(r.eta)}${r.printers > 1 ? ` <span class="hint">(${r.printers} ${t("printers")})</span>` : ""}</dd>` : ""}
+      ${r.eta ? `<dt>${t("Done approx.")}</dt><dd>${r.cal ? `<a href="#/business/calendar">${fmtEta(r.eta)}</a>` : fmtEta(r.eta)}${r.printers > 1 && !r.cal ? ` <span class="hint">(${r.printers} ${t("printers")})</span>` : ""}</dd>` : ""}
       ${r.due_date ? `<dt>${t("Deadline")}</dt><dd class="${r.late ? "biz-warn" : ""}">${fmtDay(r.due_date)}${r.late ? ` · ${t("won't make it")}` : ""}</dd>` : ""}
       ${r.queued ? `<dt>${t("In the print queue")}</dt><dd>${r.queue_printing ? `${r.queue_printing} ${t("printing now")} · ` : ""}${plural(r.queue_remaining, "plate waiting", "plates waiting")}</dd>` : ""}
       ${r.scrap || r.plates_failed ? `<dt>${t("Quality")}</dt><dd>${num(r.scrap)} ${t("scrapped")} · ${plural(r.plates_failed, "failed plate", "failed plates")}</dd>` : ""}
@@ -695,7 +704,11 @@ async function orderForm(o) {
 
 async function renderOrder(main, id) {
   const o = await api(`/api/business/orders/${id}`);
-  const plan = o.status === "open" ? await api(`/api/business/orders/${id}/boxes`).catch((e) => ({ error: e.message })) : null;
+  const [plan, cap] = await Promise.all([
+    o.status === "open" ? api(`/api/business/orders/${id}/boxes`).catch((e) => ({ error: e.message })) : null,
+    o.state === "waiting" ? loadCapacity(1) : null]);
+  const when = orderDate(cap, o.id);
+  o.runs = runDates(cap, o.runs);
   const addr = [o.company, o.customer, o.address, `${o.zip} ${o.city}`.trim(), !isHome(o.country) ? o.country : ""].filter(Boolean);
   main.innerHTML = `<div class="page-head"><a class="btn sm" href="#/business/orders">← ${t("Orders")}</a>
       <h1>${t("Order")} #${esc(o.number)}</h1>${pill(ORDER_STATE[o.state])}<span class="spacer"></span>
@@ -716,6 +729,8 @@ async function renderOrder(main, id) {
           <dt>${t("Created")}</dt><dd>${fmtDateTime(o.created_at)}</dd>
           ${o.channel ? `<dt>${t("Channel")}</dt><dd>${esc(o.channel)}</dd>` : ""}
           ${o.due_date ? `<dt>${t("Ship by")}</dt><dd>${fmtDay(o.due_date)}</dd>` : ""}
+          ${when ? `<dt>${t("Ready approx.")}</dt><dd><a href="#/business/calendar">${when.finish ? fmtWhen(when.finish) : t("Not planned")}</a>
+            ${when.state !== "ok" && when.state !== "none" ? statePill(when.state) : ""}</dd>` : ""}
           ${o.packed_at ? `<dt>${t("Packed")}</dt><dd>${fmtDateTime(o.packed_at)}</dd>` : ""}
           ${o.shipped_at ? `<dt>${t("Shipped")}</dt><dd>${fmtDateTime(o.shipped_at)}</dd>` : ""}
           ${o.carrier ? `<dt>${t("Carrier")}</dt><dd>${esc(o.carrier)}</dd>` : ""}
