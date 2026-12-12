@@ -1,4 +1,4 @@
-__version__ = "0.5.4.1"
+__version__ = "0.5.5"
 
 import os as _os
 
