@@ -341,6 +341,16 @@ class QueueService:
                         " WHERE i.id = ?", (iid,))
         return self._item_view(r, {}, self._active_runs()) if r else None
 
+    def preview_item(self, file_id: int, plate: int = 1) -> dict | None:
+        """The item view a new queue item for ``file_id`` would get, without adding it (for fits() in plans)."""
+        if not self.library.get(file_id):
+            return None
+        row = {"id": 0, "file_id": file_id, "plate": plate, "copies": 1, "done": 0, "failed": 0, "fail_streak": 0,
+               "priority": 0, "position": 0, "held": 0, "hold_reason": None, "printer_id": None, "printer_name": None,
+               "group_name": None, "tag": None, "note": "", "options": "{}", "status": "queued",
+               "created_at": time.time(), "finished_at": None}
+        return self._item_view(row, {}, {})
+
     def _item_view(self, r: dict, files: dict, active: dict) -> dict:
         f = files.get(r["file_id"]) or self.library.get(r["file_id"])
         files[r["file_id"]] = f
