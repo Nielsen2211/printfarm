@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.4.1 (hotfix #105 on top of the published v0.5.4; needs a release).
+and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.5 (hotfix #105 and "Show more" in Find models #107 on top of the published v0.5.4; needs a release).
 
 ## 1. What Spoolmill is
 
@@ -427,8 +427,10 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
    two parts for AMS, more towers from AutoTowers (fan, speed).
 
-1. **Publish release v0.5.4.1** (hotfix Rasmus asked for on 2026-12-12, PR #105; version bumped in its own PR):
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.4.1&target=main&title=Spoolmill%200.5.4.1
+1. **Publish release v0.5.5** (Rasmus asked for it on 2026-12-12; v0.5.4.1 was never published, so 0.5.5 holds both):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.5&target=main&title=Spoolmill%200.5.5
+   - Find models: "Show more" under "Popular right now" before a search (#107).
+   - The 0.5.4.1 hotfix (#105, below).
    - Printer card "Did it finish?": the two answer buttons stuck out of the narrow card (Overview, grafit.css). They now
      get their own row under the temperatures and wrap (`.pcard .foot:has(.btn + .btn)`). Screenshots in project files
      `printerkort-hotfix/`.
