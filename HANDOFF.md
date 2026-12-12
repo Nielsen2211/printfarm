@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.5 (hotfix #105 and "Show more" in Find models #107 on top of the published v0.5.4; needs a release).
+and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.6 (the new mails #110 and #111 on top of the published v0.5.5; needs a release).
 
 ## 1. What Spoolmill is
 
@@ -451,8 +451,12 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
    two parts for AMS, more towers from AutoTowers (fan, speed).
 
-1. **Publish release v0.5.5** (Rasmus asked for it on 2026-12-12; v0.5.4.1 was never published, so 0.5.5 holds both):
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.5&target=main&title=Spoolmill%200.5.5
+1. **Publish release v0.5.6** (Rasmus asked for it on 2026-12-12, version bumped in PR `release-0.5.6`):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.6&target=main&title=Spoolmill%200.5.6
+   - Mails: facts at a glance (printer + model, placement, spools used with grams left, file, time, filament, next on
+     the printer), heading shown once, dark mode, Date/Message-ID headers (#110, #111). Details in section 1.
+   Afterwards check that the release has the Pi image, Windows `.exe`, Mac `.pkg`, Linux `.deb`/`.rpm` and Docker image.
+   v0.5.5 (published 2026-12-12): live 3D preview in Make and Gridfinity #109, plus:
    - Find models: "Show more" under "Popular right now" before a search (#107).
    - The 0.5.4.1 hotfix (#105, below).
    - Printer card "Did it finish?": the two answer buttons stuck out of the narrow card (Overview, grafit.css). They now
