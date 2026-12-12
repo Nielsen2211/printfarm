@@ -73,6 +73,15 @@ What it does today (all merged to `main`):
   Each kind can be turned on/off per recipient; besides prints/errors/filament there are "offline during a print"
   (urgent, `print_offline`), "queue file put on hold" after repeated failures (`queue_item_held`) and "queue is empty"
   (`queue_empty`), all on by default (2026-12-08).
+  E-mails (`app/mailer/templates.py`, branch `mail-better`, 2026-12-12; Rasmus: "not spam and very functional"):
+  a mail about one print shows the heading once, then a facts table (printer, file, print time, filament from
+  `filament_usage` or the file's estimate, "next on this printer" from `QueueService.upcoming`), looked up when the
+  mail is sent via `mail_outbox.job_id` (migration 17). In bundles the facts are one quiet line; the daily summary
+  leaves "next" out (it would be hours old). Dark mode for Apple Mail/Outlook/Thunderbird (`DARK_CSS`, classes
+  `sm-*`; Gmail does its own). Headers: Date, Message-ID on the sender's domain, Auto-Submitted,
+  X-Auto-Response-Suppress, text + HTML. No List-Unsubscribe on purpose: Spoolmill is on the LAN, so a one-click
+  unsubscribe URL can't be reached by Gmail/Outlook; the footer links to the Notifications page instead.
+  Before/after pictures: project files `mail-eksempler/foer` and `mail-eksempler/efter`.
 - Login, sessions, open API `/api/v1` with keys, HTTPS, encrypted printer codes, data retention.
 - More people with a role (optional, PR #50): Settings → Access → People adds a login as Owner, Operator (prints,
   plates, queue, files, spools) or View only. Rules in `app/auth/roles.py`; new features are owner-only for writes

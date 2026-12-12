@@ -172,14 +172,14 @@ class MailService:
             await asyncio.to_thread(transport.send_smtp, cfg, msg)
 
     async def send_rendered(self, to: list[str], subject: str, heading: str, sections, *, intro: str = "",
-                            button=None, footer: str = "", show_times: bool = False) -> None:
+                            button=None, footer: str = "", footer_link=None, show_times: bool = False) -> None:
         """Raises MailError."""
         cfg = self.config()
         if not self.configured:
             raise MailError(tr("Set up the mail server first"))
         brand = self.brand()
         text, html = templates.render({**brand, "logo": bool(brand["logo"])}, heading, sections, intro=intro,
-                                      button=button, footer=footer, show_times=show_times)
+                                      button=button, footer=footer, footer_link=footer_link, show_times=show_times)
         await self.transport(cfg, to, subject, text, html, brand["logo"])
 
     async def send(self, to: str, subject: str, body: str) -> bool:
@@ -223,9 +223,9 @@ class MailService:
         try:
             item = {"title": msg["title"] if msg.get("event") != "test" else tr("Test message"), "body": msg["body"],
                     "url": msg.get("url")}
-            await self.send_rendered(valid_addresses(cfg["to"]), item["title"], item["title"], [("", [item])],
+            await self.send_rendered(valid_addresses(cfg["to"]), item["title"], item["title"], [("", [{**item, "title": "", "url": None}])],
                                      button=(tr("Open Spoolmill"), msg["url"]) if msg.get("url") else None,
-                                     footer=self._footer(cfg))
+                                     footer=self._footer(cfg), footer_link=self._footer_link())
         except (ValueError, MailError) as e:
             from ..notify.channels import SendError
             raise SendError(str(e)) from e
@@ -252,10 +252,10 @@ class MailService:
             after = quiet_until
         else:
             after = now + BATCH_S
-        self.db.execute("INSERT INTO mail_outbox (channel_id, event, printer_id, title, body, url, urgent, digest, "
-                        "created_at, send_after) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                        (ch["id"], event, msg.get("printer_id"), msg["title"], msg.get("body") or "", msg.get("url"),
-                         int(urgent), int(digest), now, after))
+        self.db.execute("INSERT INTO mail_outbox (channel_id, event, printer_id, job_id, title, body, url, urgent, digest, "
+                        "created_at, send_after) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (ch["id"], event, msg.get("printer_id"), msg.get("job_id"), msg["title"], msg.get("body") or "",
+                         msg.get("url"), int(urgent), int(digest), now, after))
         return True
 
     def pending(self, channel_id: int | None = None) -> list[dict]:
@@ -316,17 +316,19 @@ class MailService:
         subject = ""
         try:
             name = self.brand()["name"]
-            items = [{"title": r["title"], "body": r["body"], "url": r["url"], "at": r["created_at"], "event": r["event"]}
-                     for r in batch]
+            single = len(batch) == 1 and not digest
+            items = [{"title": r["title"], "body": r["body"], "url": r["url"], "at": r["created_at"], "event": r["event"],
+                      "facts": self._facts(r, full=single, next_up=not digest)} for r in batch]
             url = self.app_url()
             button = (tr("Open Spoolmill"), url + "/") if url else None
-            if len(items) == 1 and not digest:
+            if single:
                 it = items[0]
                 subject = it["title"]
-                sections = [("", items)]
+                # the heading already says it: the message below shows only the words and the facts
+                sections = [("", [{**it, "title": "", "url": None}])]
                 heading, intro = it["title"], ""
                 if it["url"]:
-                    button = (tr("Open Spoolmill"), it["url"])
+                    button = (tr("Open the printer") if batch[0]["printer_id"] else tr("Open Spoolmill"), it["url"])
             else:
                 if digest:
                     subject = tr("Daily summary from {name}, {date}", name=name, date=templates.fmt_date(now))
@@ -336,7 +338,7 @@ class MailService:
                 sections = self._group(items)
                 intro = self._summary_line(items) if digest else ""
             await self.send_rendered(valid_addresses(cfg["to"]), subject, heading, sections, intro=intro, button=button,
-                                     footer=self._footer(cfg), show_times=len(items) > 1 or digest)
+                                     footer=self._footer(cfg), footer_link=self._footer_link(), show_times=len(items) > 1 or digest)
             return True, None, subject
         except (MailError, ValueError) as e:
             return False, str(e), subject or tr("E-mail")
@@ -375,7 +377,63 @@ class MailService:
         return ", ".join(parts) + "."
 
     def _footer(self, cfg: dict) -> str:
+        if self.app_url():  # the link after it says where to change it
+            return tr("Sent by Spoolmill to {to}.", to=cfg.get("to", ""))
         return tr("Sent by Spoolmill to {to}. Change what you get under Notifications.", to=cfg.get("to", ""))
+
+    def _footer_link(self) -> tuple[str, str] | None:
+        url = self.app_url()
+        return (tr("Change what you get"), url + "/#/notify") if url else None
+
+    def _facts(self, row: dict, full: bool = True, next_up: bool = True) -> list[tuple[str, str]]:
+        """Key facts about the print a message is about, looked up when the mail is sent (so the filament used is
+        known): printer, file, print time, filament, and what the printer prints next. ``full``: a mail with one
+        message; in a bundle only the facts that aren't in the message already. ``next_up``: not in the daily summary,
+        where "next" would be hours old. Never raises."""
+        try:
+            jid = row.get("job_id")
+            if not jid:
+                return []
+            job = self.db.one("SELECT * FROM print_jobs WHERE id = ?", (jid,))
+            if not job:
+                return []
+            out = []
+            if full:
+                p = self.db.get_printer(job["printer_id"]) if job["printer_id"] else None
+                if p:
+                    out.append((tr("Printer"), p["name"]))
+                if job["name"]:
+                    out.append((tr("File"), job["name"]))
+                if job["ended_at"] and job["started_at"]:
+                    out.append((tr("Print time"), templates.fmt_dur(job["ended_at"] - job["started_at"])))
+            grams = self._grams(jid)
+            if grams:
+                out.append((tr("Filament"), tr("{g} g", g=round(grams))))
+            if next_up and row.get("event") == "print_done" and job["printer_id"]:
+                nxt = self._next_on(job["printer_id"])
+                if nxt:
+                    out.append((tr("Next on this printer"), nxt))
+            return out
+        except Exception:  # noqa: BLE001
+            log.exception("mail facts")
+            return []
+
+    def _grams(self, job_id: int) -> float:
+        r = self.db.one("SELECT SUM(grams) AS g FROM filament_usage WHERE job_id = ?", (job_id,))
+        if r and r["g"]:
+            return float(r["g"])
+        try:
+            m = self.db.one("SELECT est_grams FROM filament_job_meta WHERE job_id = ?", (job_id,))
+            return float(sum(json.loads(m["est_grams"] or "[]"))) if m else 0.0
+        except Exception:  # noqa: BLE001  (table missing or odd data)
+            return 0.0
+
+    def _next_on(self, pid: int) -> str | None:
+        queue = getattr(self.state, "queue", None)
+        if not queue:
+            return None
+        nxt = ((queue.upcoming().get("printers") or {}).get(pid) or {}).get("next")
+        return nxt["name"] if nxt else None
 
     # ------------------------------------------------------------------ colleagues (in-house request page)
     def _email_col(self) -> bool:

@@ -649,6 +649,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE stats_job_notes ADD COLUMN cleared_at REAL;
     """,
+    # 17: e-mail: which print a message is about, so the mail can show its facts (file, time, filament, what's next)
+    """
+    ALTER TABLE mail_outbox ADD COLUMN job_id INTEGER;
+    """,
 ]
 
 

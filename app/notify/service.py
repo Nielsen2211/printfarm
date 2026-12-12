@@ -262,7 +262,7 @@ class NotifyService:
                                        "url": self._url(None), "tags": ["white_check_mark"]})
 
     def notify(self, event: str, title: str, body: str, printer_id: int | None = None, now: datetime | None = None,
-               unless: str | None = None):
+               unless: str | None = None, job_id: int | None = None):
         """``unless``: skip recipients that also get that event (it already told them the same thing)."""
         urgent = EVENTS.get(event, (False, False))[0]
         key = (event, printer_id, title)
@@ -274,7 +274,7 @@ class NotifyService:
         p = self.prefs.all()
         quiet = p["quiet_enabled"] and not urgent and in_quiet_hours(now or datetime.now(), p["quiet_start"], p["quiet_end"])
         msg = {"event": event, "title": title, "body": body, "priority": "high" if urgent else "default",
-               "url": self._url(printer_id), "printer_id": printer_id,
+               "url": self._url(printer_id), "printer_id": printer_id, "job_id": job_id,
                "tags": {"print_done": ["white_check_mark"], "print_failed": ["x"], "printer_error": ["warning"],
                         "printer_paused": ["pause_button"], "filament_low": ["spool_of_thread"],
                         "drying_done": ["fire"], "print_offline": ["warning"]}.get(event, self._renderers.get(event, (None, []))[1])}
@@ -320,16 +320,18 @@ class NotifyService:
             if outcome == "success":
                 body = tr("{what} is done after {dur}. Take the print off the plate.", what=what, dur=dur) if dur else \
                     tr("{what} is done. Take the print off the plate.", what=what)
-                self.notify("print_done", tr("{name}: done ✓", name=name), body, pid)
+                self.notify("print_done", tr("{name}: done ✓", name=name), body, pid, job_id=data.get("job_id"))
             elif outcome == "failed":
                 rt = getattr(self.manager, "printers", {}).get(pid)
                 err = (_plain_alert(rt.state) or rt.state.error) if rt else None
                 prog = rt.state.progress if rt else None
                 where = tr(" at {p}%", p=round(prog)) if prog else ""
                 self.notify("print_failed", tr("{name}: print failed", name=name),
-                            tr("{what} failed{where}.", what=what, where=where) + (f" {err.rstrip('.')}." if err else "") + " " + tr("Check the printer."), pid)
+                            tr("{what} failed{where}.", what=what, where=where) + (f" {err.rstrip('.')}." if err else "") + " " + tr("Check the printer."), pid,
+                            job_id=data.get("job_id"))
             elif outcome == "cancelled":
-                self.notify("print_stopped", tr("{name}: print stopped", name=name), tr("{what} was stopped.", what=what), pid)
+                self.notify("print_stopped", tr("{name}: print stopped", name=name), tr("{what} was stopped.", what=what), pid,
+                            job_id=data.get("job_id"))
         elif event == "state_changed":
             new, old = data.get("new"), data.get("old")
             rt = getattr(self.manager, "printers", {}).get(pid)

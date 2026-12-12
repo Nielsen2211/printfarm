@@ -16,7 +16,7 @@ import socket
 import ssl
 import time
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 
 import httpx
 
@@ -47,7 +47,9 @@ def build(cfg: dict, to: list[str], subject: str, text: str, html: str, logo: by
     m["From"] = formataddr((cfg.get("from_name") or "Spoolmill", cfg["from_addr"]))
     m["To"] = ", ".join(to)
     m["Message-ID"] = make_msgid(domain=cfg["from_addr"].rpartition("@")[2] or None)
+    m["Date"] = formatdate(localtime=True)  # a mail without Date counts against it in spam filters
     m["Auto-Submitted"] = "auto-generated"  # no out-of-office replies back to us
+    m["X-Auto-Response-Suppress"] = "All"  # the same for Exchange / Microsoft 365
     m.set_content(text)
     m.add_alternative(html, subtype="html")
     if logo:
