@@ -7,11 +7,11 @@ import { registerPage, go } from "../router.js";
 import { t, LOCALE } from "../i18n.js";
 import { $, $$, api, esc, icon, pageHead, toast } from "../ui.js";
 import { segmented, wireSegmented } from "../queue-common.js";
-import { plateView } from "../viewer3d.js";
+import { livePreview } from "../live-preview.js";
 import { canRun } from "../role.js";
 
 const KEY = "spoolmill.make";
-const S = { list: null, saved: {}, job: null, spools: null };
+const S = { list: null, saved: {}, live: null, spools: null };
 try { S.saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { /* fresh start */ }
 const remember = () => localStorage.setItem(KEY, JSON.stringify(S.saved));
 
@@ -22,7 +22,7 @@ registerPage({
     main.innerHTML = `<div id="mk-root"><div class="empty"><span class="spinner"></span></div></div>`;
     let alive = true;
     load().then(() => { if (alive) gid ? drawOne(main, gid) : drawList(main); });
-    return () => { alive = false; clearTimeout(pollTimer); };
+    return () => { alive = false; S.live?.destroy(); S.live = null; };
   },
 });
 
@@ -51,8 +51,9 @@ function drawOne(main, gid) {
   S.g = g;
   S.spoolId = null;
   S.p = { ...g.defaults, ...(S.saved[gid] || {}) };
-  if (S.job && S.job.generator !== gid) S.job = null;
-  if (S.list.busy && !S.job && S.list.busy.generator === gid) S.job = S.list.busy;
+  S.live?.destroy();
+  S.live = null;
+  S.side = 0;
   const credit = g.credit.url
     ? t("Model: {name} by {by} ({license}).", { name: `<a href="${esc(g.credit.url)}" target="_blank" rel="noopener">${esc(g.credit.name)}</a>`, by: esc(g.credit.by), license: esc(g.credit.license) })
     : t("Model made for Spoolmill ({license}).", { license: esc(g.credit.license) });
@@ -64,10 +65,10 @@ function drawOne(main, gid) {
         <div class="gf-body" id="gf-out"></div></section>
     </div>
     <p class="hint gf-credit">${credit} ${t("Made on this computer with OpenSCAD.")}</p>`;
-  $("#mk-reset").onclick = () => { S.p = { ...g.defaults }; delete S.saved[gid]; remember(); S.job = null; drawForm(); drawOut(); };
+  $("#mk-reset").onclick = () => { S.p = { ...g.defaults }; delete S.saved[gid]; remember(); drawForm(); S.live?.changed(); };
   drawForm();
   drawOut();
-  if (S.job?.state === "running") poll();
+  S.live?.now();
 }
 
 const fills = (g) => g.fields.some((f) => f.fill);
@@ -115,7 +116,7 @@ function drawForm() {
     ${g.tower ? `<p class="hint mk-values" id="mk-values"></p>` : ""}`;
   for (const x of g.fields) if (x.kind === "choice" && x.options.length <= 2) wireSegmented(f, x.key, (v) => { S.p[x.key] = v; changed(); });
   $$("input, select:not(#mk-spool)", f).forEach((x) => { x.oninput = changed; x.onchange = changed; });
-  f.onsubmit = (e) => { e.preventDefault(); make(); };
+  f.onsubmit = (e) => { e.preventDefault(); S.live?.now(); };
   if (fills(g)) spoolPicker();
   shown();
   summary();
@@ -144,8 +145,8 @@ function changed() {
   S.saved[S.g.id] = S.p;
   remember();
   shown();
-  if (S.job && S.job.state !== "running") { S.job = null; drawOut(); }
   summary();
+  S.live?.changed();
 }
 
 // the values of a tower's sections, bottom to top (as app/generators/catalog.py tower_values)
@@ -164,7 +165,7 @@ function summary() {
     const vals = towerValues(S.p), unit = S.g.fields.find((x) => x.key === "start")?.unit || "";
     el.textContent = vals.length ? t("{n} sections, bottom to top: {list}", { n: vals.length, list: vals.map((v) => v.toLocaleString(LOCALE) + (unit === "%" ? " %" : unit ? " " + unit : "")).join(", ") }) : "";
   }
-  const size = S.job?.size_mm;
+  const size = S.live?.job()?.size_mm;
   $("#gf-size").textContent = size ? size.map((v) => (+v).toLocaleString(LOCALE)).join(" × ") + " mm" : "";
 }
 
@@ -229,71 +230,50 @@ function drawOut() {
     summary();
     return;
   }
-  const job = S.job;
-  if (!job) {
-    box.innerHTML = `<div class="gf-idle"><p>${t("Pick your choices and make it. You see it here in 3D before it goes to the library or the queue.")}</p>
-      ${canRun() ? `<button class="btn primary" id="mk-make">${icon(S.g.icon)}${t("Make it")}</button>` : ""}</div>`;
-  } else if (job.state === "running") {
-    box.innerHTML = `<div class="gf-idle"><p><span class="spinner"></span> ${t("Making {name} …", { name: esc(job.name.replace(/\.stl$/, "")) })}</p>
-      <p class="hint">${t("A few seconds on a PC. On a Raspberry Pi it can take a minute or two.")}</p></div>`;
-  } else if (job.state === "failed") {
-    box.innerHTML = `<div class="alert warn">${icon("alert")}<span>${esc(job.error)}</span></div>
-      <div class="btn-row end"><button class="btn" id="mk-make">${icon("refresh")}${t("Try again")}</button></div>`;
-  } else {
-    const note = job.tune?.kind === "pause" ? t("Print it from Spoolmill: the printer pauses when the letters start, so you can put the other filament in. Sliced somewhere else, add the pause there.")
-      : job.tune ? t("Print it from Spoolmill: when it is sliced here, each section gets its own setting. Sliced somewhere else, the tower prints with one setting.")
-      : job.ext === ".3mf" ? t("Open the 3MF in OrcaSlicer or Bambu Studio: the plate is on filament 1 and the letters on filament 2. The print queue prints it in one colour.")
-      : "";
-    const tower = note ? `<div class="alert info">${icon("info")}<span>${note}</span></div>` : "";
-    const ext = job.ext || ".stl";
-    box.innerHTML = `<div class="gf-view" id="gf-view"></div>${tower}
-      <p class="hint gf-made">${esc(job.name)} · ${(job.bytes / 1048576).toFixed(1)} MB${job.seconds ? ` · ${t("made in {s} s", { s: Math.round(job.seconds) })}` : ""}</p>
-      <div class="btn-row end gf-acts">
-        <a class="btn ghost" href="/api/generators/jobs/${job.id}/model${ext}" download="${esc(job.name)}">${icon("download")}${ext === ".3mf" ? t("Download 3MF") : t("Download STL")}</a>
-        ${canRun() ? `<button class="btn" id="mk-lib">${icon("folder")}${t("Save to library")}</button>
-        <button class="btn primary" id="mk-queue">${icon("layers")}${t("Add to queue")}</button>` : ""}</div>`;
+  if (S.live) { summary(); return; }
+  S.live = livePreview(box, {
+    base: "/api/generators",
+    canMake: canRun(),
+    idle: t("Pick your choices and make it. You see it here in 3D before it goes to the library or the queue."),
+    body: () => { readForm(); return { generator: S.g.id, params: S.p }; },
+    url: (job) => `/api/generators/jobs/${job.id}/model.stl`,
     // a small plate around the model, so a 36 mm label isn't a speck on a 256 mm bed
-    const side = Math.max(60, Math.ceil(Math.max(job.size_mm[0], job.size_mm[1]) * 1.3 / 10) * 10);
-    plateView($("#gf-view"), { url: `/api/generators/jobs/${job.id}/model.stl`, name: "preview.stl", bed: [0, 0, side, side, 0] })
-      .catch(() => { const v = $("#gf-view"); if (v) v.innerHTML = `<p class="hint">${t("The 3D view couldn't open. The file is fine; download it to look at it.")}</p>`; });
-    if ($("#mk-lib")) $("#mk-lib").onclick = () => save(false);
-    if ($("#mk-queue")) $("#mk-queue").onclick = () => save(true);
-  }
-  if ($("#mk-make")) $("#mk-make").onclick = make;
+    // (kept while the model still fits it well, so the view doesn't jump at every letter)
+    bed: (job) => {
+      const big = Math.max(job.size_mm[0], job.size_mm[1]);
+      if (!S.side || big * 1.1 > S.side || big * 2.5 < S.side) S.side = Math.max(60, Math.ceil(big * 1.3 / 10) * 10);
+      return [0, 0, S.side, S.side, 0];
+    },
+    foot: footHtml,
+    wire: () => {
+      if ($("#mk-lib")) $("#mk-lib").onclick = () => save(false);
+      if ($("#mk-queue")) $("#mk-queue").onclick = () => save(true);
+    },
+    onJob: summary,
+  });
   summary();
 }
 
-async function make() {
-  readForm();
-  const btn = $("#mk-make");
-  if (btn) btn.disabled = true;
-  try {
-    S.job = await api("/api/generators/make", { method: "POST", body: { generator: S.g.id, params: S.p } });
-  } catch (e) {
-    toast(e.message, "err");
-    if (btn) btn.disabled = false;
-    return;
-  }
-  drawOut();
-  if (S.job.state === "running") poll();
-}
-
-let pollTimer = null;
-function poll() {
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(async () => {
-    if (!$("#gf-out") || !S.job) return;
-    try { S.job = await api(`/api/generators/jobs/${S.job.id}`); } catch { S.job = null; }
-    if (S.job?.state === "running") poll();
-    else { drawOut(); if (matchMedia("(max-width: 900px)").matches) $("#gf-out")?.scrollIntoView({ block: "start", behavior: "smooth" }); }
-  }, 800);
+function footHtml(job) {
+  const note = job.tune?.kind === "pause" ? t("Print it from Spoolmill: the printer pauses when the letters start, so you can put the other filament in. Sliced somewhere else, add the pause there.")
+    : job.tune ? t("Print it from Spoolmill: when it is sliced here, each section gets its own setting. Sliced somewhere else, the tower prints with one setting.")
+    : job.ext === ".3mf" ? t("Open the 3MF in OrcaSlicer or Bambu Studio: the plate is on filament 1 and the letters on filament 2. The print queue prints it in one colour.")
+    : "";
+  const tower = note ? `<div class="alert info">${icon("info")}<span>${note}</span></div>` : "";
+  const ext = job.ext || ".stl";
+  return `${tower}
+    <p class="hint gf-made">${esc(job.name)} · ${(job.bytes / 1048576).toFixed(1)} MB${job.seconds ? ` · ${t("made in {s} s", { s: Math.round(job.seconds) })}` : ""} · ${t("Changes show in 3D by themselves.")}</p>
+    <div class="btn-row end gf-acts">
+      <a class="btn ghost" href="/api/generators/jobs/${job.id}/model${ext}" download="${esc(job.name)}">${icon("download")}${ext === ".3mf" ? t("Download 3MF") : t("Download STL")}</a>
+      ${canRun() ? `<button class="btn" id="mk-lib">${icon("folder")}${t("Save to library")}</button>
+      <button class="btn primary" id="mk-queue">${icon("layers")}${t("Add to queue")}</button>` : ""}</div>`;
 }
 
 async function save(queue) {
   const btns = $$(".gf-acts .btn");
   btns.forEach((b) => { b.disabled = true; });
   try {
-    const r = await api(`/api/generators/jobs/${S.job.id}/save`, { method: "POST", body: { queue } });
+    const r = await api(`/api/generators/jobs/${S.live.job().id}/save`, { method: "POST", body: { queue } });
     if (queue) toast(t("In the queue. It is sliced for the printer that gets it."), "ok");
     else toast(r.file.duplicate ? t("It was already in your library.") : t("Saved in the library."), "ok");
   } catch (e) { toast(e.message, "err"); }

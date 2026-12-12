@@ -7,13 +7,13 @@ import { t, LOCALE } from "../i18n.js";
 import { $, $$, act, api, esc, icon, pageHead, toast } from "../ui.js";
 import { openModal, closeModal } from "../modal.js";
 import { counter, wireCounters, segmented, wireSegmented } from "../queue-common.js";
-import { plateView } from "../viewer3d.js";
+import { livePreview } from "../live-preview.js";
 import { canRun, isOwner } from "../role.js";
 
 const KEY = "spoolmill.gridfinity";
 const BED_MM = 256;    // bigger than this does not fit most printers
-const S = { kind: "bin", bin: null, baseplate: null, job: null, st: null };
-try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}"), { job: null, st: null }); } catch { /* fresh start */ }
+const S = { kind: "bin", bin: null, baseplate: null, live: null, st: null };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}"), { live: null, st: null }); } catch { /* fresh start */ }
 const remember = () => localStorage.setItem(KEY, JSON.stringify({ kind: S.kind, bin: S.bin, baseplate: S.baseplate }));
 
 registerPage({
@@ -25,7 +25,7 @@ registerPage({
       `<div id="gf-root"><div class="empty"><span class="spinner"></span></div></div>`;
     let alive = true;
     load().then(() => alive && draw());
-    return () => { alive = false; clearTimeout(pollTimer); };
+    return () => { alive = false; clearTimeout(pollTimer); S.live?.destroy(); S.live = null; };
   },
 });
 
@@ -34,7 +34,6 @@ async function load() {
   const d = S.st.defaults;
   S.bin = { ...d.bin, ...(S.bin || {}) };
   S.baseplate = { ...d.baseplate, ...(S.baseplate || {}) };
-  if (S.st.busy && !S.job) S.job = S.st.busy;
 }
 
 // ---------------------------------------------------------------- page
@@ -50,11 +49,12 @@ function draw() {
     <p class="hint gf-credit">${t("The models come from {project} by kennetek (MIT licence) and are made on this computer with OpenSCAD.",
       { project: `<a href="https://github.com/kennetek/gridfinity-rebuilt-openscad" target="_blank" rel="noopener">Gridfinity Rebuilt</a>` })}
       ${isOwner() ? `<button class="linkbtn" id="gf-engine">${t("OpenSCAD settings")}</button>` : ""}</p>`;
-  wireSegmented(root, "kind", (v) => { S.kind = v; S.job = null; remember(); drawForm(); drawOut(); });
+  wireSegmented(root, "kind", (v) => { S.kind = v; remember(); drawForm(); S.live?.now(); });
   if ($("#gf-engine")) $("#gf-engine").onclick = engineDialog;
+  S.live?.destroy();
+  S.live = null;
   drawForm();
   drawOut();
-  if (S.job?.state === "running") poll();
 }
 
 const field = (label, body, hint = "") => `<div class="field"><label>${label}</label>${body}${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
@@ -105,7 +105,7 @@ function drawForm() {
   }
   wireCounters(f);
   $$("input, select", f).forEach((x) => { x.oninput = changed; x.onchange = changed; });
-  f.onsubmit = (e) => { e.preventDefault(); make(); };
+  f.onsubmit = (e) => { e.preventDefault(); S.live?.now(); };
   readForm();
   summary();
 }
@@ -130,8 +130,8 @@ function readForm() {
 function changed() {
   readForm();
   remember();
-  if (S.job && S.job.state !== "running") { S.job = null; drawOut(); }
   summary();
+  S.live?.changed();
 }
 
 function dims() {
@@ -160,64 +160,37 @@ function drawOut() {
   if (!box) return;
   const st = S.st;
   const big = `<div class="alert warn" id="gf-big" hidden>${icon("alert")}<span>${t("This is bigger than most print beds (about 25 cm). Make it as two or more smaller pieces.")}</span></div>`;
-  if (!st.installed || (st.problem && !S.job)) { drawInstall(box); return; }
-  const job = S.job;
-  if (!job) {
-    box.innerHTML = `${big}<div class="gf-idle"><p>${t("Pick the size and make it. You see it here in 3D before it goes to the library or the queue.")}</p>
-      ${canRun() ? `<button class="btn primary" id="gf-make">${icon("grid")}${t("Make it")}</button>` : ""}</div>`;
-  } else if (job.state === "running") {
-    box.innerHTML = `${big}<div class="gf-idle"><p><span class="spinner"></span> ${t("Making {name} …", { name: esc(job.name.replace(/\.stl$/, "")) })}</p>
-      <p class="hint">${t("A few seconds on a PC. On a Raspberry Pi it can take a minute or two.")}</p></div>`;
-  } else if (job.state === "failed") {
-    box.innerHTML = `${big}<div class="alert warn">${icon("alert")}<span>${esc(job.error)}</span></div>
-      <div class="btn-row end"><button class="btn" id="gf-make">${icon("refresh")}${t("Try again")}</button></div>`;
-  } else {
-    box.innerHTML = `${big}<div class="gf-view" id="gf-view"></div>
-      <p class="hint gf-made">${esc(job.name)} · ${(job.bytes / 1048576).toFixed(1)} MB${job.seconds ? ` · ${t("made in {s} s", { s: Math.round(job.seconds) })}` : ""}</p>
+  if (!st.installed || st.problem) { S.live?.destroy(); S.live = null; drawInstall(box); return; }
+  if (S.live) { summary(); return; }
+  box.innerHTML = `${big}<div id="gf-live"></div>`;
+  S.live = livePreview($("#gf-live"), {
+    base: "/api/gridfinity",
+    canMake: canRun(),
+    idle: t("Pick the size and make it. You see it here in 3D before it goes to the library or the queue."),
+    body: () => { readForm(); return { kind: S.kind, params: S.kind === "bin" ? S.bin : S.baseplate }; },
+    url: (job) => `/api/gridfinity/jobs/${job.id}/model.stl`,
+    bed: () => null,
+    foot: (job) => `<p class="hint gf-made">${esc(job.name)} · ${(job.bytes / 1048576).toFixed(1)} MB${job.seconds ? ` · ${t("made in {s} s", { s: Math.round(job.seconds) })}` : ""} · ${t("Changes show in 3D by themselves.")}</p>
       <div class="btn-row end gf-acts">
         <a class="btn ghost" href="/api/gridfinity/jobs/${job.id}/model.stl" download="${esc(job.name)}">${icon("download")}${t("Download STL")}</a>
         ${canRun() ? `<button class="btn" id="gf-lib">${icon("folder")}${t("Save to library")}</button>
-        <button class="btn primary" id="gf-queue">${icon("layers")}${t("Add to queue")}</button>` : ""}</div>`;
-    plateView($("#gf-view"), { url: `/api/gridfinity/jobs/${job.id}/model.stl`, name: job.name, bed: null })
-      .catch(() => { const v = $("#gf-view"); if (v) v.innerHTML = `<p class="hint">${t("The 3D view couldn't open. The file is fine; download it to look at it.")}</p>`; });
-    if ($("#gf-lib")) $("#gf-lib").onclick = () => save(false);
-    if ($("#gf-queue")) $("#gf-queue").onclick = () => save(true);
-  }
-  if ($("#gf-make")) $("#gf-make").onclick = make;
+        <button class="btn primary" id="gf-queue">${icon("layers")}${t("Add to queue")}</button>` : ""}</div>`,
+    wire: () => {
+      if ($("#gf-lib")) $("#gf-lib").onclick = () => save(false);
+      if ($("#gf-queue")) $("#gf-queue").onclick = () => save(true);
+    },
+  });
   summary();
-}
-
-async function make() {
-  readForm();
-  const btn = $("#gf-make");
-  if (btn) btn.disabled = true;
-  try {
-    S.job = await api("/api/gridfinity/make", { method: "POST", body: { kind: S.kind, params: S.kind === "bin" ? S.bin : S.baseplate } });
-  } catch (e) {
-    toast(e.message, "err");
-    if (btn) btn.disabled = false;
-    return;
-  }
-  drawOut();
-  if (S.job.state === "running") poll();
+  S.live.now();
 }
 
 let pollTimer = null;
-function poll() {
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(async () => {
-    if (!$("#gf-out") || !S.job) return;
-    try { S.job = await api(`/api/gridfinity/jobs/${S.job.id}`); } catch { S.job = null; }
-    if (S.job?.state === "running") poll();
-    else { drawOut(); if (matchMedia("(max-width: 900px)").matches) $("#gf-out")?.scrollIntoView({ block: "start", behavior: "smooth" }); }
-  }, 800);
-}
 
 async function save(queue) {
   const btns = $$(".gf-acts .btn");
   btns.forEach((b) => { b.disabled = true; });
   try {
-    const r = await api(`/api/gridfinity/jobs/${S.job.id}/save`, { method: "POST", body: { queue } });
+    const r = await api(`/api/gridfinity/jobs/${S.live.job().id}/save`, { method: "POST", body: { queue } });
     if (queue) toast(t("In the queue. It is sliced for the printer that gets it."), "ok");
     else {
       toast(r.file.duplicate ? t("It was already in your library.") : t("Saved in the library, folder Gridfinity."), "ok");
@@ -292,6 +265,6 @@ async function engineDialog() {
   };
   if ($("#gf-upd", m)) $("#gf-upd", m).onclick = async () => {
     const r = await act(() => api("/api/gridfinity/install", { method: "POST" }));
-    if (r) { closeModal(); S.st = { ...S.st, ...r, installed: false }; S.job = null; drawOut(); }
+    if (r) { closeModal(); S.st = { ...S.st, ...r, installed: false }; drawOut(); }
   };
 }

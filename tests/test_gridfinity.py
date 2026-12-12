@@ -30,6 +30,8 @@ if "--version" in a:
 if "--help" in a:
     sys.stderr.write("--backend arg  3D rendering backend\n--export-format arg binstl asciistl\n"); sys.exit(0)
 log = open(sys.argv[0] + ".log", "a"); log.write(" ".join(a) + "\n"); log.close()
+if any("SLOW" in x or x == "gridx=7" for x in a):     # a slow model, for stopping a run half way
+    import time; time.sleep(30)
 if any("gridx=9" in x for x in a):
     print("ERROR: Assertion 'nope' failed in file bins.scad, line 1"); sys.exit(1)
 out = a[a.index("-o") + 1]
@@ -319,3 +321,17 @@ def test_own_openscad_runs_when_the_data_folder_is_relative(tmp_path, monkeypatc
     model.write_text("cube(1);")
     asyncio.run(eng.render(model, {"gridx": "2"}, model.with_suffix(".stl")))
     assert model.with_suffix(".stl").stat().st_size > 100
+
+
+def test_live_preview_replaces_a_part_still_being_made(env):
+    _, c, tmp = env
+    exe = fake_openscad(tmp / "bin")
+    c.put("/api/gridfinity/path", json={"path": str(exe)})
+    slow = c.post("/api/gridfinity/make", json={"kind": "bin", "params": {"width": 7}}).json()
+    assert slow["state"] == "running"
+    assert c.post("/api/gridfinity/make", json={"kind": "bin", "params": {"width": 2}}).status_code == 400
+    new = c.post("/api/gridfinity/make", json={"kind": "bin", "params": {"width": 2}, "replace": True})
+    assert new.status_code == 202, new.text
+    assert c.get(f"/api/gridfinity/jobs/{slow['id']}").json()["state"] == "cancelled"
+    assert wait(c, new.json()["id"])["state"] == "done"
+    assert c.get(f"/api/gridfinity/jobs/{slow['id']}").json()["state"] == "cancelled"

@@ -34,3 +34,17 @@
 .gf-where { overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .82rem; }
 @media (max-width: 900px) { .gf { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .gf-three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* live preview (live-preview.js): the last model stays in view while the new one is made */
+.lp-stage { position: relative; }
+.lp-stage > .gf-view { margin: 0; }
+.lp-badge { position: absolute; top: .55rem; right: .55rem; display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .6rem;
+  border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: .82rem; color: var(--ink-2); pointer-events: none;
+  box-shadow: 0 1px 4px rgb(0 0 0 / .08); }
+.lp-badge .spinner { width: 14px; height: 14px; border-width: 2px; }
+.gf-view.lp-old canvas { opacity: .45; filter: grayscale(.6); transition: opacity .2s; }
+.gf-view .lp-idle { position: absolute; inset: 0; align-content: center; justify-items: center; text-align: center; padding: 1rem; }
+.lp-msg:empty { display: none; }
+.lp-foot { display: grid; gap: .8rem; transition: opacity .2s; }
+.lp-foot:empty { display: none; }
+.lp-foot.lp-stale { opacity: .5; }

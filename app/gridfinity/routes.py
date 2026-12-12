@@ -20,6 +20,7 @@ from .service import GridfinityService
 class MakeIn(BaseModel):
     kind: Literal["bin", "baseplate"]
     params: dict = Field(default_factory=dict)
+    replace: bool = False     # live preview: stop a part still being made and make this one instead
 
 
 class SaveIn(BaseModel):
@@ -90,7 +91,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
     @r.post("/make", status_code=202)
     async def make(body: MakeIn):
         try:
-            return svc.make(body.kind, body.params)
+            return svc.make(body.kind, body.params, replace=body.replace)
         except (P.ParamError, OpenScadError) as e:
             raise HTTPException(400, say(e))
 

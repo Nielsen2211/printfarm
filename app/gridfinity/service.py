@@ -30,7 +30,7 @@ class GridfinityService:
         self.queue = queue
         self._broadcast = broadcast or (lambda msg: None)
         self.jobs: dict[str, dict] = {}
-        self._task: asyncio.Task | None = None
+        self._tasks: dict[str, asyncio.Task] = {}
 
     # ------------------------------------------------------------ jobs
     @staticmethod
@@ -44,11 +44,23 @@ class GridfinityService:
     def busy(self) -> dict | None:
         return next((j for j in self.jobs.values() if j["state"] == "running"), None)
 
-    def make(self, kind: str, raw: dict) -> dict:
-        """Start making a part. Raises ParamError for a bad choice, OpenScadError when it can't run."""
+    def cancel(self, jid: str) -> None:
+        """Stop a part being made (the live preview asked for a newer one); OpenSCAD is killed."""
+        job = self.jobs.get(jid)
+        if job and job["state"] == "running":
+            job.update(state="cancelled", seconds=round(time.time() - job["started"], 1))
+        task = self._tasks.pop(jid, None)
+        if task and not task.done():
+            task.cancel()
+
+    def make(self, kind: str, raw: dict, replace: bool = False) -> dict:
+        """Start making a part. Raises ParamError for a bad choice, OpenScadError when it can't run.
+        ``replace``: stop a part still being made first (the page's live preview changed its mind)."""
         p = P.clean(kind, raw)
         if not self.engine.find():
             raise OpenScadError(tr("OpenSCAD isn't installed yet"))
+        if replace and self.busy():
+            self.cancel(self.busy()["id"])
         if self.busy():
             raise OpenScadError(tr("A part is being made. Wait for it to finish."))
         self._tidy()
@@ -62,17 +74,22 @@ class GridfinityService:
             job.update(state="done", bytes=path.stat().st_size)
             path.touch()
             return self.view(job)
-        self._task = asyncio.create_task(self._run(job, path))
+        task = asyncio.create_task(self._run(job, path))
+        self._tasks[job["id"]] = task
+        task.add_done_callback(lambda _t, jid=job["id"]: self._tasks.pop(jid, None))
         return self.view(job)
 
     async def _run(self, job: dict, path: Path):
         self.work.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".part.stl")
+        # each run has its own working file: a stopped run of the same part may still be cleaning up
+        tmp = path.with_name(f"{path.stem}.{job['id']}.part.stl")
         tmp.unlink(missing_ok=True)
         try:
             await self.engine.render(P.scad_file(job["kind"]), P.defines(job["kind"], job["params"]), tmp)
             tmp.replace(path)
             job.update(state="done", bytes=path.stat().st_size)
+        except asyncio.CancelledError:
+            job.update(state="cancelled")
         except OpenScadError as e:
             job.update(state="failed", error=str(e))
         except Exception as e:     # noqa: BLE001 - the page must hear that it ended
