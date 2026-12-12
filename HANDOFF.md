@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-11, version 0.5.3.1 (0.5.3 + OpenSCAD "code 127" fix #101; needs a release, v0.5.2 is the newest published, 0.5.3 was never published).
+and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.4 (capacity calendar #103; needs a release, v0.5.3.1 is the newest published).
 
 ## 1. What Spoolmill is
 
@@ -421,10 +421,12 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
    two parts for AMS, more towers from AutoTowers (fan, speed).
 
-1. **Publish release v0.5.3.1** (everything since v0.5.2: Gridfinity #97, Make generators #98, labels in two colours #99,
-   Windows updates itself #94, spacing #95, and the OpenSCAD fix #101: OpenSCAD on Pi/Linux from its apt repository,
-   clear errors instead of "code 127". 0.5.2.1, 0.5.2.2 and 0.5.3 were never published; version bumped in its own PR):
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.3.1&target=main&title=Spoolmill%200.5.3.1
+1. **Publish release v0.5.4** (Rasmus asked for 0.5.4 instead of another 0.5.3.x on 2026-12-12: the capacity calendar
+   #103, on top of v0.5.3.1. v0.5.3.1 turned out to be published already on 2026-12-11 with all installers, so it was
+   kept; Claude can't delete releases or tags anyway. Version bumped in its own PR):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.4&target=main&title=Spoolmill%200.5.4
+   v0.5.3.1 (published 2026-12-11): everything since v0.5.2: Gridfinity #97, Make generators #98, labels in two colours
+   #99, Windows updates itself #94, spacing #95, and the OpenSCAD fix #101.
    Older note: **v0.5.2** is published. v0.5.0, v0.5.0.1 and v0.5.1 are published. 0.5.2 is the big update after 0.5.1:
    new icons (#83), popular models in Find models (#84), bigger UI (#85), "Check for updates" button (#86),
    premium polish: depth, live status glow, skeletons, toasts, soft page change (#87). Version bumped in its own PR.
