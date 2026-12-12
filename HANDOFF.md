@@ -5,7 +5,7 @@
 
 This file is for a Claude (or a developer) picking up the project with no earlier context.
 Read it first, then `ARCHITECTURE.md` (how the code is built and the rules for adding features)
-and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.4 (capacity calendar #103; needs a release, v0.5.3.1 is the newest published).
+and `DESIGN.md` (the UI components). Status as of 2026-12-12, version 0.5.4.1 (hotfix #105 on top of the published v0.5.4; needs a release).
 
 ## 1. What Spoolmill is
 
@@ -421,10 +421,18 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    and the printer follows them. Ideas: QR code on spool labels (reuse `qr-3d.js`), two-colour labels as a 3MF with
    two parts for AMS, more towers from AutoTowers (fan, speed).
 
-1. **Publish release v0.5.4** (Rasmus asked for 0.5.4 instead of another 0.5.3.x on 2026-12-12: the capacity calendar
-   #103, on top of v0.5.3.1. v0.5.3.1 turned out to be published already on 2026-12-11 with all installers, so it was
-   kept; Claude can't delete releases or tags anyway. Version bumped in its own PR):
-   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.4&target=main&title=Spoolmill%200.5.4
+1. **Publish release v0.5.4.1** (hotfix Rasmus asked for on 2026-12-12, PR #105; version bumped in its own PR):
+   https://github.com/Nielsen2211/printfarm/releases/new?tag=v0.5.4.1&target=main&title=Spoolmill%200.5.4.1
+   - Printer card "Did it finish?": the two answer buttons stuck out of the narrow card (Overview, grafit.css). They now
+     get their own row under the temperatures and wrap (`.pcard .foot:has(.btn + .btn)`). Screenshots in project files
+     `printerkort-hotfix/`.
+   - OpenSCAD "can't start ... 'data/gridfinity/openscad/squashfs-root/AppRun': No such file or directory" in Gridfinity
+     and every Make generator. Cause: with the default relative data folder `data` (install.sh service, `python run.py`)
+     the own OpenSCAD's path was relative, and `Engine.render` runs it with the model's folder as working folder. The
+     `--version` check has no working folder, so #101 missed it. Now `create_app` and both engines (OpenSCAD, OrcaSlicer)
+     resolve the data folder to an absolute path. CI's real-OpenSCAD job installs into a relative `data` folder.
+     Rule: never pass a path under the data folder to a program run with another `cwd` without making it absolute.
+   v0.5.4 (published 2026-12-12): the capacity calendar #103.
    v0.5.3.1 (published 2026-12-11): everything since v0.5.2: Gridfinity #97, Make generators #98, labels in two colours
    #99, Windows updates itself #94, spacing #95, and the OpenSCAD fix #101.
    Older note: **v0.5.2** is published. v0.5.0, v0.5.0.1 and v0.5.1 are published. 0.5.2 is the big update after 0.5.1:
