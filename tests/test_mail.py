@@ -134,10 +134,13 @@ def test_one_finished_print_shows_its_facts_once(client, outbox):
     client.app.state.notify.prefs.update({"app_url": "http://farm.local:8080"})
     add_person(client)
     db = client.app.state.mail.db
-    pid = db.execute("INSERT INTO printers (name, kind, config, created_at) VALUES ('Bambu 1', 'simulator', '{}', ?)", (time.time(),))
+    pid = db.execute("INSERT INTO printers (name, kind, config, created_at, model, group_name) "
+                     "VALUES ('Bambu 1', 'simulator', '{}', ?, 'P1S', 'Værksted, hylde 2')", (time.time(),))
     jid = db.start_job(pid, "Bracket.3mf", started_at=time.time() - 5400)
     db.end_job(jid, "success")
-    db.execute("INSERT INTO filament_usage (job_id, grams) VALUES (?, 41.6)", (jid,))
+    sid = db.execute("INSERT INTO filament_spools (brand, material, color_name, remaining_g, created_at) "
+                     "VALUES ('Bambu', 'PLA', 'PLA Basic Sort', 612.4, ?)", (time.time(),))
+    db.execute("INSERT INTO filament_usage (job_id, spool_id, grams) VALUES (?, ?, 41.6)", (jid, sid))
 
     async def go():
         client.app.state.notify.notify("print_done", "Bambu 1: done ✓", "Bracket.3mf is done.", pid, job_id=jid)
@@ -146,7 +149,8 @@ def test_one_finished_print_shows_its_facts_once(client, outbox):
     m = outbox[-1]
     assert m["subject"] == "Bambu 1: done ✓"
     assert m["text"].count("Bambu 1: done ✓") == 1  # the heading, not again above the message
-    for line in ("Printer: Bambu 1", "File: Bracket.3mf", "Print time: 1h 30m", "Filament: 42 g"):
+    for line in ("Printer: Bambu 1 (P1S)", "Placement: Værksted, hylde 2", "Spool: Bambu PLA Basic Sort, 612 g left",
+                 "File: Bracket.3mf", "Print time: 1h 30m", "Filament: 42 g"):
         assert line in m["text"], line
     assert "Open the printer" in m["html"] and "http://farm.local:8080/#/notify" in m["html"]
     assert "prefers-color-scheme:dark" in m["html"] and 'name="color-scheme"' in m["html"]

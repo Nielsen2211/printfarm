@@ -74,7 +74,8 @@ What it does today (all merged to `main`):
   (urgent, `print_offline`), "queue file put on hold" after repeated failures (`queue_item_held`) and "queue is empty"
   (`queue_empty`), all on by default (2026-12-08).
   E-mails (`app/mailer/templates.py`, branch `mail-better`, 2026-12-12; Rasmus: "not spam and very functional"):
-  a mail about one print shows the heading once, then a facts table (printer, file, print time, filament from
+  a mail about one print shows the heading once, then a facts table (printer + model, placement (`group_name`),
+  spools used with grams left (Rasmus asked for the location too), file, print time, filament from
   `filament_usage` or the file's estimate, "next on this printer" from `QueueService.upcoming`), looked up when the
   mail is sent via `mail_outbox.job_id` (migration 17). In bundles the facts are one quiet line; the daily summary
   leaves "next" out (it would be hours old). Dark mode for Apple Mail/Outlook/Thunderbird (`DARK_CSS`, classes
