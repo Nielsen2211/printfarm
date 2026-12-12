@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from . import da  # noqa: F401 - registers the Danish texts
 from .service import ModelFinder, say
+from .sites import POPULAR_PAGES
 from .sources import MODEL_ID_RE, SOURCES, NeedsLogin, SourceError
 
 
@@ -87,8 +88,8 @@ def create_router(app: FastAPI) -> APIRouter:
         return await finder.search(q, only)
 
     @r.get("/popular")
-    async def popular(sources: str = ""):
-        return await finder.popular([s for s in sources.split(",") if s] or None)
+    async def popular(sources: str = "", page: int = Query(1, ge=1, le=POPULAR_PAGES)):
+        return await finder.popular([s for s in sources.split(",") if s] or None, page)
 
     @r.get("/thumb")
     async def thumb(src: str, u: str = Query(..., max_length=2000)):

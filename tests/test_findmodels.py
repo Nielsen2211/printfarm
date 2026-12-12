@@ -331,3 +331,51 @@ def test_popular_one_site_and_a_broken_site(env):
     c.post("/api/models/sources/thingiverse/sign-in", json={"secret": "tv-key"})
     r = c.get("/api/models/popular", params={"sources": "thingiverse"}).json()
     assert [h["name"] for h in r["results"]] == ["Clip"]
+
+
+def test_popular_show_more_asks_the_next_page(env):
+    """Before a search, "Show more" asks each site that gave a full page for its next page."""
+    app, c, _ = env
+    asked = []
+
+    def items(start, n):
+        return list(range(start, start + n))
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        host, path = req.url.host, req.url.path
+        if host == "api.printables.com":
+            limit = json.loads(req.content)["variables"]["limit"]
+            asked.append(("printables", limit))
+            n = min(limit, 18)                                       # the site has 18 popular models
+            return httpx.Response(200, json={"data": {"morePrints": {"items": [
+                {"id": str(i), "name": f"P{i}", "slug": "p", "image": None, "license": None, "user": None}
+                for i in items(1, n)]}}})
+        if host == "api.bambulab.com" and path.endswith("/design/nav"):
+            off = int(req.url.params["offset"])
+            asked.append(("makerworld", off))
+            return httpx.Response(200, json={"hits": [{"id": 1000 + i, "title": f"M{i}"} for i in items(off, 12)]})
+        if host == "www.nexprint.com":
+            pg = req.url.params["pageNo"]
+            asked.append(("nexprint", pg))
+            return httpx.Response(200, json={"code": 0, "data": {"pageResult": {"list": [
+                {"modelId": f"n{pg}", "modelName": f"N{pg}"}] if pg == "1" else []}}})
+        return httpx.Response(404)
+
+    app.state.models.transport = httpx.MockTransport(answer)
+    one = c.get("/api/models/popular", params={"sources": "printables,makerworld,nexprint"}).json()
+    rep = {x["id"]: x for x in one["sources"]}
+    assert one["page"] == 1 and len(one["results"]) == 25
+    assert rep["printables"]["more"] and rep["makerworld"]["more"] and not rep["nexprint"]["more"]
+
+    two = c.get("/api/models/popular", params={"sources": "printables,makerworld", "page": 2}).json()
+    names = [h["name"] for h in two["results"]]
+    assert ("printables", 24) in asked and ("makerworld", 12) in asked
+    assert [n for n in names if n.startswith("P")] == [f"P{i}" for i in range(13, 19)]   # the 6 after the first 12
+    assert [n for n in names if n.startswith("M")] == [f"M{i}" for i in range(12, 24)]
+    rep = {x["id"]: x for x in two["sources"]}
+    assert not rep["printables"]["more"] and rep["makerworld"]["more"]
+
+    # a later page with nothing left is not "no popular list": the site just has no more
+    three = c.get("/api/models/popular", params={"sources": "nexprint", "page": 2}).json()
+    assert three["results"] == [] and three["sources"][0]["ok"] and not three["sources"][0]["more"]
+    assert c.get("/api/models/popular", params={"page": 11}).status_code == 422

@@ -32,7 +32,8 @@ CC_URL = {
     "CC BY-NC-ND": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
 }
 LIMIT = 30
-POPULAR = 12          # models per site on the page before a search
+POPULAR = 12          # models per site and page on the page before a search
+POPULAR_PAGES = 10    # "Show more" stops here
 
 
 def _hit(source, id, name, *, author="", thumbnail="", url="", license="", downloads=None, likes=None) -> Hit:
@@ -70,17 +71,18 @@ class Printables(ModelSource):
         data = await self._gql(client, self.SEARCH, {"query": query, "limit": LIMIT})
         return self._hits((data.get("searchPrints2") or {}).get("items"))
 
-    async def popular(self, client, account):
+    async def popular(self, client, account, page=1):
+        # morePrints has no page number we know of, so a later page asks for all models up to it and keeps the last ones
         err = None
         for ordering in self.ORDERINGS:
             try:
-                data = await self._gql(client, self.POPULAR_Q, {"limit": POPULAR, "ordering": ordering})
+                data = await self._gql(client, self.POPULAR_Q, {"limit": POPULAR * page, "ordering": ordering})
             except SourceError as e:
                 err = e
                 continue
             hits = self._hits((data.get("morePrints") or {}).get("items"))
             if hits:
-                return hits
+                return hits[POPULAR * (page - 1):POPULAR * page]
         if err:
             raise err
         return []
@@ -135,12 +137,13 @@ class MakerWorld(ModelSource):
                              params={"keyword": query, "limit": str(LIMIT)}, headers=self._h())
         return self._hits(need_json(r, self.name).get("hits"))
 
-    async def popular(self, client, account):
+    async def popular(self, client, account, page=1):
         # the "Trending" tab of makerworld.com, else the search sorted by how hot a model is
+        offset = str(POPULAR * (page - 1))
         tries = [(f"{self.API}/search-service/select/design/nav",
-                  {"navKey": "Trending", "offset": "0", "limit": str(POPULAR)}),
+                  {"navKey": "Trending", "offset": offset, "limit": str(POPULAR)}),
                  (f"{self.API}/search-service/select/design2",
-                  {"keyword": "", "orderBy": "hotScore", "limit": str(POPULAR)})]
+                  {"keyword": "", "orderBy": "hotScore", "offset": offset, "limit": str(POPULAR)})]
         err = None
         for url, params in tries:
             try:
@@ -235,10 +238,10 @@ class Thingiverse(ModelSource):
         body = need_json(r, self.name)
         return self._hits(body.get("hits") if isinstance(body, dict) else body)
 
-    async def popular(self, client, account):
+    async def popular(self, client, account, page=1):
         if not account:
             raise NeedsLogin("Add your {site} key to search it.", site=self.name)
-        r = await client.get(f"{self.API}/popular", params={"per_page": POPULAR}, headers=self._h(account))
+        r = await client.get(f"{self.API}/popular", params={"per_page": POPULAR, "page": page}, headers=self._h(account))
         body = need_json(r, self.name)
         return self._hits(body.get("hits") if isinstance(body, dict) else body)[:POPULAR]
 
@@ -298,17 +301,17 @@ class Makeronline(ModelSource):
             out.append(base)
         return out
 
-    async def popular(self, client, account):
+    async def popular(self, client, account, page=1):
         # an empty search is the site's own front list; its "hot" order first, else the order it picks itself
         for order in ("hot", ""):
-            hits = await self.search(client, "", account, size=POPULAR, order=order)
+            hits = await self.search(client, "", account, size=POPULAR, order=order, page=page)
             if hits:
                 return hits[:POPULAR]
         return []
 
-    async def search(self, client, query, account, size=LIMIT, order=""):
+    async def search(self, client, query, account, size=LIMIT, order="", page=1):
         r = await client.post(f"{self.BASE}/api/search/model", json={
-            "keyword": query, "page": 1, "page_size": size, "order": order, "search": 1, "weight": 1, "print_type": 0,
+            "keyword": query, "page": page, "page_size": size, "order": order, "search": 1, "weight": 1, "print_type": 0,
             "category_id": "", "color": "", "license": "", "award": "", "exclusive": "", "is_free": ""},
             headers={"User-Agent": BROWSER_UA})
         body = need_json(r, self.name)
@@ -381,12 +384,12 @@ class Nexprint(ModelSource):
     can_download = False
     BASE = "https://www.nexprint.com"
 
-    async def popular(self, client, account):
-        return (await self.search(client, "", account, size=POPULAR))[:POPULAR]
+    async def popular(self, client, account, page=1):
+        return (await self.search(client, "", account, size=POPULAR, page=page))[:POPULAR]
 
-    async def search(self, client, query, account, size=LIMIT):
+    async def search(self, client, query, account, size=LIMIT, page=1):
         r = await client.get(f"{self.BASE}/gateway/api/v1/model-library-server/model-base-info/search",
-                             params={"keyword": query, "pageNo": "1", "pageSize": str(size)},
+                             params={"keyword": query, "pageNo": str(page), "pageSize": str(size)},
                              headers={"User-Agent": BROWSER_UA})
         body = need_json(r, self.name)
         if body.get("code") != 0:

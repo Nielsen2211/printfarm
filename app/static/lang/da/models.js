@@ -5,6 +5,8 @@ addTranslations("da", {
   "Add key": "Tilføj nøgle",
   "Popular right now": "Populært lige nu",
   "Not shown": "Ikke vist",
+  "Show more": "Vis flere",
+  "Spoolmill cannot reach the sites. Check the internet connection.": "Spoolmill kan ikke nå siderne. Tjek internetforbindelsen.",
   "Try": "Prøv",
   "Search the model sites": "Søg på modelsiderne",
   "The sites gave no popular models right now. Search for something instead.": "Siderne gav ingen populære modeller lige nu. Søg efter noget i stedet.",
