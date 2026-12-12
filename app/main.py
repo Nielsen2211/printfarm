@@ -139,7 +139,8 @@ class LanguageMiddleware:
 
 
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
-    data_dir = Path(data_dir or os.environ.get("SPOOLMILL_DATA", "data"))
+    # absolute, so paths stored or passed on (OpenSCAD/OrcaSlicer run with another working folder) still work
+    data_dir = Path(data_dir or os.environ.get("SPOOLMILL_DATA", "data")).resolve()
     apply_pending_restore(data_dir)  # a backup chosen in the app is put in place before the database opens
     db = Database(data_dir / "printfarm.db")
     manager = PrinterManager(db)

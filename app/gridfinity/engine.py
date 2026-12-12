@@ -95,7 +95,7 @@ class Install:
 
 class Engine:
     def __init__(self, data_dir: Path, get_setting=None):
-        self.root = Path(data_dir) / "gridfinity"
+        self.root = Path(data_dir).resolve() / "gridfinity"  # absolute: the program runs in another working folder
         self.own_dir = self.root / "openscad"
         self._setting = get_setting or (lambda key, default=None: default)
         self._found: Install | None = None
