@@ -401,7 +401,11 @@ class MailService:
             if full:
                 p = self.db.get_printer(job["printer_id"]) if job["printer_id"] else None
                 if p:
-                    out.append((tr("Printer"), p["name"]))
+                    name, model = p["name"], (p.get("model") or "").strip()
+                    # the model too, unless the name already says it ("Prusa MK4" named "Prusa MK4 #2")
+                    out.append((tr("Printer"), f"{name} ({model})" if model and model.lower() not in name.lower() else name))
+                    if (p.get("group_name") or "").strip():
+                        out.append((tr("Placement"), p["group_name"].strip()))
                 if job["name"]:
                     out.append((tr("File"), job["name"]))
                 if job["ended_at"] and job["started_at"]:
@@ -409,6 +413,9 @@ class MailService:
             grams = self._grams(jid)
             if grams:
                 out.append((tr("Filament"), tr("{g} g", g=round(grams))))
+            if full:
+                for sp in self._spools(jid):
+                    out.append((tr("Spool"), sp))
             if next_up and row.get("event") == "print_done" and job["printer_id"]:
                 nxt = self._next_on(job["printer_id"])
                 if nxt:
@@ -427,6 +434,22 @@ class MailService:
             return float(sum(json.loads(m["est_grams"] or "[]"))) if m else 0.0
         except Exception:  # noqa: BLE001  (table missing or odd data)
             return 0.0
+
+    def _spools(self, job_id: int) -> list[str]:
+        """The spools the print used, with what is left on each and where a spare is kept."""
+        try:
+            rows = self.db.query("SELECT DISTINCT s.* FROM filament_usage u JOIN filament_spools s ON s.id = u.spool_id "
+                                 "WHERE u.job_id = ? ORDER BY s.id", (job_id,))
+        except Exception:  # noqa: BLE001  (filament module off)
+            return []
+        out = []
+        for s in rows:
+            mat, color = s["material"] or "", s["color_name"] or ""
+            if mat and mat.lower() in color.lower():
+                mat = ""
+            label = " ".join(x for x in (s["brand"], mat, color) if x) or f"#{s['id']}"
+            out.append(tr("{spool}, {left} g left", spool=label, left=max(0, round(s["remaining_g"]))))
+        return out
 
     def _next_on(self, pid: int) -> str | None:
         queue = getattr(self.state, "queue", None)
