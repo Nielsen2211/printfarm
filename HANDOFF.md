@@ -120,6 +120,12 @@ What it does today (all merged to `main`):
   `-popularity`, `-likes_count`; MakerWorld `search-service/select/design/nav?navKey=Trending`, then `design2` with
   `orderBy=hotScore`; Thingiverse official `/popular` (needs the key); Makeronline and Nexprint an empty-keyword search.
   When no site answers, the page shows "Search the model sites" with the same chips.
+  "Show more" under the popular models (branch `model-popular-pages`, 2026-12-12, Rasmus wanted to page further without
+  searching): `GET /api/models/popular?page=N` (1-10, `POPULAR_PAGES`), 12 per site and page, cached per page. A site
+  that gave a full page says `more: true`; the button asks only those sites for the next page and adds the models under
+  the ones shown (duplicates dropped). Paging per site, unverified on the real sites: Printables asks `limit = 12 * page`
+  and keeps the last 12 (no known page argument on `morePrints`), MakerWorld `offset`, Thingiverse `page`, Makeronline
+  `page`, Nexprint `pageNo`. Screenshots in project files `populaere-sider/`.
 - Gridfinity generator (page "Gridfinity", with the queue module; branch `gridfinity`, 2026-12-10). Rasmus wanted to make
   Gridfinity bins and baseplates in the app with an existing project, not our own geometry. He picked **Gridfinity Rebuilt**
   (kennetek/gridfinity-rebuilt-openscad, MIT) run by **OpenSCAD** over cq-gridfinity (CadQuery is 1.1-1.7 GB on disk).
@@ -491,7 +497,7 @@ python -m pytest -q                 # about 500 tests, about 3.5 minutes; must p
    site was only tested against recorded answers (`tests/test_findmodels.py`). On Rasmus' machine: search "benchy",
    fetch a Printables STL into the queue, sign in to MakerWorld with the mailed code and fetch a profile, try Makeronline.
    If a site has changed, fix its class in `app/findmodels/sites.py`. Also open Find models without searching and
-   check which sites fill "Popular right now"; for a site under "Not shown", find the request its own front page makes
+   check which sites fill "Popular right now" and that "Show more" gives new models (not page 1 again); for a site under "Not shown", find the request its own front page makes
    (browser dev tools, Network) and put it in that class's `popular()`. Next ideas: Thangs and Cults3D (Cults has an
    official GraphQL API with a key, not checked yet), a "plugins" folder so people can add sources without a PR.
 12. **Decided against (don't start these):** Bambu cloud printing without Developer Mode (as the community

@@ -21,6 +21,7 @@ import httpx
 from ..i18n import tr
 from ..queue.library import ALLOWED, SLICEABLE, file_ext, safe_filename
 from . import sites  # noqa: F401 - registers the built-in sources
+from .sites import POPULAR, POPULAR_PAGES
 from .ranking import rank, suggest
 from .sources import BROWSER_UA, SOURCES, NeedsLogin, RemoteFile, SourceError, check_public_https
 
@@ -44,7 +45,7 @@ class ModelFinder:
         self.transport = transport      # tests put a mock here
         self.check_url = check_public_https
         self._thumbs: OrderedDict = OrderedDict()   # (site, url) -> (bytes, content type), the last 300
-        self._popular: dict = {}         # (site, signed in) -> (time, report, hits); only good answers are kept
+        self._popular: dict = {}         # (site, signed in, page) -> (time, report, hits); only good answers are kept
 
     def client(self, follow=False) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=TIMEOUT, transport=self.transport, follow_redirects=follow)
@@ -172,26 +173,32 @@ class ModelFinder:
         close, rest = rank(results, query)
         return {"query": query, "results": close, "more": rest, "suggest": suggest(results, query), "sources": report}
 
-    async def popular(self, only: list[str] | None = None) -> dict:
-        """What is trending on each site, for the page before a search. Good answers are kept for half an hour."""
+    async def popular(self, only: list[str] | None = None, page: int = 1) -> dict:
+        """What is trending on each site, for the page before a search. Good answers are kept for half an hour.
+
+        ``page`` (from 1) is the next ``POPULAR`` models of each site. A site that gave a full page says ``more``,
+        and the page asks only those sites for the next one ("Show more").
+        """
+        page = max(1, min(int(page or 1), POPULAR_PAGES))
         picked = self._picked(only)
         now = time.monotonic()
 
         async def one(s):
-            key = (s.id, bool(self.account(s.id)))
+            key = (s.id, bool(self.account(s.id)), page)
             got = self._popular.get(key)
             if got and now - got[0] < POPULAR_FOR:
                 return got[1], got[2]
-            rep, hits = await self._ask(s, lambda c, a: s.popular(c, a), "popular list")
-            if rep["ok"] and not hits:
+            rep, hits = await self._ask(s, lambda c, a: s.popular(c, a, page), "popular list")
+            if rep["ok"] and not hits and page == 1:
                 rep = {"id": s.id, "ok": False, "none": True,
                        "error": tr("{site} has no popular list Spoolmill can show.", site=s.name)}
             if rep["ok"]:
+                rep["more"] = len(hits) >= POPULAR and page < POPULAR_PAGES
                 self._popular[key] = (now, rep, hits)
             return rep, hits
 
         done = await asyncio.gather(*(one(s) for s in picked))
-        return {"results": self._mix(picked, [h for _, h in done]), "sources": [r for r, _ in done]}
+        return {"page": page, "results": self._mix(picked, [h for _, h in done]), "sources": [r for r, _ in done]}
 
     async def thumb(self, sid: str, url: str) -> tuple[bytes, str]:
         """A site's picture, fetched with the site as referrer (for sites that refuse other pages)."""

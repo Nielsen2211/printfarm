@@ -7,7 +7,8 @@ has to change: the page lists every registered source, and the service searches 
 What a source does:
 
 - ``search(client, query, account)`` -> list of ``Hit`` (no file URLs yet; those cost extra calls)
-- optional ``popular(client, account)`` -> list of ``Hit``: what is trending on the site, shown before any search.
+- optional ``popular(client, account, page=1)`` -> list of ``Hit``: what is trending on the site, shown before any
+  search, ``POPULAR`` models per page (page 1 first; "Show more" asks the next page of the sites that gave a full one).
   A site without such a list leaves it out; the page then says so in one line
 - ``files(client, model_id, account)`` -> list of ``RemoteFile`` for one model
 - ``link(client, model_id, file, account)`` -> a download URL for one picked file (signed URLs expire in minutes,
@@ -97,8 +98,8 @@ class ModelSource:
     async def search(self, client: httpx.AsyncClient, query: str, account: str | None) -> list[Hit]:
         raise NotImplementedError
 
-    async def popular(self, client: httpx.AsyncClient, account: str | None) -> list[Hit]:
-        """Optional: the site's trending / popular models, for the page before anyone searches."""
+    async def popular(self, client: httpx.AsyncClient, account: str | None, page: int = 1) -> list[Hit]:
+        """Optional: the site's trending / popular models, for the page before anyone searches. ``page`` counts from 1."""
         raise NotImplementedError
 
     async def detail(self, client: httpx.AsyncClient, model_id: str) -> dict:

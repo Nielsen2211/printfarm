@@ -142,7 +142,7 @@ async function drawPopular(root) {
     try { res = await api(`/api/models/popular?sources=${encodeURIComponent(key)}`); }
     catch { res = { results: [], sources: [] }; }
     if (my !== popToken || state.res?.query || !root.isConnected) return;
-    state.pop = { key, ...res };
+    state.pop = { key, page: 1, ...res, more: moreSites(res) };
   }
   const pop = state.pop;
   siteNotes(pop.sources.filter((s) => !s.ok), true);
@@ -155,11 +155,40 @@ async function drawPopular(root) {
   } else {
     root.innerHTML = `<div class="fm-pop-head"><h2 class="fm-pop-h">${t("Popular right now")}</h2>${tryThese}</div>` +
       grid(pop.results, 0) +
+      (pop.more.length ? `<div class="btn-row center lib-morebox"><button class="btn" id="fm-pop-more">${t("Show more")}</button></div>` : "") +
       `<p class="hint fm-lead">${t("Results come from {sites}. The licence is shown on every model.", { sites })}</p>`;
     cards(root, pop.results);
+    if ($("#fm-pop-more")) $("#fm-pop-more").onclick = () => popMore(root);
   }
   // the sites are English, so a suggestion searches with the English word whatever the page language is
   $$("[data-try]", root).forEach((b) => b.onclick = () => { $("#fm-q").value = b.dataset.try; search(b.dataset.try); });
+}
+
+// The sites whose last page was full: only they are asked for the next one.
+const moreSites = (res) => (res.sources || []).filter((s) => s.ok && s.more).map((s) => s.id);
+
+// "Show more" under the popular models: the next page of each site that has more, added under the ones shown.
+async function popMore(root) {
+  const pop = state.pop, btn = $("#fm-pop-more");
+  if (!pop || !btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>${t("Show more")}`;
+  const my = popToken;
+  let res;
+  try { res = await api(`/api/models/popular?sources=${encodeURIComponent(pop.more.join(","))}&page=${pop.page + 1}`); }
+  catch (e) {
+    toast(e.message || t("Spoolmill cannot reach the sites. Check the internet connection."), "err");
+    btn.disabled = false; btn.textContent = t("Show more");
+    return;
+  }
+  if (my !== popToken || state.pop !== pop || state.res?.query || !root.isConnected) return;
+  const seen = new Set(pop.results.map((h) => h.source + "/" + h.id));
+  pop.results = pop.results.concat(res.results.filter((h) => !seen.has(h.source + "/" + h.id)));
+  pop.page += 1;
+  pop.more = moreSites(res);
+  const y = window.scrollY;
+  drawPopular(root);
+  window.scrollTo(0, y);
 }
 
 function licTag(h) {
