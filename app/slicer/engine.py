@@ -140,7 +140,7 @@ def _version_from(path: str) -> str:
 
 class Engine:
     def __init__(self, data_dir: Path, get_setting=None):
-        self.root = Path(data_dir) / "slicer"
+        self.root = Path(data_dir).resolve() / "slicer"  # absolute: the program runs in another working folder
         self.own_dir = self.root / "orca"
         self.work = self.root / "work"
         self._setting = get_setting or (lambda key, default=None: default)

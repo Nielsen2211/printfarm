@@ -299,3 +299,23 @@ def test_exit_127_is_never_just_a_number():
     msg = E.explain("nice: '/x/AppRun': No such file or directory", 127)
     assert "can't start" in msg and "/x/AppRun" in msg
     assert "Some warning" in E.explain("ECHO: 1\nSome warning\nECHO: 2", 1)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake AppRun is a shell script")
+def test_own_openscad_runs_when_the_data_folder_is_relative(tmp_path, monkeypatch):
+    """0.5.4: with the default data folder "data" the own OpenSCAD's path was relative, and OpenSCAD runs in the
+    model's folder, so it was "No such file or directory". The path must be absolute."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path / "nopath"))
+    eng = E.Engine(Path("data"))
+    root = eng.own_dir / "squashfs-root"
+    fake_openscad(root)
+    (root / "openscad").rename(root / "AppRun")
+    (eng.own_dir / "installed.json").write_text('{"exe": "squashfs-root/AppRun", "appdir": "squashfs-root", "version": "2026.12.05"}')
+    inst = eng.find(fresh=True)
+    assert inst.kind == "own" and Path(inst.exe).is_absolute()
+    model = tmp_path / "work" / "bin.scad"
+    model.parent.mkdir()
+    model.write_text("cube(1);")
+    asyncio.run(eng.render(model, {"gridx": "2"}, model.with_suffix(".stl")))
+    assert model.with_suffix(".stl").stat().st_size > 100
