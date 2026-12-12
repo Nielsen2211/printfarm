@@ -95,6 +95,9 @@ td { padding: .55rem 1rem; }
 .pcard { padding: 0; gap: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
 .pcard .top { padding: .55rem .75rem; background: var(--bar-bg); border-bottom: 1px solid var(--line); align-items: center; }
 .pcard .top .badge { flex: none; }
+/* the model name stays on one line (ellipsis) beside a long status badge */
+.pcard .pmeta { min-width: 0; }
+.pcard .pmodel > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .pname { font-size: .95rem; font-weight: 650; }
 .pcard .mid { padding: .75rem; min-height: 0; }
 .pcard .state-art { width: 48px; height: 48px; border-radius: var(--r-sm); }
@@ -102,7 +105,12 @@ td { padding: .55rem 1rem; }
 /* temps shrink (with an ellipsis) so the action button always fits inside the card */
 .pcard .foot .temps { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .foot .spacer { display: none; }
-.pcard .foot .btn { flex: none; }
+.pcard .foot .btn { flex: none; max-width: 100%; }
+/* two answer buttons ("Did it finish?"): temps get their own line, the buttons share the next one and wrap
+   onto separate lines when the card is too narrow for both (long Danish/English labels) */
+.pcard .foot { flex-wrap: wrap; row-gap: .45rem; }
+.pcard .foot:has(.btn + .btn) .temps { flex-basis: 100%; }
+.pcard .foot:has(.btn + .btn) .btn { flex: 1 1 auto; white-space: normal; text-align: center; }
 .tile { border-radius: var(--r); }
 .tile:hover { transform: none; }
 
