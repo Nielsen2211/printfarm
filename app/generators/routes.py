@@ -20,6 +20,7 @@ from .service import GeneratorService
 class MakeIn(BaseModel):
     generator: str = Field(..., max_length=40)
     params: dict = Field(default_factory=dict)
+    replace: bool = False     # live preview: stop a model still being made and make this one instead
 
 
 class SaveIn(BaseModel):
@@ -55,7 +56,7 @@ def create_router(app: FastAPI, data_dir: Path) -> APIRouter:
         if not C.get(body.generator):
             raise HTTPException(404, tr("Unknown generator."))
         try:
-            return svc.make(body.generator, body.params)
+            return svc.make(body.generator, body.params, replace=body.replace)
         except (C.ParamError, OpenScadError) as e:
             raise HTTPException(400, say(e))
 

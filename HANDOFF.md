@@ -184,6 +184,20 @@ What it does today (all merged to `main`):
   Not yet checked: a real tower printed from real OrcaSlicer G-code (Bambu and Klipper), and how fast the swatch
   renders on a Pi (24 s on the old 2021 OpenSCAD in the sandbox, should be ~1 s with Manifold). Screenshots in
   project files `generatorer/`.
+- Live 3D preview in Make and Gridfinity (branch `live-preview`, 2026-12-12; Rasmus: "live view so you see it change").
+  No "Make it" button any more: the page makes the model when it opens and again 0.6 s after each change
+  (`static/live-preview.js`, shared by `pages/make.js` and `pages/gridfinity.js`). The last model stays in view with
+  an "Updating …" badge, the buttons under it are greyed until the new one is there, and answers for older choices
+  are ignored. `POST /api/generators/make` and `/api/gridfinity/make` take `replace: true`: a run still going is
+  stopped (task cancelled, OpenSCAD killed, job state `cancelled`) and the new one starts; without it the old
+  "one at a time" 400 stands. Each run has its own `<key>.<job id>.part.stl`, so a stopped run can't delete the new
+  run's file. `plateView()` got `load(url)` to swap the model without moving the camera.
+  **Fix for "3D-visningen kunne ikke åbne"** (Rasmus' screenshot, v0.5.4.x): the STL was fine (checked with
+  OpenSCAD 2026.12 nightly binary STL); the browser could not make a WebGL context (hardware acceleration off,
+  some Linux drivers/remote desktops) and three.js threw. Reproduced in Chrome with `--disable-webgl`: exactly that
+  message. Now `plateView()` falls back to `static/viewer-soft.js`, a plain 2D-canvas renderer (backface culling,
+  far-to-near, flat light; drag to turn, wheel/pinch to zoom; view only, `state()` = as made), also used by the
+  slice dialog. Screenshots in project files `live-3d/`. Not yet seen on Rasmus' own browser.
 - Look: the **Grafit** theme (branch `grafit-theme`, 2026-12-08). Rasmus didn't like the violet gradient look and picked
   Grafit from seven proposals because it feels like slicers/farm managers: graphite, dark sidebar, compact title-bar panels,
   one cyan accent. Tokens in `style.css`, components in `app/static/grafit.css` (loaded last); see DESIGN.md "Look: Grafit".

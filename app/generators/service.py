@@ -31,6 +31,7 @@ class GeneratorService:
         self.queue = queue
         self._broadcast = broadcast or (lambda msg: None)
         self.jobs: dict[str, dict] = {}
+        self._tasks: dict[str, asyncio.Task] = {}
 
     @staticmethod
     def _key(g: C.Generator, p: dict) -> str:
@@ -45,8 +46,18 @@ class GeneratorService:
     def busy(self) -> dict | None:
         return next((j for j in self.jobs.values() if j["state"] == "running"), None)
 
-    def make(self, gid: str, raw: dict) -> dict:
-        """Start making a model. Raises ParamError for a bad choice, OpenScadError when it can't run."""
+    def cancel(self, jid: str) -> None:
+        """Stop a model being made (the live preview asked for a newer one); OpenSCAD is killed."""
+        job = self.jobs.get(jid)
+        if job and job["state"] == "running":
+            job.update(state="cancelled", seconds=round(time.time() - job["started"], 1))
+        task = self._tasks.pop(jid, None)
+        if task and not task.done():
+            task.cancel()
+
+    def make(self, gid: str, raw: dict, replace: bool = False) -> dict:
+        """Start making a model. Raises ParamError for a bad choice, OpenScadError when it can't run.
+        ``replace``: stop a model still being made first (the page's live preview changed its mind)."""
         g = C.get(gid)
         if not g:
             raise C.ParamError("Unknown generator.")
@@ -54,6 +65,8 @@ class GeneratorService:
         built = g.build(p)
         if not self.engine.find():
             raise OpenScadError(tr("OpenSCAD isn't installed yet"))
+        if replace and self.busy():
+            self.cancel(self.busy()["id"])
         if self.busy():
             raise OpenScadError(tr("A model is being made. Wait for it to finish."))
         self._tidy()
@@ -72,19 +85,22 @@ class GeneratorService:
             path.touch()
             out.touch()
             return self.view(job)
-        asyncio.create_task(self._run(job, g, built["defines"], path))
+        task = asyncio.create_task(self._run(job, g, built["defines"], path))
+        self._tasks[job["id"]] = task
+        task.add_done_callback(lambda _t, jid=job["id"]: self._tasks.pop(jid, None))
         return self.view(job)
 
     async def _run(self, job: dict, g: C.Generator, defines: dict, path: Path):
         self.work.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".part.stl")
+        # each run has its own working files: a stopped run of the same model may still be cleaning up
+        tmp = path.with_name(f"{path.stem}.{job['id']}.part.stl")
         tmp.unlink(missing_ok=True)
         try:
             await self.engine.render(g.path, defines, tmp)
             if job.get("file"):            # two colours: the plate and the letters as two parts of one 3MF
                 parts = []
                 for part, label in (("base", tr("Plate")), ("text", tr("Letters"))):
-                    pf = path.with_name(f"{path.stem}-{part}.part.stl")
+                    pf = path.with_name(f"{path.stem}-{part}.{job['id']}.part.stl")
                     await self.engine.render(g.path, {**defines, "part": C.q(part)}, pf)
                     parts.append((label, pf))
                 try:
@@ -94,6 +110,8 @@ class GeneratorService:
                         pf.unlink(missing_ok=True)
             tmp.replace(path)
             job.update(state="done", bytes=Path(job.get("file") or path).stat().st_size)
+        except asyncio.CancelledError:
+            job.update(state="cancelled")
         except OpenScadError as e:
             job.update(state="failed", error=str(e))
         except Exception as e:     # noqa: BLE001 - the page must hear that it ended

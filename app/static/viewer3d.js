@@ -7,11 +7,28 @@
 //                and only the layers shown are fetched (fewer on a phone).
 import { t } from "./i18n.js";
 import { api, esc, icon } from "./ui.js";
+import { softView } from "./viewer-soft.js";
 
 let THREE = null;
 const three = async () => (THREE ||= await import("./vendor/three.min.js"));
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const phone = () => matchMedia("(pointer: coarse)").matches;
+
+/** Can this browser draw with WebGL? (Off when hardware acceleration is off, on some remote desktops, ...) */
+export function hasWebGL() {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch { return false; }
+}
+
+async function fetchModel(url, name) {
+  const r = await fetch(url, { credentials: "same-origin" });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`.trim());
+  return parseModel(await r.arrayBuffer(), name);
+}
 
 // ---------------------------------------------------------------- reading STL / OBJ
 /** Float32Array of triangle corners (x, y, z, nine numbers a triangle). Throws on files it can't read. */
@@ -160,11 +177,14 @@ const accent = () => css("--accent", "#1597c4");
 export async function plateView(box, { url, name, bed, onChange }) {
   box.classList.add("v3d");
   box.innerHTML = `<p class="v3d-wait"><span class="spinner"></span></p>`;
-  const [T, buf] = await Promise.all([three(), fetch(url, { credentials: "same-origin" }).then((r) => {
-    if (!r.ok) throw new Error(r.statusText);
-    return r.arrayBuffer();
-  })]);
-  const pos = parseModel(buf, name);
+  const [T, first] = await Promise.all([three().catch(() => null), fetchModel(url, name)]);
+  let pos = first;
+  // no WebGL here: a simpler view drawn on a 2D canvas, so the model is still seen
+  const soft = () => {
+    const v = softView(box, pos, { bed, onChange });
+    return { ...v, load: async (nextUrl, nextName = name) => v.load(await fetchModel(nextUrl, nextName)) };
+  };
+  if (!T || !hasWebGL()) return soft();
   box.innerHTML = `<div class="v3d-tools">
       <button type="button" class="btn sm" data-a="flat" title="${t("Lay the biggest flat side on the plate")}">${t("Lay flat")}</button>
       <span class="v3d-turn">${icon("rotate")}${["x", "y", "z"].map((a) =>
@@ -172,10 +192,15 @@ export async function plateView(box, { url, name, bed, onChange }) {
       <label class="v3d-size"><input type="number" min="1" max="10000" step="1" value="100" inputmode="numeric" aria-label="${t("Size")}"><span>%</span></label>
       <button type="button" class="btn sm icon-only" data-a="reset" title="${t("Reset")}" aria-label="${t("Reset")}">${icon("refresh")}</button></div>
     <p class="v3d-note"></p>`;
-  const st = stage(T, box);
-  const geo = new T.BufferGeometry();
-  geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-  geo.computeVertexNormals();
+  let st;
+  try { st = stage(T, box); } catch { return soft(); }
+  const geometry = (p) => {
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(p, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const geo = geometry(pos);
   const mat = new T.MeshLambertMaterial({ color: new T.Color(accent()) });
   const mesh = new T.Mesh(geo, mat);
   mesh.matrixAutoUpdate = false;
@@ -328,6 +353,16 @@ export async function plateView(box, { url, name, bed, onChange }) {
       const now = st.bed();
       if (old.join() !== now.join()) center = bedMid();
       place(false);
+    },
+    /** Show another model in the same view (a generator's new version): the camera stays where it is. */
+    async load(nextUrl, nextName = name) {
+      const p = await fetchModel(nextUrl, nextName);
+      pos = p;
+      mesh.geometry.dispose();
+      mesh.geometry = geometry(pos);
+      rot = I3(); scale = 1; sizeIn.value = 100; sides = null; changed = false;
+      center = bedMid();
+      place();
     },
     destroy: st.destroy,
   };

@@ -333,3 +333,23 @@ def test_3mf_from_stl(tmp_path):
     with zipfile.ZipFile(tmp_path / "o.3mf") as z:
         m = z.read("3D/3dmodel.model").decode()
     assert m.count("<vertex ") == 16 and m.count("<triangle ") == 24 and "name='A \"label\"'" in m
+
+
+def test_live_preview_replaces_a_model_still_being_made(env):
+    """The page makes the model again at every change: a newer choice stops the run for the older one."""
+    _, c, tmp = env
+    exe = fake_openscad(tmp / "bin")
+    c.put("/api/gridfinity/path", json={"path": str(exe)})
+    slow = c.post("/api/generators/make", json={"generator": "label", "params": {"line1": "SLOW"}}).json()
+    assert slow["state"] == "running"
+    # without replace, the old rule stands: one at a time
+    r = c.post("/api/generators/make", json={"generator": "label", "params": {"line1": "Fast"}})
+    assert r.status_code == 400
+    new = c.post("/api/generators/make", json={"generator": "label", "params": {"line1": "Fast"}, "replace": True})
+    assert new.status_code == 202, new.text
+    assert c.get(f"/api/generators/jobs/{slow['id']}").json()["state"] == "cancelled"
+    assert wait(c, new.json()["id"])["state"] == "done"
+    time.sleep(0.3)
+    assert c.get(f"/api/generators/jobs/{slow['id']}").json()["state"] == "cancelled"
+    assert c.get(f"/api/generators/jobs/{slow['id']}/model.stl").status_code == 404
+    assert not list((tmp / "data" / "generators").glob("*.part.stl"))
