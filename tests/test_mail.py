@@ -129,6 +129,29 @@ def test_several_messages_become_one_mail(client, outbox):
     assert flush(client, time.time() + BATCH_S + 5) == 0  # nothing left
 
 
+def test_one_finished_print_shows_its_facts_once(client, outbox):
+    setup_smtp(client)
+    client.app.state.notify.prefs.update({"app_url": "http://farm.local:8080"})
+    add_person(client)
+    db = client.app.state.mail.db
+    pid = db.execute("INSERT INTO printers (name, kind, config, created_at) VALUES ('Bambu 1', 'simulator', '{}', ?)", (time.time(),))
+    jid = db.start_job(pid, "Bracket.3mf", started_at=time.time() - 5400)
+    db.end_job(jid, "success")
+    db.execute("INSERT INTO filament_usage (job_id, grams) VALUES (?, 41.6)", (jid,))
+
+    async def go():
+        client.app.state.notify.notify("print_done", "Bambu 1: done ✓", "Bracket.3mf is done.", pid, job_id=jid)
+    client.portal.call(go)
+    assert flush(client, time.time() + BATCH_S + 1) == 1
+    m = outbox[-1]
+    assert m["subject"] == "Bambu 1: done ✓"
+    assert m["text"].count("Bambu 1: done ✓") == 1  # the heading, not again above the message
+    for line in ("Printer: Bambu 1", "File: Bracket.3mf", "Print time: 1h 30m", "Filament: 42 g"):
+        assert line in m["text"], line
+    assert "Open the printer" in m["html"] and "http://farm.local:8080/#/notify" in m["html"]
+    assert "prefers-color-scheme:dark" in m["html"] and 'name="color-scheme"' in m["html"]
+
+
 def test_urgent_goes_right_away_and_takes_the_rest_along(client, outbox):
     setup_smtp(client)
     add_person(client)
@@ -345,6 +368,7 @@ def test_smtp_sends_text_html_and_logo():
         time.sleep(0.05)
     got = message_from_bytes(srv.data, policy=policy.default)
     assert got["Subject"] == "Bambu 1: færdig ✓" and got["Auto-Submitted"] == "auto-generated"
+    assert got["Date"] and got["Message-ID"].endswith("@firma.dk>") and got["X-Auto-Response-Suppress"] == "All"
     assert srv.auth is not None
     kinds = [p.get_content_type() for p in got.walk()]
     assert "text/plain" in kinds and "text/html" in kinds and "image/png" in kinds
